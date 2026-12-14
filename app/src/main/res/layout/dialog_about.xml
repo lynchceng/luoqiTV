@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center"
+    android:background="@drawable/shape_danmu_setting_bg"
+    android:orientation="vertical"
+    android:padding="@dimen/vs_30">
+
+    <TextView
+        android:layout_width="@dimen/vs_600"
+        android:layout_height="wrap_content"
+        android:lineSpacingExtra="@dimen/ts_50"
+        android:lineSpacingMultiplier="0"
+        android:text="本软件仅提供网络资源聚合展示服务，所有内容均来源于互联网公开渠道。本软件不参与任何内容的制作、上传、存储及分发行为。本软件仅供个人学习研究使用，请在安装后 24 小时内自行删除，请勿用于其他用途。\n\n打包分发请保留出处\nhttps://github.com/CatVodTVOfficial/TVBoxOSC\nhttps://github.com/lynchceng/LuoqiTVBox"
+        android:textColor="@color/dialog_text_primary"
+        android:textSize="@dimen/ts_24" />
+
+</LinearLayout>

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <!-- 点击面板上方区域关闭 -->
+    <View
+        android:id="@+id/episode_dismiss"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="true"
+        app:layout_constraintBottom_toTopOf="@id/episode_panel"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <LinearLayout
+        android:id="@+id/episode_panel"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/vs_100"
+        android:layout_marginEnd="@dimen/vs_100"
+        android:layout_marginBottom="@dimen/vs_20"
+        android:background="@drawable/shape_danmu_setting_bg"
+        android:orientation="vertical"
+        android:paddingLeft="@dimen/vs_20"
+        android:paddingTop="@dimen/vs_14"
+        android:paddingRight="@dimen/vs_20"
+        android:paddingBottom="@dimen/vs_14"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <!-- 默认高度 = 5 行（每行约 50mm）；EpisodeDialog 会按实际集数收缩，超出 5 行仍滚动 -->
+        <com.owen.tvrecyclerview.widget.TvRecyclerView
+            android:id="@+id/episode_list"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/vs_250"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            app:tv_horizontalSpacingWithMargins="@dimen/vs_12"
+            app:tv_selectedItemIsCentered="true"
+            app:tv_verticalSpacingWithMargins="@dimen/vs_10" />
+    </LinearLayout>
+</androidx.constraintlayout.widget.ConstraintLayout>

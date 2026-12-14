@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="first_sort_item" type="id" />
+    <item name="first_hot_vod_item" type="id" />
+</resources>
