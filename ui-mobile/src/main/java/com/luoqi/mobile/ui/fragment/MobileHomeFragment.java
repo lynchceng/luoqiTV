@@ -26,8 +26,11 @@ import com.github.tvbox.osc.bean.AbsXml;
 import com.github.tvbox.osc.bean.Movie;
 import com.github.tvbox.osc.bean.MovieSort;
 import com.github.tvbox.osc.bean.SourceBean;
+import com.github.tvbox.osc.bean.VodInfo;
+import com.github.tvbox.osc.cache.RoomDataManger;
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.github.tvbox.osc.util.HawkConfig;
+import com.github.tvbox.osc.util.HistoryHelper;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
 import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.ChipAdapter;
@@ -50,10 +53,14 @@ public class MobileHomeFragment extends Fragment {
     private SourceViewModel sourceViewModel;
     private ChipAdapter sortAdapter;
     private VideoGridAdapter videoAdapter;
+    private VideoGridAdapter hotAdapter;
     private SwipeRefreshLayout swipeRefresh;
     private RecyclerView rvGrid;
+    private RecyclerView rvHot;
     private TextView tvStatus;
     private TextView tvSource;
+    private TextView tvLine;
+    private TextView tvHotTitle;
 
     private final List<MovieSort.SortData> sortList = new ArrayList<>();
     private final List<Movie.Video> videoList = new ArrayList<>();
@@ -84,11 +91,16 @@ public class MobileHomeFragment extends Fragment {
         tvSource = view.findViewById(R.id.tv_source);
         tvStatus = view.findViewById(R.id.tv_status);
         rvGrid = view.findViewById(R.id.rv_grid);
+        rvHot = view.findViewById(R.id.rv_hot);
+        tvLine = view.findViewById(R.id.tv_line);
+        tvHotTitle = view.findViewById(R.id.tv_hot_title);
         swipeRefresh = view.findViewById(R.id.swipe_refresh);
         RecyclerView rvSort = view.findViewById(R.id.rv_sort);
         View searchEntry = view.findViewById(R.id.search_entry);
         ImageView ivSearchIcon = view.findViewById(R.id.iv_search_icon);
         ivSearchIcon.setColorFilter(getResources().getColor(R.color.mobile_text_secondary));
+
+        initHotRecycler();
 
         sortAdapter = new ChipAdapter(ChipAdapter.STYLE_TEXT);
         rvSort.setLayoutManager(new LinearLayoutManager(getContext(), RecyclerView.HORIZONTAL, false));
@@ -156,6 +168,71 @@ public class MobileHomeFragment extends Fragment {
         }
     }
 
+    /** 推荐位横向列表。 */
+    private void initHotRecycler() {
+        if (rvHot == null) return;
+        hotAdapter = new VideoGridAdapter();
+        rvHot.setLayoutManager(new LinearLayoutManager(getContext(), RecyclerView.HORIZONTAL, false));
+        rvHot.setAdapter(hotAdapter);
+        hotAdapter.setOnItemClickListener(new VideoGridAdapter.OnItemClickListener() {
+            @Override
+            public void onItemClick(Movie.Video video) {
+                openVideo(video);
+            }
+        });
+    }
+
+    /** 根据 HOME_REC 加载推荐位：1 站点推荐 / 2 观看历史 / 0 豆瓣热播(退化为当前站点数据)。 */
+    private void loadHotRecommend() {
+        if (rvHot == null || hotAdapter == null) return;
+        int mode = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC);
+        if (mode == 2) {
+            List<VodInfo> records = RoomDataManger.getAllVodRecord(20);
+            List<Movie.Video> videos = new ArrayList<>();
+            if (records != null) {
+                for (VodInfo info : records) {
+                    Movie.Video v = new Movie.Video();
+                    v.name = info.name;
+                    v.id = info.id;
+                    v.pic = info.pic;
+                    v.sourceKey = info.sourceKey;
+                    videos.add(v);
+                }
+            }
+            bindHot(videos, "观看历史");
+            return;
+        }
+        // 站点推荐（1）和豆瓣热播（0）都以当前分类列表作为推荐来源
+        if (currentSort != null) {
+            bindHot(new ArrayList<Movie.Video>(videoList.subList(0, Math.min(videoList.size(), 20))),
+                    mode == 1 ? "站点推荐" : "豆瓣热播");
+        }
+    }
+
+    private void bindHot(List<Movie.Video> videos, String title) {
+        if (videos == null || videos.isEmpty()) {
+            rvHot.setVisibility(View.GONE);
+            if (tvHotTitle != null) tvHotTitle.setVisibility(View.GONE);
+            return;
+        }
+        hotAdapter.setData(videos);
+        rvHot.setVisibility(View.VISIBLE);
+        if (tvHotTitle != null) {
+            tvHotTitle.setText(title);
+            tvHotTitle.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void updateLineLabel() {
+        if (tvLine == null) return;
+        try {
+            String line = HistoryHelper.getCurrentConfigAddress();
+            tvLine.setText(TextUtils.isEmpty(line) ? "线路" : ("线路 · " + line));
+        } catch (Throwable t) {
+            tvLine.setText("线路");
+        }
+    }
+
     private void observeData() {
         sourceViewModel.sortResult.observe(getViewLifecycleOwner(), new Observer<AbsSortXml>() {
             @Override
@@ -165,7 +242,7 @@ public class MobileHomeFragment extends Fragment {
                 List<MovieSort.SortData> rawSorts = absXml.classes != null && absXml.classes.sortList != null
                         ? absXml.classes.sortList
                         : new ArrayList<MovieSort.SortData>();
-                List<MovieSort.SortData> sorts = DefaultConfig.adjustSort(homeSourceKey, rawSorts, false);
+                List<MovieSort.SortData> sorts = DefaultConfig.adjustSort(homeSourceKey, rawSorts, true);
                 sortList.clear();
                 sortList.addAll(sorts);
                 List<String> names = new ArrayList<>();
@@ -197,6 +274,7 @@ public class MobileHomeFragment extends Fragment {
                     noMore = maxPage > 0 && page > maxPage;
                     showContent();
                     videoAdapter.setData(videoList);
+                    if (page == 1) loadHotRecommend();
                 } else {
                     if (page == 1) {
                         videoList.clear();
@@ -273,20 +351,55 @@ public class MobileHomeFragment extends Fragment {
         SourceBean home = ApiConfig.get().getHomeSourceBean();
         String name = home == null || home.getName() == null ? "" : home.getName();
         tvSource.setText(TextUtils.isEmpty(name) ? "未设置站点" : name);
+        updateLineLabel();
     }
 
     private void selectSort(int index) {
         if (index < 0 || index >= sortList.size()) return;
-        currentSort = sortList.get(index);
+        MovieSort.SortData target = sortList.get(index);
+        currentSort = target;
         sortAdapter.setSelectedIndex(index);
         page = 1;
         maxPage = 1;
         noMore = false;
-        loading = true;
         videoList.clear();
         videoAdapter.setData(videoList);
+        // 「主页」(my0) 展示推荐位，走历史/站点推荐，不发起普通列表请求
+        if (target.id != null && target.id.equals("my0")) {
+            loading = false;
+            loadHomePage();
+            return;
+        }
+        loading = true;
         showStatus("加载中…");
         sourceViewModel.getList(currentSort, page);
+    }
+
+    /** 主页 Tab：用推荐位内容填充网格。 */
+    private void loadHomePage() {
+        int mode = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC);
+        List<Movie.Video> videos = new ArrayList<>();
+        if (mode == 2) {
+            List<VodInfo> records = RoomDataManger.getAllVodRecord(40);
+            if (records != null) {
+                for (VodInfo info : records) {
+                    Movie.Video v = new Movie.Video();
+                    v.name = info.name; v.id = info.id; v.pic = info.pic; v.sourceKey = info.sourceKey;
+                    videos.add(v);
+                }
+            }
+        } else {
+            videos.addAll(hotAdapter == null ? new ArrayList<Movie.Video>() : hotAdapter.getData());
+        }
+        if (videos.isEmpty()) {
+            showStatus("暂无推荐内容，可切换到其他分类或下拉刷新");
+            return;
+        }
+        showContent();
+        videoList.clear();
+        videoList.addAll(videos);
+        videoAdapter.setData(videoList);
+        noMore = true;
     }
 
     private void refreshCurrentSort() {

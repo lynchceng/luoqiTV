@@ -158,6 +158,40 @@ public class MobileDetailActivity extends BaseMobileActivity {
                 toggleCollect();
             }
         });
+        View tvQuickSearch = findViewById(R.id.tv_quick_search);
+        if (tvQuickSearch != null) tvQuickSearch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String wd = TextUtils.isEmpty(vodName) ? (mVideo == null ? "" : mVideo.name) : vodName;
+                startActivity(MobileSearchActivity.createIntent(MobileDetailActivity.this, wd));
+            }
+        });
+        View tvChangeSource = findViewById(R.id.tv_change_source);
+        if (tvChangeSource != null) tvChangeSource.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                String wd = TextUtils.isEmpty(vodName) ? (mVideo == null ? "" : mVideo.name) : vodName;
+                if (TextUtils.isEmpty(wd)) {
+                    MobileUi.toast(MobileDetailActivity.this, "暂无片名，无法换源");
+                    return;
+                }
+                startActivity(MobileSearchActivity.createIntent(MobileDetailActivity.this, wd));
+            }
+        });
+        View tvReverse = findViewById(R.id.tv_reverse);
+        if (tvReverse != null) tvReverse.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleReverse();
+            }
+        });
+        View tvCopyUrl = findViewById(R.id.tv_copy_url);
+        if (tvCopyUrl != null) tvCopyUrl.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                copyCurrentUrl();
+            }
+        });
         tvDes.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -302,6 +336,36 @@ public class MobileDetailActivity extends BaseMobileActivity {
         }
         seriesAdapter.setData(series, vodInfo.playIndex);
         tvSeriesTitle.setText("选集（共 " + series.size() + " 集）");
+        TextView tvPlayUrl = findViewById(R.id.tv_play_url);
+        if (tvPlayUrl != null && vodInfo.playIndex >= 0 && vodInfo.playIndex < series.size()) {
+            String url = series.get(vodInfo.playIndex).url;
+            tvPlayUrl.setText(TextUtils.isEmpty(url) ? "" : ("播放地址：" + url));
+            tvPlayUrl.setVisibility(TextUtils.isEmpty(url) ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    /** 正序 / 倒序切换。 */
+    private void toggleReverse() {
+        if (vodInfo == null || vodInfo.seriesMap == null || vodInfo.seriesMap.isEmpty()) return;
+        vodInfo.reverseSort = !vodInfo.reverseSort;
+        vodInfo.reverse();
+        refreshFlags();
+        refreshSeries();
+        MobileUi.toast(this, vodInfo.reverseSort ? "已切换为倒序" : "已切换为正序");
+    }
+
+    /** 复制当前剧集的播放地址。 */
+    private void copyCurrentUrl() {
+        if (vodInfo == null || TextUtils.isEmpty(vodInfo.playFlag)) return;
+        List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
+        if (series == null || vodInfo.playIndex < 0 || vodInfo.playIndex >= series.size()) return;
+        String url = series.get(vodInfo.playIndex).url;
+        if (TextUtils.isEmpty(url)) {
+            MobileUi.toast(this, "当前剧集无播放地址");
+            return;
+        }
+        MobileUi.copyToClipboard(this, MobileUi.safeUrl(url));
+        MobileUi.toast(this, "播放地址已复制");
     }
 
     private void switchFlag(int position) {

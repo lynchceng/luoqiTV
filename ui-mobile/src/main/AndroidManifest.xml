@@ -34,6 +34,22 @@
             android:exported="false"
             android:screenOrientation="sensor"
             android:theme="@style/MobileTheme.Player" />
+        <activity
+            android:name="com.luoqi.mobile.ui.MobilePushActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/MobileTheme"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="com.luoqi.mobile.ui.MobileTransferActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/MobileTheme" />
+        <activity
+            android:name="com.luoqi.mobile.ui.MobileLocalFileActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/MobileTheme" />
     </application>
 
 </manifest>

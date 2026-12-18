@@ -1,10 +1,12 @@
 package com.luoqi.mobile.ui;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,7 +21,7 @@ import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AlertDialog;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.GridLayoutManager;
@@ -27,22 +29,33 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.github.tvbox.osc.base.App;
+import com.github.tvbox.osc.bean.Subtitle;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.cache.CacheManager;
 import com.github.tvbox.osc.cache.RoomDataManger;
+import com.github.tvbox.osc.dlna.CastDevice;
+import com.github.tvbox.osc.dlna.CastVideo;
+import com.github.tvbox.osc.dlna.DLNACastManager;
 import com.github.tvbox.osc.player.MyVideoView;
+import com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView;
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.MD5;
 import com.github.tvbox.osc.util.PlayerHelper;
+import com.github.tvbox.osc.util.SubtitleHelper;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
 import com.google.gson.JsonObject;
 import com.luoqi.core.MediaInfoBridge;
 import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.ChipAdapter;
 import com.luoqi.mobile.adapter.SeriesAdapter;
+import com.luoqi.mobile.util.MobileDanmuController;
+import com.luoqi.mobile.util.MobileParseHelper;
+import com.luoqi.mobile.util.MobileSubtitleHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
+
+import master.flame.danmaku.ui.widget.DanmakuView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -89,8 +102,22 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private int speedIndex = 0;
     private boolean released = false;
     private String currentPlayUrl = "";
+    private HashMap<String, String> currentHeaders;
     private MediaInfoBridge.Provider mediaProvider;
     private final Handler handler = new Handler(Looper.getMainLooper());
+
+    // 扩展能力：弹幕 / 字幕 / 解析 / 投屏 / 清晰度 / 音轨
+    private DanmakuView danmuView;
+    private SimpleSubtitleView subtitleView;
+    private MobileDanmuController danmuController;
+    private MobileParseHelper parseHelper;
+    private DLNACastManager castManager;
+    private String currentSubtitleCacheKey;
+    private String pendingDanmuName;
+    private String pendingDanmuEpisode;
+    private int retryCount = 0;
+    private static final int MAX_RETRY = 2;
+    private boolean autoSwitchLine;
 
     private final Runnable progressRunnable = new Runnable() {
         @Override
@@ -264,6 +291,87 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 }
             }
         });
+        initExtendedViews();
+    }
+
+    /** 绑定播放器内置工具栏与弹幕/字幕视图。 */
+    private void initExtendedViews() {
+        autoSwitchLine = Hawk.get(HawkConfig.AUTO_SWITCH_LINE, true);
+        danmuView = findViewById(R.id.danmu_view);
+        subtitleView = findViewById(R.id.subtitle_view);
+        if (danmuView != null) {
+            danmuController = new MobileDanmuController(videoView, danmuView);
+        }
+        if (subtitleView != null) {
+            subtitleView.setSubtitleDelay(SubtitleHelper.getTimeDelay());
+            subtitleView.setTextSize(SubtitleHelper.getTextSize(this));
+        }
+
+        bindClick(R.id.tv_player_more, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showMoreMenu();
+            }
+        });
+        bindClick(R.id.btn_episodes, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleEpisodePanel();
+            }
+        });
+        bindClick(R.id.btn_parse, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                manualParse();
+            }
+        });
+        bindClick(R.id.btn_quality, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showQualityMenu();
+            }
+        });
+        bindClick(R.id.btn_danmu, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleDanmu();
+            }
+        });
+        bindClick(R.id.btn_subtitle, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSubtitleMenu();
+            }
+        });
+        bindClick(R.id.btn_track, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showTrackMenu();
+            }
+        });
+        bindClick(R.id.btn_cast, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showCastMenu();
+            }
+        });
+        bindClick(R.id.btn_prev, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                playRelativeEpisode(-1);
+            }
+        });
+        bindClick(R.id.btn_next, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                playRelativeEpisode(1);
+            }
+        });
+    }
+
+    private void bindClick(int id, View.OnClickListener listener) {
+        View v = findViewById(id);
+        if (v != null) v.setOnClickListener(listener);
     }
 
     private void initPlayer() {
@@ -298,6 +406,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         if (speedIndex != 0) {
                             videoView.setSpeed(SPEED_VALUES[speedIndex]);
                         }
+                        retryCount = 0;
+                        if (danmuController != null) danmuController.startIfReady();
+                        if (subtitleView != null) subtitleView.start();
                         break;
                     case VideoView.STATE_PAUSED:
                         updatePlayIcon(false);
@@ -310,9 +421,21 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         tvTip.setVisibility(View.GONE);
                         break;
                     case VideoView.STATE_ERROR:
-                        tvTip.setText("播放失败，请返回切换线路或站点");
-                        tvTip.setVisibility(View.VISIBLE);
                         updatePlayIcon(false);
+                        if (shouldAutoRetry()) {
+                            retryCount++;
+                            tvTip.setText("播放失败，正在自动换线重试（" + retryCount + "/" + MAX_RETRY + "）…");
+                            tvTip.setVisibility(View.VISIBLE);
+                            handler.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    retryPlay();
+                                }
+                            }, 800);
+                        } else {
+                            tvTip.setText("播放失败，请切换线路或站点");
+                            tvTip.setVisibility(View.VISIBLE);
+                        }
                         break;
                     case VideoView.STATE_PLAYBACK_COMPLETED:
                         updatePlayIcon(false);
@@ -422,6 +545,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
             videoView.setProgressKey(progressKey);
         }
         durationMs = 0;
+        retryCount = 0;
+        pendingSubtUrl = "";
+        pendingSubtKey = "";
+        if (danmuController != null) danmuController.reset();
+        if (subtitleView != null) subtitleView.setVisibility(View.GONE);
         sbProgress.setProgress(0);
         tvCurTime.setText("00:00");
         tvTotalTime.setText("00:00");
@@ -470,17 +598,95 @@ public class MobilePlayActivity extends BaseMobileActivity {
             return;
         }
         HashMap<String, String> headers = getHeaders(info);
+        currentHeaders = headers;
+
+        // 记录字幕信息（subt/subtKey/subs），供字幕菜单使用
+        pendingSubtUrl = info.optString("subt", "");
+        pendingSubtKey = info.optString("subtKey", "");
+        if (TextUtils.isEmpty(pendingSubtUrl)) {
+            String subs = info.optString("subs", "");
+            if (!TextUtils.isEmpty(subs)) pendingSubtUrl = subs;
+        }
+
+        // 弹幕：优先用接口返回的 danmaku 文本，否则按片名+集数在线搜索
+        String danmaku = info.optString("danmaku", "");
+        updateDanmuSearchInfo(danmaku);
+
+        String direct = playUrl + url;
         if (parse || jx) {
-            String direct = playUrl + url;
             if (DefaultConfig.isVideoFormat(direct)) {
+                retryCount = 0;
                 startPlay(direct, headers);
             } else {
-                showTip("该线路需要网页解析，手机端暂未支持，请切换线路或站点");
-                MobileUi.toast(this, "该线路需要网页解析，请切换线路");
+                startWebParse(direct, headers);
             }
             return;
         }
-        startPlay(playUrl + url, headers);
+        retryCount = 0;
+        startPlay(direct, headers);
+    }
+
+    private String pendingSubtUrl = "";
+    private String pendingSubtKey = "";
+
+    /** 记录弹幕搜索所需的片名与集数。 */
+    private void updateDanmuSearchInfo(String danmakuText) {
+        if (vodInfo == null) return;
+        pendingDanmuName = TextUtils.isEmpty(vodInfo.name) ? "" : vodInfo.name;
+        String episode = "";
+        if (!TextUtils.isEmpty(vodInfo.playFlag)) {
+            List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
+            if (series != null && vodInfo.playIndex >= 0 && vodInfo.playIndex < series.size()) {
+                episode = series.get(vodInfo.playIndex).name == null ? "" : series.get(vodInfo.playIndex).name;
+            }
+        }
+        pendingDanmuEpisode = episode;
+        if (danmuController == null) return;
+        if (!TextUtils.isEmpty(danmakuText)) {
+            danmuController.check(danmakuText);
+        } else {
+            searchDanmu(pendingDanmuName, pendingDanmuEpisode);
+        }
+    }
+
+    /** 根据片名与集数搜索弹幕，拿到弹幕 xml 地址后下载内容交给控制器。 */
+    private void searchDanmu(String name, String episode) {
+        if (danmuController == null || TextUtils.isEmpty(name)) return;
+        com.github.tvbox.osc.api.DanmakuApi.search(name, episode,
+                new com.github.tvbox.osc.api.DanmakuApi.SearchCallback() {
+                    @Override
+                    public void onFound(String url) {
+                        downloadDanmu(url);
+                    }
+
+                    @Override
+                    public void onNotFound() {
+                    }
+                });
+    }
+
+    private void downloadDanmu(final String url) {
+        if (TextUtils.isEmpty(url) || danmuController == null) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    okhttp3.Request req = new okhttp3.Request.Builder().url(url).build();
+                    okhttp3.Response resp = new okhttp3.OkHttpClient().newCall(req).execute();
+                    final String xml = resp.body() == null ? "" : resp.body().string();
+                    resp.close();
+                    if (!TextUtils.isEmpty(xml)) {
+                        MobileUi.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (danmuController != null) danmuController.check(xml);
+                            }
+                        });
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }).start();
     }
 
     private String extractUrl(Object raw) {
@@ -536,6 +742,20 @@ public class MobilePlayActivity extends BaseMobileActivity {
             videoView.setUrl(url, headers);
         } else {
             videoView.setUrl(url);
+        }
+        // 字幕缓存 key：优先接口返回，否则按播放地址
+        currentSubtitleCacheKey = TextUtils.isEmpty(pendingSubtKey) ? url : pendingSubtKey;
+        if (subtitleView != null) {
+            subtitleView.setPlaySubtitleCacheKey(currentSubtitleCacheKey);
+            try {
+                Object c = CacheManager.getCache(MD5.string2MD5(currentSubtitleCacheKey));
+                if (c instanceof String && !TextUtils.isEmpty((String) c)) {
+                    MobileSubtitleHelper.load((String) c, currentSubtitleCacheKey, subtitleView, null);
+                } else if (!TextUtils.isEmpty(pendingSubtUrl)) {
+                    MobileSubtitleHelper.load(pendingSubtUrl, currentSubtitleCacheKey, subtitleView, null);
+                }
+            } catch (Throwable ignored) {
+            }
         }
         videoView.start();
     }
@@ -676,14 +896,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     @Override
-    protected void onResume() {
-        super.onResume();
-        handler.removeCallbacks(progressRunnable);
-        handler.post(progressRunnable);
-        updatePlayIcon(videoView != null && videoView.isPlaying());
-    }
-
-    @Override
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(progressRunnable);
@@ -692,6 +904,18 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (videoView != null && videoView.isPlaying()) {
             videoView.pause();
         }
+        if (danmuView != null) danmuView.pause();
+        if (subtitleView != null) subtitleView.pause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        handler.removeCallbacks(progressRunnable);
+        handler.post(progressRunnable);
+        updatePlayIcon(videoView != null && videoView.isPlaying());
+        if (danmuView != null) danmuView.resume();
+        if (subtitleView != null) subtitleView.resume();
     }
 
     @Override
@@ -701,11 +925,447 @@ public class MobilePlayActivity extends BaseMobileActivity {
         super.onBackPressed();
     }
 
+    /* ==================== 扩展能力 ==================== */
+
+    private boolean shouldAutoRetry() {
+        return autoSwitchLine && retryCount < MAX_RETRY && !TextUtils.isEmpty(progressKey);
+    }
+
+    /** 重试当前剧集（自动换线由 core 的 getPlay 内部决定线路）。 */
+    private void retryPlay() {
+        if (released || vodInfo == null) return;
+        int index = vodInfo.playIndex;
+        int currentFlagIndex = currentFlagPosition();
+        if (autoSwitchLine && vodInfo.seriesFlags != null && vodInfo.seriesFlags.size() > 1) {
+            int next = (currentFlagIndex + 1) % vodInfo.seriesFlags.size();
+            String flag = vodInfo.seriesFlags.get(next).name;
+            if (!TextUtils.isEmpty(flag) && !flag.equals(vodInfo.playFlag)) {
+                vodInfo.playFlag = flag;
+                index = 0;
+                refreshFlags();
+                MobileUi.toast(this, "已切换到线路：" + flag);
+            }
+        }
+        playEpisode(index);
+    }
+
+    private int currentFlagPosition() {
+        if (vodInfo == null || vodInfo.seriesFlags == null) return 0;
+        for (int i = 0; i < vodInfo.seriesFlags.size(); i++) {
+            if (vodInfo.playFlag != null && vodInfo.playFlag.equals(vodInfo.seriesFlags.get(i).name)) return i;
+        }
+        return 0;
+    }
+
+    /** 网页解析：打开隐藏 WebView 嗅探真实视频地址。 */
+    private void startWebParse(final String webUrl, final HashMap<String, String> headers) {
+        showTip("正在解析播放地址…");
+        if (parseHelper != null) parseHelper.destroy();
+        parseHelper = new MobileParseHelper(this);
+        parseHelper.parse(webUrl, new MobileParseHelper.Callback() {
+            @Override
+            public void onResult(String url) {
+                if (TextUtils.isEmpty(url)) {
+                    showTip("解析失败，请切换线路或站点");
+                    return;
+                }
+                retryCount = 0;
+                startPlay(url, headers);
+            }
+        });
+    }
+
+    /** 手动解析：对当前播放地址重新走一次嗅探。 */
+    private void manualParse() {
+        if (TextUtils.isEmpty(currentPlayUrl)) {
+            MobileUi.toast(this, "当前没有播放地址");
+            return;
+        }
+        showTip("正在重新解析…");
+        if (!DefaultConfig.isVideoFormat(currentPlayUrl)) {
+            startWebParse(currentPlayUrl, currentHeaders);
+        } else {
+            MobileUi.toast(this, "当前已是直链，无需解析");
+        }
+    }
+
+    private void toggleDanmu() {
+        if (danmuController == null) {
+            MobileUi.toast(this, "弹幕组件不可用");
+            return;
+        }
+        boolean on = danmuController.toggle();
+        MobileUi.toast(this, on ? "弹幕已开启" : "弹幕已关闭");
+    }
+
+    /** 显示选集面板（横屏全屏时隐藏，竖屏显示）。 */
+    private void toggleEpisodePanel() {
+        if (panelEpisodes == null) return;
+        boolean show = panelEpisodes.getVisibility() != View.VISIBLE;
+        panelEpisodes.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    /** 清晰度菜单：把 url 数组/多线路作为清晰度选项。 */
+    private void showQualityMenu() {
+        final List<String> names = new ArrayList<>();
+        final List<Integer> flags = new ArrayList<>();
+        if (vodInfo != null && vodInfo.seriesFlags != null) {
+            for (int i = 0; i < vodInfo.seriesFlags.size(); i++) {
+                names.add(vodInfo.seriesFlags.get(i).name);
+                flags.add(i);
+            }
+        }
+        if (names.isEmpty()) {
+            MobileUi.toast(this, "当前影片无多清晰度线路");
+            return;
+        }
+        MobileUi.singleChoice(this, "选择清晰度 / 线路", names, currentFlagPosition(), new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                String flag = names.get(which);
+                if (vodInfo != null && !TextUtils.isEmpty(flag) && !flag.equals(vodInfo.playFlag)) {
+                    vodInfo.playFlag = flag;
+                    refreshFlags();
+                    playEpisode(0);
+                    MobileUi.toast(MobilePlayActivity.this, "已切换到：" + flag);
+                }
+            }
+        });
+    }
+
+    /** 音轨 / 字幕轨：读取播放器内核提供的轨道列表并切换。 */
+    private void showTrackMenu() {
+        if (videoView == null) return;
+        final xyz.doikki.videoplayer.player.AbstractPlayer player = videoView.getMediaPlayer();
+        if (player == null) {
+            MobileUi.toast(this, "播放器尚未就绪");
+            return;
+        }
+        final com.github.tvbox.osc.player.TrackInfo info;
+        if (player instanceof com.github.tvbox.osc.player.IjkMediaPlayer) {
+            info = ((com.github.tvbox.osc.player.IjkMediaPlayer) player).getTrackInfo();
+        } else if (player instanceof com.github.tvbox.osc.player.ExoPlayer) {
+            info = ((com.github.tvbox.osc.player.ExoPlayer) player).getTrackInfo();
+        } else {
+            info = null;
+        }
+        if (info == null || info.getAudio() == null || info.getAudio().isEmpty()) {
+            MobileUi.toast(this, "当前视频没有可切换的音轨");
+            return;
+        }
+        final List<com.github.tvbox.osc.player.TrackInfoBean> audios = info.getAudio();
+        List<String> names = new ArrayList<>();
+        int checked = 0;
+        for (int i = 0; i < audios.size(); i++) {
+            com.github.tvbox.osc.player.TrackInfoBean bean = audios.get(i);
+            String label = TextUtils.isEmpty(bean.name) ? ("音轨 " + (i + 1)) : bean.name;
+            if (!TextUtils.isEmpty(bean.language)) label += " (" + bean.language + ")";
+            names.add(label);
+            if (bean.selected) checked = i;
+        }
+        MobileUi.singleChoice(this, "选择音轨", names, checked, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                try {
+                    com.github.tvbox.osc.player.TrackInfoBean bean = audios.get(which);
+                    if (player instanceof com.github.tvbox.osc.player.IjkMediaPlayer) {
+                        ((com.github.tvbox.osc.player.IjkMediaPlayer) player).setTrack(bean.trackId, currentSubtitleCacheKey);
+                    } else if (player instanceof com.github.tvbox.osc.player.ExoPlayer) {
+                        ((com.github.tvbox.osc.player.ExoPlayer) player).setTrack(bean, currentSubtitleCacheKey);
+                    }
+                    MobileUi.toast(MobilePlayActivity.this, "音轨已切换");
+                } catch (Throwable t) {
+                    MobileUi.toast(MobilePlayActivity.this, "音轨切换失败");
+                }
+            }
+        });
+    }
+
+    /** 字幕菜单：在线搜索 / 本地导入 / 关闭字幕。 */
+    private void showSubtitleMenu() {
+        final List<String> options = new ArrayList<>();
+        options.add("搜索在线字幕");
+        options.add("导入本地字幕");
+        options.add("关闭字幕");
+        MobileUi.singleChoice(this, "字幕设置", options, 0, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                if (which == 0) searchSubtitle();
+                else if (which == 1) pickLocalSubtitle();
+                else closeSubtitle();
+            }
+        });
+    }
+
+    private void searchSubtitle() {
+        String title = vodInfo == null ? "" : vodInfo.name;
+        if (TextUtils.isEmpty(title)) {
+            MobileUi.toast(this, "暂无片名，无法搜索字幕");
+            return;
+        }
+        showTip("正在搜索字幕…");
+        MobileSubtitleHelper.search(title, new MobileSubtitleHelper.Callback<List<Subtitle>>() {
+            @Override
+            public void onResult(final List<Subtitle> result) {
+                if (result == null || result.isEmpty()) {
+                    showTip("未找到匹配字幕");
+                    return;
+                }
+                List<String> names = new ArrayList<>();
+                for (Subtitle s : result) names.add(s.getName());
+                MobileUi.singleChoice(MobilePlayActivity.this, "选择字幕", names, 0, new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        loadSubtitleItem(result.get(which));
+                    }
+                });
+            }
+        });
+    }
+
+    private void loadSubtitleItem(final Subtitle subtitle) {
+        MobileSubtitleHelper.listFiles(subtitle, new MobileSubtitleHelper.Callback<List<Subtitle>>() {
+            @Override
+            public void onResult(final List<Subtitle> files) {
+                if (files == null || files.isEmpty()) {
+                    MobileUi.toast(MobilePlayActivity.this, "该字幕无可用文件");
+                    return;
+                }
+                if (files.size() == 1) {
+                    resolveAndLoad(files.get(0));
+                    return;
+                }
+                List<String> names = new ArrayList<>();
+                for (Subtitle s : files) names.add(s.getName());
+                MobileUi.singleChoice(MobilePlayActivity.this, "选择字幕文件", names, 0, new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        resolveAndLoad(files.get(which));
+                    }
+                });
+            }
+        });
+    }
+
+    private void resolveAndLoad(final Subtitle subtitle) {
+        MobileSubtitleHelper.resolveUrl(subtitle, new MobileSubtitleHelper.Callback<String>() {
+            @Override
+            public void onResult(String url) {
+                if (TextUtils.isEmpty(url)) {
+                    MobileUi.toast(MobilePlayActivity.this, "字幕地址解析失败");
+                    return;
+                }
+                MobileSubtitleHelper.load(url, currentSubtitleCacheKey, subtitleView,
+                        new MobileSubtitleHelper.Callback<String>() {
+                            @Override
+                            public void onResult(String path) {
+                                MobileUi.toast(MobilePlayActivity.this,
+                                        TextUtils.isEmpty(path) ? "字幕加载失败" : "字幕已加载");
+                            }
+                        });
+            }
+        });
+    }
+
+    private void pickLocalSubtitle() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("*/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            startActivityForResult(intent, REQUEST_PICK_SUBTITLE);
+        } catch (Throwable t) {
+            MobileUi.toast(this, "无法打开系统文件选择器");
+        }
+    }
+
+    private void closeSubtitle() {
+        if (subtitleView == null) return;
+        subtitleView.setVisibility(View.GONE);
+        subtitleView.reset();
+        subtitleView.clearSubtitleCache();
+        MobileUi.toast(this, "字幕已关闭");
+    }
+
+    private static final int REQUEST_PICK_SUBTITLE = 2001;
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_PICK_SUBTITLE || resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        String path = MobileSubtitleHelper.copyUriToCache(this, data.getData());
+        if (TextUtils.isEmpty(path)) {
+            MobileUi.toast(this, "字幕导入失败");
+            return;
+        }
+        MobileSubtitleHelper.load(path, currentSubtitleCacheKey, subtitleView,
+                new MobileSubtitleHelper.Callback<String>() {
+                    @Override
+                    public void onResult(String value) {
+                        MobileUi.toast(MobilePlayActivity.this, TextUtils.isEmpty(value) ? "字幕加载失败" : "字幕已加载");
+                    }
+                });
+    }
+
+    /** 投屏：搜索设备并推送当前播放地址。 */
+    private void showCastMenu() {
+        if (TextUtils.isEmpty(currentPlayUrl)) {
+            MobileUi.toast(this, "当前没有可投屏的地址");
+            return;
+        }
+        if (castManager == null) castManager = DLNACastManager.get();
+        castManager.init(getApplicationContext());
+        castManager.setDeviceListener(new DLNACastManager.DeviceListener() {
+            @Override
+            public void onDeviceChanged() {
+                MobileUi.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        showCastDevices();
+                    }
+                });
+            }
+        });
+        showTip("正在搜索投屏设备…");
+        castManager.search();
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                showCastDevices();
+            }
+        }, 3000);
+    }
+
+    private void showCastDevices() {
+        if (castManager == null || isFinishing()) return;
+        List<CastDevice> devices = castManager.getDevices();
+        if (devices == null || devices.isEmpty()) {
+            MobileUi.toast(this, "未发现投屏设备，请确保在同一局域网");
+            return;
+        }
+        final List<CastDevice> list = new ArrayList<>(devices);
+        List<String> names = new ArrayList<>();
+        for (CastDevice d : list) names.add(d.getDisplayName());
+        MobileUi.singleChoice(this, "选择投屏设备", names, 0, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                CastVideo video = new CastVideo(currentPlayUrl,
+                        vodInfo == null ? "" : vodInfo.name, currentHeaders,
+                        videoView == null ? 0 : videoView.getCurrentPosition());
+                castManager.cast(list.get(which), video, new DLNACastManager.CastCallback() {
+                    @Override
+                    public void onResult(boolean success, String msg) {
+                        MobileUi.toast(MobilePlayActivity.this, success ? "投屏成功" : ("投屏失败：" + msg));
+                    }
+                });
+            }
+        });
+    }
+
+    /** 上一集 / 下一集。 */
+    private void playRelativeEpisode(int delta) {
+        if (vodInfo == null || TextUtils.isEmpty(vodInfo.playFlag)) return;
+        List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
+        if (series == null) return;
+        int target = vodInfo.playIndex + delta;
+        if (target < 0) {
+            MobileUi.toast(this, "已经是第一集");
+            return;
+        }
+        if (target >= series.size()) {
+            MobileUi.toast(this, "已经是最后一集");
+            return;
+        }
+        playEpisode(target);
+    }
+
+    /** 更多菜单：外部播放器、画面比例、解码方式。 */
+    private void showMoreMenu() {
+        final List<String> options = new ArrayList<>();
+        options.add("外部播放器播放");
+        options.add("画面比例");
+        options.add("解码方式");
+        MobileUi.singleChoice(this, "更多播放设置", options, 0, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                if (which == 0) openExternalPlayer();
+                else if (which == 1) chooseScale();
+                else chooseCodec();
+            }
+        });
+    }
+
+    private void openExternalPlayer() {
+        if (TextUtils.isEmpty(currentPlayUrl)) {
+            MobileUi.toast(this, "当前没有播放地址");
+            return;
+        }
+        try {
+            boolean ok = PlayerHelper.runExternalPlayer(Hawk.get(HawkConfig.PLAY_TYPE, 2), this,
+                    currentPlayUrl, vodInfo == null ? "" : vodInfo.name, "", currentHeaders,
+                    videoView == null ? 0 : videoView.getCurrentPosition());
+            if (!ok) MobileUi.toast(this, "未安装对应的外部播放器");
+        } catch (Throwable t) {
+            MobileUi.toast(this, "无法调用外部播放器");
+        }
+    }
+
+    private void chooseScale() {
+        final List<String> names = new ArrayList<>();
+        for (int i = 0; i <= 5; i++) names.add(PlayerHelper.getScaleName(i));
+        MobileUi.singleChoice(this, "画面比例", names, Hawk.get(HawkConfig.PLAY_SCALE, 0), new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                Hawk.put(HawkConfig.PLAY_SCALE, which);
+                PlayerHelper.updateCfg(videoView, buildPlayerCfg());
+                MobileUi.toast(MobilePlayActivity.this, "画面比例：" + names.get(which));
+            }
+        });
+    }
+
+    private void chooseCodec() {
+        final List<com.github.tvbox.osc.bean.IJKCode> codes = ApiConfigSafe.getIjkCodes();
+        if (codes == null || codes.isEmpty()) {
+            MobileUi.toast(this, "暂无解码选项");
+            return;
+        }
+        List<String> names = new ArrayList<>();
+        int checked = 0;
+        String sel = Hawk.get(HawkConfig.IJK_CODEC, "硬解码");
+        for (int i = 0; i < codes.size(); i++) {
+            names.add(codes.get(i).getName());
+            if (codes.get(i).getName().equals(sel)) checked = i;
+        }
+        MobileUi.singleChoice(this, "解码方式", names, checked, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                codes.get(which).selected(true);
+                PlayerHelper.updateCfg(videoView, buildPlayerCfg());
+                MobileUi.toast(MobilePlayActivity.this, "解码方式：" + codes.get(which).getName());
+            }
+        });
+    }
+
+    /** 避免直接 static import 造成混淆的轻量封装。 */
+    private static final class ApiConfigSafe {
+        static List<com.github.tvbox.osc.bean.IJKCode> getIjkCodes() {
+            return com.github.tvbox.osc.api.ApiConfig.get().getIjkCodes();
+        }
+    }
+
     @Override
     protected void onDestroy() {
         MediaInfoBridge.clearProvider(mediaProvider);
         released = true;
         handler.removeCallbacksAndMessages(null);
+        if (danmuController != null) danmuController.destroy();
+        if (parseHelper != null) parseHelper.destroy();
+        if (subtitleView != null) subtitleView.destroy();
+        if (castManager != null) {
+            try {
+                castManager.release(getApplicationContext());
+            } catch (Throwable ignored) {
+            }
+        }
         saveProgress();
         saveHistory();
         if (videoView != null) {

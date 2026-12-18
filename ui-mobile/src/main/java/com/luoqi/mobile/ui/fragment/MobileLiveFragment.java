@@ -90,12 +90,64 @@ public class MobileLiveFragment extends Fragment {
         });
 
         View reload = view.findViewById(R.id.tv_live_reload);
-        reload.setOnClickListener(new View.OnClickListener() {
+        if (reload != null) reload.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 loadLive(true);
             }
         });
+        View liveSettings = view.findViewById(R.id.tv_live_settings);
+        if (liveSettings != null) liveSettings.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showLiveSettings();
+            }
+        });
+    }
+
+    /** 直播偏好设置（与播放页设置项共用同一批 Hawk 键）。 */
+    private void showLiveSettings() {
+        final String[] options = {
+                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_TIME, false) ? "隐藏时间" : "显示时间",
+                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_NET_SPEED, false) ? "隐藏网速" : "显示网速",
+                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_RESOLUTION, false) ? "隐藏分辨率" : "显示分辨率",
+                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_CHANNEL_REVERSE, false) ? "关闭换台反转" : "开启换台反转",
+                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_CROSS_GROUP, false) ? "关闭跨组换台" : "开启跨组换台"
+        };
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("直播设置")
+                .setItems(options, new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        switch (which) {
+                            case 0:
+                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_TIME,
+                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_TIME, false));
+                                break;
+                            case 1:
+                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_NET_SPEED,
+                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_NET_SPEED, false));
+                                break;
+                            case 2:
+                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_RESOLUTION,
+                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_RESOLUTION, false));
+                                break;
+                            case 3:
+                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_CHANNEL_REVERSE,
+                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_CHANNEL_REVERSE, false));
+                                break;
+                            case 4:
+                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_CROSS_GROUP,
+                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_CROSS_GROUP, false));
+                                break;
+                            default:
+                                break;
+                        }
+                        MobileUi.toast(getContext(), "直播设置已保存");
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     @Override

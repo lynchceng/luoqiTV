@@ -73,6 +73,5 @@ public class HawkConfig {
     public static final String DANMU_SIZE_SCALE = "danmu_size_scale";
     public static final String DANMU_RANDOM_COLOR = "danmu_random_color";
     public static final String DANMU_API = "danmu_api";
-    /** 界面形态：0 自动识别，1 强制 TV 端，2 强制手机端（下次启动生效） */
     public static boolean hotVodDelete;
 }

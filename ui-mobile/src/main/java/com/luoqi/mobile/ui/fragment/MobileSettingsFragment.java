@@ -1,177 +1,1197 @@
 package com.luoqi.mobile.ui.fragment;
 
+import android.app.Activity;
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
 
+import com.github.tvbox.osc.api.ApiConfig;
+import com.github.tvbox.osc.api.DanmakuApi;
+import com.github.tvbox.osc.bean.IJKCode;
+import com.github.tvbox.osc.bean.ParseBean;
+import com.github.tvbox.osc.bean.SourceBean;
 import com.github.tvbox.osc.cache.RoomDataManger;
+import com.github.tvbox.osc.event.RefreshEvent;
+import com.github.tvbox.osc.util.DanmuHelper;
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.github.tvbox.osc.util.FileUtils;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.HistoryHelper;
 import com.github.tvbox.osc.util.ImgUtil;
+import com.github.tvbox.osc.util.OkGoHelper;
+import com.github.tvbox.osc.util.PlayerHelper;
+import com.github.tvbox.osc.util.SubtitleHelper;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
 import com.luoqi.mobile.R;
+import com.luoqi.mobile.ui.MobileLocalFileActivity;
+import com.luoqi.mobile.ui.MobilePushActivity;
+import com.luoqi.mobile.ui.MobileTransferActivity;
+import com.luoqi.mobile.util.MobileBackupHelper;
 import com.luoqi.mobile.util.MobileConfig;
+import com.luoqi.mobile.util.MobileResetHelper;
+import com.luoqi.mobile.util.MobileSettingRow;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
 
+import org.greenrobot.eventbus.EventBus;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+import tv.danmaku.ijk.media.player.IjkMediaPlayer;
+
 /**
- * 手机端设置页：接口地址、直播地址、播放器与缓存清理。
+ * 手机端设置页：对齐 TV 端全部设置能力，所有设置行由代码生成到 settings_container。
+ * 覆盖接口/线路、直播、播放器、首页推荐、历史、搜索、弹幕、字幕、直播偏好、DNS、调试、
+ * 备份恢复、缓存清理、恢复出厂与工具入口。
  */
 public class MobileSettingsFragment extends Fragment {
-    private EditText etApiUrl;
-    private EditText etLiveUrl;
-    private TextView tvPlayer;
-    private TextView tvVersion;
+    private static final int REQUEST_LOCAL_CONFIG = 1001;
+
+    private LinearLayout container;
+    private boolean selectLocalLive;
 
     @Nullable
     @Override
-    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
-        return inflater.inflate(R.layout.fragment_mobile_settings, container, false);
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup parent, @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_mobile_settings, parent, false);
     }
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        etApiUrl = view.findViewById(R.id.et_api_url);
-        etLiveUrl = view.findViewById(R.id.et_live_url);
-        tvPlayer = view.findViewById(R.id.tv_player);
-        tvVersion = view.findViewById(R.id.tv_version);
+        container = view.findViewById(R.id.settings_container);
+        buildSettings();
+    }
 
-        etApiUrl.setText(Hawk.get(HawkConfig.API_URL, ""));
-        etLiveUrl.setText(Hawk.get(HawkConfig.LIVE_API_URL, ""));
-        updatePlayer();
-        tvVersion.setText("洛奇TV 手机版  版本 " + DefaultConfig.getAppVersionName(requireContext()));
+    private void buildSettings() {
+        container.removeAllViews();
+        buildNetworkGroup();
+        buildLiveGroup();
+        buildPlayerGroup();
+        buildHomeGroup();
+        buildHistorySearchGroup();
+        buildDanmuGroup();
+        buildSubtitleGroup();
+        buildLivePreferenceGroup();
+        buildToolsGroup();
+        buildAboutGroup();
+    }
 
-        view.findViewById(R.id.btn_save_api).setOnClickListener(new View.OnClickListener() {
+    /* ---------------- 接口与网络 ---------------- */
+
+    private void buildNetworkGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "接口与网络"));
+
+        final View apiUrl = MobileSettingRow.row(requireContext(), "点播接口地址", Hawk.get(HawkConfig.API_URL, ""), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                saveApiUrl();
+                MobileUi.input(requireContext(), "点播接口地址", "输入 API 地址", Hawk.get(HawkConfig.API_URL, ""), false, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        if (TextUtils.isEmpty(text)) {
+                            MobileUi.toast(getContext(), "接口地址不能为空");
+                            return;
+                        }
+                        String old = Hawk.get(HawkConfig.API_URL, "");
+                        Hawk.put(HawkConfig.API_URL, text);
+                        HistoryHelper.setApiHistory(text);
+                        SourceViewModel.clearRuntimeCache();
+                        MobileConfig.reset();
+                        MobileSettingRow.setValue(apiUrl, text);
+                        MobileUi.toast(getContext(), old.equals(text) ? "接口地址已更新" : "接口已切换，正在重新加载");
+                    }
+                });
             }
         });
-        view.findViewById(R.id.btn_save_live).setOnClickListener(new View.OnClickListener() {
+        container.addView(apiUrl);
+
+        container.addView(MobileSettingRow.row(requireContext(), "接口历史 / 线路", "选择/管理历史地址", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                saveLiveUrl();
+                showApiHistory();
             }
-        });
-        view.findViewById(R.id.btn_player).setOnClickListener(new View.OnClickListener() {
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "首页数据源", homeSourceName(), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                choosePlayer();
+                chooseHomeSource();
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "本地配置文件", "从 TVBox 目录选择", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                chooseLocalConfig(false);
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "默认解析", defaultParseName(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                chooseDefaultParse();
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "解析内核", Hawk.get(HawkConfig.PARSE_WEBVIEW, true) ? "系统自带" : "XWalkView", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> items = new ArrayList<>();
+                items.add("系统自带");
+                items.add("XWalkView（低版本 Android）");
+                MobileUi.singleChoice(requireContext(), "解析内核", items,
+                        Hawk.get(HawkConfig.PARSE_WEBVIEW, true) ? 0 : 1, new MobileUi.OnChoice() {
+                            @Override
+                            public void onChoice(int which) {
+                                Hawk.put(HawkConfig.PARSE_WEBVIEW, which == 0);
+                                buildSettings();
+                            }
+                        });
+            }
+        }));
+
+        final View dns = MobileSettingRow.row(requireContext(), "安全 DNS (DoH)", dnsName(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final List<String> list = OkGoHelper.dnsHttpsList;
+                MobileUi.singleChoice(requireContext(), "安全 DNS", list, Hawk.get(HawkConfig.DOH_URL, 0), new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(HawkConfig.DOH_URL, which);
+                        OkGoHelper.reloadDns();
+                        IjkMediaPlayer.toggleDotPort(which > 0);
+                        if (which < list.size()) MobileSettingRow.setValue(dns, list.get(which));
+                        MobileUi.toast(getContext(), "安全 DNS 已切换");
+                    }
+                });
             }
         });
-        view.findViewById(R.id.btn_clear_img).setOnClickListener(new View.OnClickListener() {
+        container.addView(dns);
+    }
+
+    private void showApiHistory() {
+        final ArrayList<String> history = Hawk.get(HawkConfig.API_HISTORY, new ArrayList<String>());
+        if (history == null || history.isEmpty()) {
+            MobileUi.toast(getContext(), "暂无历史接口地址");
+            return;
+        }
+        final List<String> display = new ArrayList<>();
+        for (String entry : history) {
+            String name = HistoryHelper.getApiLineName(entry);
+            String url = HistoryHelper.getApiLineUrl(entry);
+            display.add(TextUtils.isEmpty(name) ? url : name + "  " + url);
+        }
+        MobileUi.singleChoice(requireContext(), "接口历史 / 线路", display, 0, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                final String entry = history.get(which);
+                final String url = HistoryHelper.getApiLineUrl(entry);
+                if (TextUtils.isEmpty(url)) return;
+                final List<String> actions = new ArrayList<>();
+                actions.add("切换到该接口");
+                actions.add("删除该记录");
+                MobileUi.singleChoice(requireContext(), display.get(which), actions, 0, new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int action) {
+                        if (action == 0) {
+                            Hawk.put(HawkConfig.API_URL, url);
+                            SourceViewModel.clearRuntimeCache();
+                            MobileConfig.reset();
+                            buildSettings();
+                            MobileUi.toast(getContext(), "接口已切换，正在重新加载");
+                        } else {
+                            HistoryHelper.removeApiHistoryByUrl(url);
+                            MobileUi.toast(getContext(), "已删除该记录");
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private void chooseHomeSource() {
+        final List<SourceBean> sites = ApiConfig.get().getSwitchSourceBeanList();
+        if (sites.isEmpty()) {
+            MobileUi.toast(getContext(), "暂无可切换的站点");
+            return;
+        }
+        List<String> names = new ArrayList<>();
+        int checked = 0;
+        SourceBean current = ApiConfig.get().getHomeSourceBean();
+        for (int i = 0; i < sites.size(); i++) {
+            SourceBean bean = sites.get(i);
+            names.add(bean.getName() == null ? bean.getKey() : bean.getName());
+            if (current != null && current.getKey() != null && current.getKey().equals(bean.getKey())) checked = i;
+        }
+        MobileUi.singleChoice(requireContext(), "首页数据源", names, checked, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                ApiConfig.get().setSourceBean(sites.get(which));
+                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_HOME_SOURCE_CHANGE, ""));
+                buildSettings();
+                MobileUi.toast(getContext(), "首页数据源已切换");
+            }
+        });
+    }
+
+    private String homeSourceName() {
+        try {
+            SourceBean bean = ApiConfig.get().getHomeSourceBean();
+            return bean == null || bean.getName() == null ? "" : bean.getName();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private void chooseDefaultParse() {
+        final List<ParseBean> parses = ApiConfig.get().getParseBeanList();
+        List<String> names = new ArrayList<>();
+        names.add("不使用（自动嗅探）");
+        int checked = 0;
+        if (parses != null) {
+            for (int i = 0; i < parses.size(); i++) {
+                ParseBean bean = parses.get(i);
+                names.add(TextUtils.isEmpty(bean.getName()) ? "解析 " + (i + 1) : bean.getName());
+                if (bean.isDefault()) checked = i + 1;
+            }
+        }
+        MobileUi.singleChoice(requireContext(), "默认解析", names, checked, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                ApiConfig.get().setDefaultParse(which == 0 ? null : parses.get(which - 1));
+                buildSettings();
+                MobileUi.toast(getContext(), "默认解析已设置");
+            }
+        });
+    }
+
+    private String defaultParseName() {
+        ParseBean bean = ApiConfig.get().getDefaultParse();
+        return bean == null || TextUtils.isEmpty(bean.getName()) ? "自动嗅探" : bean.getName();
+    }
+
+    private String dnsName() {
+        try {
+            int index = Hawk.get(HawkConfig.DOH_URL, 0);
+            List<String> list = OkGoHelper.dnsHttpsList;
+            return index >= 0 && index < list.size() ? list.get(index) : "关闭";
+        } catch (Throwable t) {
+            return "关闭";
+        }
+    }
+
+    private void chooseLocalConfig(final boolean live) {
+        selectLocalLive = live;
+        try {
+            Intent intent = new Intent(requireContext(), MobileLocalFileActivity.class);
+            intent.putExtra(MobileLocalFileActivity.EXTRA_LIVE, live);
+            startActivityForResult(intent, REQUEST_LOCAL_CONFIG);
+        } catch (Throwable t) {
+            MobileUi.toast(getContext(), "无法打开文件选择器");
+        }
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_LOCAL_CONFIG || resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
+        String api = localConfigToApi(data.getData());
+        if (TextUtils.isEmpty(api)) {
+            MobileUi.toast(getContext(), "读取本地配置失败");
+            return;
+        }
+        if (selectLocalLive) {
+            Hawk.put(HawkConfig.LIVE_API_URL, api);
+            HistoryHelper.setLiveApiHistory(api);
+            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_LIVE_API_URL_CHANGE, api));
+        } else {
+            Hawk.put(HawkConfig.API_URL, api);
+            HistoryHelper.setApiHistory(api);
+            SourceViewModel.clearRuntimeCache();
+            MobileConfig.reset();
+        }
+        buildSettings();
+        MobileUi.toast(getContext(), "本地配置已应用，即将重新加载");
+    }
+
+    private String localConfigToApi(Uri uri) {
+        try {
+            String path = "file".equalsIgnoreCase(uri.getScheme()) ? uri.getPath() : null;
+            String root = FileUtils.getExternalCachePath() + "/config";
+            if (TextUtils.isEmpty(path)) {
+                File dir = new File(root);
+                if (!dir.exists()) dir.mkdirs();
+                String name = TextUtils.isEmpty(uri.getLastPathSegment()) ? "local_config.json" : uri.getLastPathSegment();
+                File target = new File(dir, name);
+                java.io.InputStream in = requireContext().getContentResolver().openInputStream(uri);
+                if (in == null) return "";
+                java.io.FileOutputStream out = new java.io.FileOutputStream(target);
+                byte[] buf = new byte[8192];
+                int len;
+                while ((len = in.read(buf)) != -1) out.write(buf, 0, len);
+                out.close();
+                in.close();
+                path = target.getAbsolutePath();
+            }
+            String storageRoot = android.os.Environment.getExternalStorageDirectory().getAbsolutePath();
+            if (path.startsWith(storageRoot)) {
+                return "clan://localhost/" + path.substring(storageRoot.length()).replaceFirst("^/+", "");
+            }
+            if (path.startsWith(root)) {
+                return "clan://localhost/" + path.substring(android.os.Environment.getExternalStorageDirectory().getAbsolutePath().length()).replaceFirst("^/+", "");
+            }
+            return "";
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /* ---------------- 直播接口 ---------------- */
+
+    private void buildLiveGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "直播"));
+
+        final View liveUrl = MobileSettingRow.row(requireContext(), "直播接口地址", Hawk.get(HawkConfig.LIVE_API_URL, ""), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.input(requireContext(), "直播接口地址", "输入直播源地址", Hawk.get(HawkConfig.LIVE_API_URL, ""), false, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        Hawk.put(HawkConfig.LIVE_API_URL, text);
+                        if (!TextUtils.isEmpty(text)) HistoryHelper.setLiveApiHistory(text);
+                        EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_LIVE_API_URL_CHANGE, text));
+                        MobileSettingRow.setValue(liveUrl, text);
+                        MobileUi.toast(getContext(), "直播地址已保存");
+                    }
+                });
+            }
+        });
+        container.addView(liveUrl);
+
+        final View epgUrl = MobileSettingRow.row(requireContext(), "EPG 节目单地址", Hawk.get(HawkConfig.EPG_URL, ""), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.input(requireContext(), "EPG 节目单地址", "输入 EPG 地址", Hawk.get(HawkConfig.EPG_URL, ""), false, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        Hawk.put(HawkConfig.EPG_URL, text);
+                        EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_EPG_URL_CHANGE, text));
+                        MobileSettingRow.setValue(epgUrl, text);
+                        MobileUi.toast(getContext(), "EPG 地址已保存");
+                    }
+                });
+            }
+        });
+        container.addView(epgUrl);
+
+        container.addView(MobileSettingRow.row(requireContext(), "直播本地配置文件", "从 TVBox 目录选择", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                chooseLocalConfig(true);
+            }
+        }));
+
+        final View livePlayer = MobileSettingRow.row(requireContext(), "直播默认播放器", PlayerHelper.getPlayerName(Hawk.get(HawkConfig.LIVE_PLAY_TYPE, 2)), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                choosePlayer(HawkConfig.LIVE_PLAY_TYPE, livePlayer);
+            }
+        });
+        container.addView(livePlayer);
+    }
+
+    /* ---------------- 播放器 ---------------- */
+
+    private void buildPlayerGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "播放器"));
+
+        final View player = MobileSettingRow.row(requireContext(), "点播默认播放器", PlayerHelper.getPlayerName(Hawk.get(HawkConfig.PLAY_TYPE, 2)), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                choosePlayer(HawkConfig.PLAY_TYPE, player);
+            }
+        });
+        container.addView(player);
+
+        final View render = MobileSettingRow.row(requireContext(), "渲染方式", PlayerHelper.getRenderName(Hawk.get(HawkConfig.PLAY_RENDER, 0)), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> items = new ArrayList<>();
+                items.add("TextureView");
+                items.add("SurfaceView");
+                MobileUi.singleChoice(requireContext(), "渲染方式", items, Hawk.get(HawkConfig.PLAY_RENDER, 0), new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(HawkConfig.PLAY_RENDER, which);
+                        PlayerHelper.init();
+                        MobileSettingRow.setValue(render, PlayerHelper.getRenderName(which));
+                    }
+                });
+            }
+        });
+        container.addView(render);
+
+        final View scale = MobileSettingRow.row(requireContext(), "点播画面比例", PlayerHelper.getScaleName(Hawk.get(HawkConfig.PLAY_SCALE, 0)), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> items = scaleNames();
+                MobileUi.singleChoice(requireContext(), "点播画面比例", items, Hawk.get(HawkConfig.PLAY_SCALE, 0), new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(HawkConfig.PLAY_SCALE, which);
+                        MobileSettingRow.setValue(scale, PlayerHelper.getScaleName(which));
+                    }
+                });
+            }
+        });
+        container.addView(scale);
+
+        final View liveScale = MobileSettingRow.row(requireContext(), "直播画面比例", PlayerHelper.getScaleName(Hawk.get(HawkConfig.LIVE_PLAY_SCALE, 0)), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> items = scaleNames();
+                MobileUi.singleChoice(requireContext(), "直播画面比例", items, Hawk.get(HawkConfig.LIVE_PLAY_SCALE, 0), new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(HawkConfig.LIVE_PLAY_SCALE, which);
+                        MobileSettingRow.setValue(liveScale, PlayerHelper.getScaleName(which));
+                    }
+                });
+            }
+        });
+        container.addView(liveScale);
+
+        final View codec = MobileSettingRow.row(requireContext(), "IJK 解码方式", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final List<IJKCode> codes = ApiConfig.get().getIjkCodes();
+                if (codes == null || codes.isEmpty()) {
+                    MobileUi.toast(getContext(), "暂无可选解码方式");
+                    return;
+                }
+                List<String> names = new ArrayList<>();
+                int checked = 0;
+                String sel = Hawk.get(HawkConfig.IJK_CODEC, "硬解码");
+                for (int i = 0; i < codes.size(); i++) {
+                    names.add(codes.get(i).getName());
+                    if (codes.get(i).getName().equals(sel)) checked = i;
+                }
+                MobileUi.singleChoice(requireContext(), "IJK 解码方式", names, checked, new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        codes.get(which).selected(true);
+                        MobileSettingRow.setValue(codec, codes.get(which).getName());
+                    }
+                });
+            }
+        });
+        container.addView(codec);
+
+        container.addView(toggleRow("IJK 边播边缓存", Hawk.get(HawkConfig.IJK_CACHE_PLAY, false), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.IJK_CACHE_PLAY, !Hawk.get(HawkConfig.IJK_CACHE_PLAY, false));
+            }
+        }));
+
+        final View step = MobileSettingRow.row(requireContext(), "快进/快退步长", stepName(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final int[] values = {10, 20, 30, 60};
+                List<String> names = new ArrayList<>();
+                for (int value : values) names.add(value + " 秒");
+                int checked = 0;
+                int current = Hawk.get(HawkConfig.PLAY_TIME_STEP, 10);
+                for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
+                MobileUi.singleChoice(requireContext(), "快进/快退步长", names, checked, new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(HawkConfig.PLAY_TIME_STEP, values[which]);
+                        MobileSettingRow.setValue(step, values[which] + " 秒");
+                    }
+                });
+            }
+        });
+        container.addView(step);
+    }
+
+    private void choosePlayer(final String key, final View row) {
+        final ArrayList<Integer> types = PlayerHelper.getExistPlayerTypes();
+        List<String> names = new ArrayList<>();
+        int checked = 0;
+        int current = Hawk.get(key, 2);
+        for (int i = 0; i < types.size(); i++) {
+            names.add(PlayerHelper.getPlayerName(types.get(i)));
+            if (types.get(i) == current) checked = i;
+        }
+        if (types.isEmpty()) {
+            MobileUi.toast(getContext(), "暂无可用播放器");
+            return;
+        }
+        MobileUi.singleChoice(requireContext(), "默认播放器", names, checked, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                Hawk.put(key, types.get(which));
+                PlayerHelper.init();
+                MobileSettingRow.setValue(row, PlayerHelper.getPlayerName(types.get(which)));
+            }
+        });
+    }
+
+    private List<String> scaleNames() {
+        List<String> items = new ArrayList<>();
+        for (int i = 0; i <= 5; i++) items.add(PlayerHelper.getScaleName(i));
+        return items;
+    }
+
+    private String stepName() {
+        return Hawk.get(HawkConfig.PLAY_TIME_STEP, 10) + " 秒";
+    }
+
+    /* ---------------- 首页与推荐 ---------------- */
+
+    private void buildHomeGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "首页与推荐"));
+
+        final View homeRec = MobileSettingRow.row(requireContext(), "首页推荐数据", homeRecName(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final List<String> names = homeRecNames();
+                MobileUi.singleChoice(requireContext(), "首页推荐数据", names, Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC), new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(HawkConfig.HOME_REC, which);
+                        MobileSettingRow.setValue(homeRec, names.get(which));
+                    }
+                });
+            }
+        });
+        container.addView(homeRec);
+
+        container.addView(toggleRow("首页推荐多行显示", Hawk.get(HawkConfig.HOME_REC_STYLE, HawkConfig.DEFAULT_HOME_REC_STYLE), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.HOME_REC_STYLE, !Hawk.get(HawkConfig.HOME_REC_STYLE, HawkConfig.DEFAULT_HOME_REC_STYLE));
+            }
+        }));
+
+        final View defaultShow = MobileSettingRow.row(requireContext(), "下次启动默认进入", Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false) ? "直播" : "点播", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> items = new ArrayList<>();
+                items.add("点播首页");
+                items.add("直播");
+                MobileUi.singleChoice(requireContext(), "下次启动默认进入", items,
+                        Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false) ? 1 : 0, new MobileUi.OnChoice() {
+                            @Override
+                            public void onChoice(int which) {
+                                Hawk.put(HawkConfig.DEFAULT_LOAD_LIVE, which == 1);
+                                MobileSettingRow.setValue(defaultShow, which == 1 ? "直播" : "点播");
+                            }
+                        });
+            }
+        });
+        container.addView(defaultShow);
+
+        container.addView(toggleRow("详情页预览播放", Hawk.get(HawkConfig.SHOW_PREVIEW, true), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.SHOW_PREVIEW, !Hawk.get(HawkConfig.SHOW_PREVIEW, true));
+            }
+        }));
+
+        container.addView(toggleRow("M3U8 去广告", Hawk.get(HawkConfig.M3U8_PURIFY, HawkConfig.DEFAULT_M3U8_PURIFY), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.M3U8_PURIFY, !Hawk.get(HawkConfig.M3U8_PURIFY, HawkConfig.DEFAULT_M3U8_PURIFY));
+            }
+        }));
+
+        container.addView(toggleRow("播放失败自动换线", Hawk.get(HawkConfig.AUTO_SWITCH_LINE, true), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.AUTO_SWITCH_LINE, !Hawk.get(HawkConfig.AUTO_SWITCH_LINE, true));
+            }
+        }));
+    }
+
+    private List<String> homeRecNames() {
+        List<String> names = new ArrayList<>();
+        names.add("豆瓣热播");
+        names.add("站点推荐");
+        names.add("观看历史");
+        return names;
+    }
+
+    private String homeRecName() {
+        List<String> names = homeRecNames();
+        int index = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC);
+        return index >= 0 && index < names.size() ? names.get(index) : names.get(0);
+    }
+
+    /* ---------------- 历史与搜索 ---------------- */
+
+    private void buildHistorySearchGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "历史与搜索"));
+
+        final View historyNum = MobileSettingRow.row(requireContext(), "历史记录保留数量", HistoryHelper.getHistoryNumName(Hawk.get(HawkConfig.HISTORY_NUM, 0)), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final List<String> names = new ArrayList<>();
+                names.add(HistoryHelper.getHistoryNumName(0));
+                names.add(HistoryHelper.getHistoryNumName(1));
+                names.add(HistoryHelper.getHistoryNumName(2));
+                MobileUi.singleChoice(requireContext(), "历史记录保留数量", names, Hawk.get(HawkConfig.HISTORY_NUM, 0), new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(HawkConfig.HISTORY_NUM, which);
+                        MobileSettingRow.setValue(historyNum, names.get(which));
+                    }
+                });
+            }
+        });
+        container.addView(historyNum);
+
+        container.addView(toggleRow("历史记录合并", Hawk.get(HawkConfig.HISTORY_MERGE, HawkConfig.DEFAULT_HISTORY_MERGE), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.HISTORY_MERGE, !Hawk.get(HawkConfig.HISTORY_MERGE, HawkConfig.DEFAULT_HISTORY_MERGE));
+            }
+        }));
+
+        final View searchView = MobileSettingRow.row(requireContext(), "搜索结果展示", searchViewName(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> items = new ArrayList<>();
+                items.add("文字列表");
+                items.add("缩略图");
+                MobileUi.singleChoice(requireContext(), "搜索结果展示", items, Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW), new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(HawkConfig.SEARCH_VIEW, which);
+                        MobileSettingRow.setValue(searchView, which == 0 ? "文字列表" : "缩略图");
+                    }
+                });
+            }
+        });
+        container.addView(searchView);
+
+        container.addView(toggleRow("聚合搜索模式", Hawk.get(HawkConfig.FAST_SEARCH_MODE, true), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.FAST_SEARCH_MODE, !Hawk.get(HawkConfig.FAST_SEARCH_MODE, true));
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "搜索源管理", "选择参与搜索的数据源", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                chooseSearchSources();
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "清空搜索历史", "", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.confirm(requireContext(), "清空搜索历史", "确定要清空全部搜索历史吗？", "清空", new Runnable() {
+                    @Override
+                    public void run() {
+                        HistoryHelper.clearSearchHistory();
+                        MobileUi.toast(getContext(), "搜索历史已清空");
+                    }
+                });
+            }
+        }));
+    }
+
+    private String searchViewName() {
+        return Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 0 ? "文字列表" : "缩略图";
+    }
+
+    private void chooseSearchSources() {
+        final List<SourceBean> sources = ApiConfig.get().getSearchSourceBeanList();
+        if (sources.isEmpty()) {
+            MobileUi.toast(getContext(), "暂无搜索源");
+            return;
+        }
+        final java.util.HashMap<String, String> checkedMap = com.luoqi.mobile.util.MobileSearchHelper.getSourcesForSearch();
+        final List<String> names = new ArrayList<>();
+        final boolean[] checked = new boolean[sources.size()];
+        for (int i = 0; i < sources.size(); i++) {
+            names.add(sources.get(i).getName() == null ? sources.get(i).getKey() : sources.get(i).getName());
+            checked[i] = checkedMap == null || checkedMap.isEmpty() || checkedMap.containsKey(sources.get(i).getKey());
+        }
+        MobileUi.multiChoice(requireContext(), "搜索源管理", names, checked, new MobileUi.OnMultiChoice() {
+            @Override
+            public void onChoice(boolean[] states) {
+                java.util.HashMap<String, String> map = new java.util.HashMap<>();
+                boolean allChecked = true;
+                for (int i = 0; i < states.length; i++) {
+                    if (states[i]) map.put(sources.get(i).getKey(), "1");
+                    else allChecked = false;
+                }
+                com.luoqi.mobile.util.MobileSearchHelper.putCheckedSources(map, allChecked);
+                MobileUi.toast(getContext(), "搜索源已保存");
+            }
+        });
+    }
+
+    /* ---------------- 弹幕 ---------------- */
+
+    private void buildDanmuGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "弹幕"));
+
+        container.addView(toggleRow("弹幕总开关", DanmuHelper.isOpen(), new Runnable() {
+            @Override
+            public void run() {
+                boolean open = !DanmuHelper.isOpen();
+                DanmuHelper.setOpen(open);
+                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, open));
+            }
+        }));
+
+        final View danmuApi = MobileSettingRow.row(requireContext(), "弹幕接口", danmuApiName(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showDanmuApiDialog(danmuApi);
+            }
+        });
+        container.addView(danmuApi);
+
+        final View maxLine = MobileSettingRow.row(requireContext(), "弹幕显示行数", String.valueOf(DanmuHelper.getMaxLine()), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                List<String> items = new ArrayList<>();
+                for (int i = 1; i <= 15; i++) items.add(String.valueOf(i));
+                MobileUi.singleChoice(requireContext(), "弹幕显示行数", items, DanmuHelper.getMaxLine() - 1, new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        DanmuHelper.setMaxLine(which + 1);
+                        MobileSettingRow.setValue(maxLine, String.valueOf(which + 1));
+                        EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
+                    }
+                });
+            }
+        });
+        container.addView(maxLine);
+
+        final View speed = MobileSettingRow.row(requireContext(), "弹幕滚动速度", String.valueOf(DanmuHelper.getSpeed()), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.input(requireContext(), "弹幕滚动速度", "范围 1.0 - 10.0", String.valueOf(DanmuHelper.getSpeed()), false, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        try {
+                            float value = Float.parseFloat(text);
+                            if (value < 1f) value = 1f;
+                            if (value > 10f) value = 10f;
+                            DanmuHelper.setSpeed(value);
+                            MobileSettingRow.setValue(speed, String.valueOf(value));
+                            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
+                        } catch (Throwable t) {
+                            MobileUi.toast(getContext(), "请输入数字");
+                        }
+                    }
+                });
+            }
+        });
+        container.addView(speed);
+
+        final View alpha = MobileSettingRow.row(requireContext(), "弹幕透明度", String.valueOf(DanmuHelper.getAlpha()), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.input(requireContext(), "弹幕透明度", "范围 0.1 - 1.0", String.valueOf(DanmuHelper.getAlpha()), false, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        try {
+                            float value = Float.parseFloat(text);
+                            if (value < 0.1f) value = 0.1f;
+                            if (value > 1f) value = 1f;
+                            DanmuHelper.setAlpha(value);
+                            MobileSettingRow.setValue(alpha, String.valueOf(value));
+                            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
+                        } catch (Throwable t) {
+                            MobileUi.toast(getContext(), "请输入数字");
+                        }
+                    }
+                });
+            }
+        });
+        container.addView(alpha);
+
+        final View sizeScale = MobileSettingRow.row(requireContext(), "弹幕字号比例", String.valueOf(DanmuHelper.getSizeScale()), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.input(requireContext(), "弹幕字号比例", "范围 0.6 - 2.0", String.valueOf(DanmuHelper.getSizeScale()), false, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        try {
+                            float value = Float.parseFloat(text);
+                            if (value < 0.6f) value = 0.6f;
+                            if (value > 2f) value = 2f;
+                            DanmuHelper.setSizeScale(value);
+                            MobileSettingRow.setValue(sizeScale, String.valueOf(value));
+                            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
+                        } catch (Throwable t) {
+                            MobileUi.toast(getContext(), "请输入数字");
+                        }
+                    }
+                });
+            }
+        });
+        container.addView(sizeScale);
+
+        container.addView(toggleRow("弹幕随机颜色", DanmuHelper.useRandomColor(), new Runnable() {
+            @Override
+            public void run() {
+                DanmuHelper.setRandomColor(!DanmuHelper.useRandomColor());
+                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
+            }
+        }));
+    }
+
+    private String danmuApiName() {
+        if (DanmakuApi.isUseDefault()) return "默认";
+        String custom = Hawk.get(HawkConfig.DANMU_API, "");
+        if (!TextUtils.isEmpty(custom)) return "自定义";
+        try {
+            return ApiConfig.get().getDanmaku().isEmpty() ? "默认" : "接口配置";
+        } catch (Throwable t) {
+            return "默认";
+        }
+    }
+
+    private void showDanmuApiDialog(final View row) {
+        final List<String> actions = new ArrayList<>();
+        actions.add("使用默认接口");
+        actions.add("自定义弹幕接口");
+        MobileUi.singleChoice(requireContext(), "弹幕接口", actions, DanmakuApi.isUseDefault() ? 0 : 1, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                if (which == 0) {
+                    DanmakuApi.setUseDefault(true);
+                    MobileSettingRow.setValue(row, "默认");
+                } else {
+                    MobileUi.input(requireContext(), "自定义弹幕接口", "输入弹幕 API 地址", Hawk.get(HawkConfig.DANMU_API, ""), false, new MobileUi.OnText() {
+                        @Override
+                        public void onText(String text) {
+                            DanmakuApi.setUseDefault(false);
+                            DanmakuApi.setCustomApi(text);
+                            MobileSettingRow.setValue(row, TextUtils.isEmpty(text) ? "默认" : "自定义");
+                        }
+                    });
+                }
+            }
+        });
+    }
+
+    /* ---------------- 字幕 ---------------- */
+
+    private void buildSubtitleGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "字幕"));
+
+        final View textSize = MobileSettingRow.row(requireContext(), "字幕字号", String.valueOf(SubtitleHelper.getTextSize(requireActivity())), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.input(requireContext(), "字幕字号", "范围 12 - 60", String.valueOf(SubtitleHelper.getTextSize(requireActivity())), true, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        try {
+                            int value = Integer.parseInt(text);
+                            if (value < 12) value = 12;
+                            if (value > 60) value = 60;
+                            SubtitleHelper.setTextSize(value);
+                            MobileSettingRow.setValue(textSize, String.valueOf(value));
+                            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SUBTITLE_SIZE_CHANGE, value));
+                        } catch (Throwable t) {
+                            MobileUi.toast(getContext(), "请输入数字");
+                        }
+                    }
+                });
+            }
+        });
+        container.addView(textSize);
+
+        final View delay = MobileSettingRow.row(requireContext(), "字幕时间延迟(ms)", String.valueOf(SubtitleHelper.getTimeDelay()), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.input(requireContext(), "字幕时间延迟", "单位毫秒，可为负数", String.valueOf(SubtitleHelper.getTimeDelay()), true, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        try {
+                            int value = Integer.parseInt(text);
+                            SubtitleHelper.setTimeDelay(value);
+                            MobileSettingRow.setValue(delay, String.valueOf(value));
+                        } catch (Throwable t) {
+                            MobileUi.toast(getContext(), "请输入数字");
+                        }
+                    }
+                });
+            }
+        });
+        container.addView(delay);
+
+        final View exoScale = MobileSettingRow.row(requireContext(), "EXO 字幕缩放(%)", String.valueOf(SubtitleHelper.getExoSubtitleScale()), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.input(requireContext(), "EXO 字幕缩放", "范围 50 - 200", String.valueOf(SubtitleHelper.getExoSubtitleScale()), true, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        try {
+                            int value = Integer.parseInt(text);
+                            if (value < 50) value = 50;
+                            if (value > 200) value = 200;
+                            SubtitleHelper.setExoSubtitleScale(value);
+                            MobileSettingRow.setValue(exoScale, String.valueOf(value));
+                        } catch (Throwable t) {
+                            MobileUi.toast(getContext(), "请输入数字");
+                        }
+                    }
+                });
+            }
+        });
+        container.addView(exoScale);
+
+        final View exoPosition = MobileSettingRow.row(requireContext(), "EXO 字幕位置", String.valueOf(SubtitleHelper.getExoSubtitlePosition()), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileUi.input(requireContext(), "EXO 字幕位置", "范围 0.0 - 1.0", String.valueOf(SubtitleHelper.getExoSubtitlePosition()), false, new MobileUi.OnText() {
+                    @Override
+                    public void onText(String text) {
+                        try {
+                            float value = Float.parseFloat(text);
+                            if (value < 0f) value = 0f;
+                            if (value > 1f) value = 1f;
+                            SubtitleHelper.setExoSubtitlePosition(value);
+                            MobileSettingRow.setValue(exoPosition, String.valueOf(value));
+                        } catch (Throwable t) {
+                            MobileUi.toast(getContext(), "请输入数字");
+                        }
+                    }
+                });
+            }
+        });
+        container.addView(exoPosition);
+    }
+
+    /* ---------------- 直播偏好 ---------------- */
+
+    private void buildLivePreferenceGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "直播偏好"));
+
+        container.addView(toggleRow("显示当前时间", Hawk.get(HawkConfig.LIVE_SHOW_TIME, false), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.LIVE_SHOW_TIME, !Hawk.get(HawkConfig.LIVE_SHOW_TIME, false));
+            }
+        }));
+        container.addView(toggleRow("显示网速", Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.LIVE_SHOW_NET_SPEED, !Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false));
+            }
+        }));
+        container.addView(toggleRow("显示分辨率", Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.LIVE_SHOW_RESOLUTION, !Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false));
+            }
+        }));
+        container.addView(toggleRow("频道换台反转", Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.LIVE_CHANNEL_REVERSE, !Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
+            }
+        }));
+        container.addView(toggleRow("跨分组换台", Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.LIVE_CROSS_GROUP, !Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false));
+            }
+        }));
+
+        final View timeout = MobileSettingRow.row(requireContext(), "直播超时换源", timeoutName(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                final int[] values = {0, 1, 2, 3, 4};
+                final List<String> names = timeoutNames();
+                MobileUi.singleChoice(requireContext(), "直播超时换源", names, Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 1), new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(HawkConfig.LIVE_CONNECT_TIMEOUT, values[which]);
+                        MobileSettingRow.setValue(timeout, names.get(which));
+                    }
+                });
+            }
+        });
+        container.addView(timeout);
+    }
+
+    private List<String> timeoutNames() {
+        List<String> names = new ArrayList<>();
+        names.add("关闭");
+        names.add("5 秒");
+        names.add("10 秒");
+        names.add("15 秒");
+        names.add("20 秒");
+        return names;
+    }
+
+    private String timeoutName() {
+        List<String> names = timeoutNames();
+        int index = Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 1);
+        return index >= 0 && index < names.size() ? names.get(index) : names.get(1);
+    }
+
+    /* ---------------- 工具 ---------------- */
+
+    private void buildToolsGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "工具"));
+
+        container.addView(MobileSettingRow.row(requireContext(), "推送配置", "二维码 / 推送地址", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(requireContext(), MobilePushActivity.class));
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "文件传输", "网页上传文件到设备", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(new Intent(requireContext(), MobileTransferActivity.class));
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "数据备份与恢复", "", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showBackupDialog();
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "清理图片缓存", "", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 ImgUtil.clearCache();
                 MobileUi.toast(getContext(), "图片缓存已清理");
             }
-        });
-        view.findViewById(R.id.btn_clear_history).setOnClickListener(new View.OnClickListener() {
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "清理播放缓存", "", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                confirmClear("清空观看历史", "确定要清空全部观看历史吗？", new Runnable() {
+                MobileUi.confirm(requireContext(), "清理播放缓存", "确定要清理全部播放与蜘蛛缓存吗？", "清理", new Runnable() {
                     @Override
                     public void run() {
-                        RoomDataManger.deleteVodRecordAll();
-                        MobileUi.toast(getContext(), "观看历史已清空");
+                        try {
+                            ApiConfig.get().clearSpiderCache();
+                        } catch (Throwable ignored) {
+                        }
+                        RoomDataManger.deleteCacheAll();
+                        FileUtils.cleanPlayerCache();
+                        MobileUi.toast(getContext(), "播放缓存已清理");
                     }
                 });
             }
-        });
-        view.findViewById(R.id.btn_clear_collect).setOnClickListener(new View.OnClickListener() {
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "恢复出厂设置", "清空所有数据与配置", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                confirmClear("清空收藏夹", "确定要清空全部收藏吗？", new Runnable() {
-                    @Override
-                    public void run() {
-                        RoomDataManger.deleteVodCollectAll();
-                        MobileUi.toast(getContext(), "收藏夹已清空");
+                MobileUi.confirm(requireContext(), "恢复出厂设置",
+                        "此操作会清空全部配置、历史、收藏与缓存，且不可恢复。确定继续吗？", "确定重置", new Runnable() {
+                            @Override
+                            public void run() {
+                                MobileResetHelper.resetToFactory(requireContext());
+                                MobileUi.toast(getContext(), "重置成功，即将重启应用");
+                                MobileUi.post(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        MobileUi.restartApp(requireContext());
+                                    }
+                                });
+                            }
+                        });
+            }
+        }));
+    }
+
+    private void showBackupDialog() {
+        final List<String> actions = new ArrayList<>();
+        actions.add("备份当前数据");
+        actions.add("从备份恢复");
+        actions.add("删除备份");
+        MobileUi.singleChoice(requireContext(), "数据备份与恢复", actions, 0, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                if (which == 0) {
+                    MobileUi.toast(getContext(), MobileBackupHelper.backup());
+                } else {
+                    final List<String> backups = MobileBackupHelper.list();
+                    if (backups.isEmpty()) {
+                        MobileUi.toast(getContext(), "暂无备份");
+                        return;
                     }
-                });
+                    MobileUi.singleChoice(requireContext(), which == 1 ? "选择要恢复的备份" : "选择要删除的备份",
+                            backups, 0, new MobileUi.OnChoice() {
+                                @Override
+                                public void onChoice(int index) {
+                                    if (which == 1) {
+                                        MobileUi.toast(getContext(), MobileBackupHelper.restore(requireContext(), backups.get(index)));
+                                    } else {
+                                        MobileBackupHelper.delete(backups.get(index));
+                                        MobileUi.toast(getContext(), "备份已删除");
+                                    }
+                                }
+                            });
+                }
             }
         });
-        view.findViewById(R.id.btn_clear_cache).setOnClickListener(new View.OnClickListener() {
+    }
+
+    /* ---------------- 关于 ---------------- */
+
+    private void buildAboutGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "关于"));
+
+        container.addView(toggleRow("调试模式", Hawk.get(HawkConfig.DEBUG_OPEN, false), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.DEBUG_OPEN, !Hawk.get(HawkConfig.DEBUG_OPEN, false));
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "当前版本",
+                DefaultConfig.getAppVersionName(requireContext()), null));
+        container.addView(MobileSettingRow.row(requireContext(), "关于洛奇TV", "基于 TVBox 开源项目二开", null));
+    }
+
+    /* ---------------- 通用开关行 ---------------- */
+
+    private View toggleRow(String title, boolean checked, final Runnable onToggle) {
+        final View row = MobileSettingRow.row(requireContext(), title, checked ? "开启" : "关闭", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                RoomDataManger.deleteCacheAll();
-                FileUtils.cleanPlayerCache();
-                MobileUi.toast(getContext(), "播放缓存已清理");
+                boolean wasOn = "开启".equals(((TextView) row.getTag()).getText().toString());
+                onToggle.run();
+                MobileSettingRow.setValue(row, wasOn ? "关闭" : "开启");
             }
         });
-    }
-
-    private void saveApiUrl() {
-        String url = etApiUrl.getText().toString().trim();
-        if (TextUtils.isEmpty(url)) {
-            MobileUi.toast(getContext(), "请输入接口地址");
-            return;
-        }
-        Hawk.put(HawkConfig.API_URL, url);
-        HistoryHelper.setApiHistory(url);
-        SourceViewModel.clearRuntimeCache();
-        MobileConfig.reset();
-        MobileUi.toast(getContext(), "接口地址已保存，返回首页将自动重新加载");
-    }
-
-    private void saveLiveUrl() {
-        String url = etLiveUrl.getText().toString().trim();
-        Hawk.put(HawkConfig.LIVE_API_URL, url);
-        if (!TextUtils.isEmpty(url)) {
-            HistoryHelper.setLiveApiHistory(url);
-        }
-        MobileUi.toast(getContext(), "直播地址已保存");
-    }
-
-    private void choosePlayer() {
-        final int[] values = {2, 1};
-        final String[] labels = {"ExoPlayer（推荐）", "IJKPlayer"};
-        int current = Hawk.get(HawkConfig.PLAY_TYPE, 2);
-        int checked = current == 1 ? 1 : 0;
-        new AlertDialog.Builder(requireContext())
-                .setTitle("默认播放器")
-                .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        dialog.dismiss();
-                        Hawk.put(HawkConfig.PLAY_TYPE, values[which]);
-                        updatePlayer();
-                        MobileUi.toast(getContext(), "已切换为「" + labels[which] + "」");
-                    }
-                })
-                .show();
-    }
-
-    private void updatePlayer() {
-        if (tvPlayer != null) {
-            int type = Hawk.get(HawkConfig.PLAY_TYPE, 2);
-            tvPlayer.setText(type == 1 ? "IJKPlayer" : "ExoPlayer");
-        }
-    }
-
-    private void confirmClear(String title, String message, final Runnable action) {
-        new AlertDialog.Builder(requireContext())
-                .setTitle(title)
-                .setMessage(message)
-                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        action.run();
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        return row;
     }
 }

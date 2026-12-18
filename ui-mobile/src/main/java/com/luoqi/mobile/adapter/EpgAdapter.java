@@ -1,0 +1,80 @@
+package com.luoqi.mobile.adapter;
+
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.github.tvbox.osc.bean.Epginfo;
+import com.luoqi.mobile.R;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** 手机端 EPG 节目单适配器。 */
+public class EpgAdapter extends RecyclerView.Adapter<EpgAdapter.VH> {
+    public interface OnItemClickListener {
+        void onItemClick(int position, Epginfo item);
+    }
+
+    private final List<Epginfo> data = new ArrayList<>();
+    private OnItemClickListener listener;
+
+    public void setOnItemClickListener(OnItemClickListener listener) {
+        this.listener = listener;
+    }
+
+    public void setData(List<Epginfo> list) {
+        data.clear();
+        if (list != null) data.addAll(list);
+        notifyDataSetChanged();
+    }
+
+    @NonNull
+    @Override
+    public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_mobile_epg, parent, false);
+        return new VH(view);
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull VH holder, final int position) {
+        final Epginfo item = data.get(position);
+        holder.time.setText(item.start == null ? "" : (item.start + (item.end == null ? "" : "-" + item.end)));
+        holder.title.setText(item.title == null ? "" : item.title);
+        long startMs = item.startdateTime == null ? 0 : item.startdateTime.getTime();
+        long endMs = item.enddateTime == null ? 0 : item.enddateTime.getTime();
+        long now = System.currentTimeMillis();
+        boolean playing = startMs > 0 && endMs > 0 && now >= startMs && now <= endMs;
+        boolean past = endMs > 0 && now > endMs;
+        holder.title.setTextColor(playing ? 0xFFFFB74D : 0xFFE5E5E7);
+        holder.action.setText(playing ? "正在播放" : (past ? "回看" : "预约"));
+        holder.itemView.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (listener != null) listener.onItemClick(position, item);
+            }
+        });
+    }
+
+    @Override
+    public int getItemCount() {
+        return data.size();
+    }
+
+    static class VH extends RecyclerView.ViewHolder {
+        TextView time;
+        TextView title;
+        TextView action;
+
+        VH(@NonNull View itemView) {
+            super(itemView);
+            time = itemView.findViewById(R.id.tv_time);
+            title = itemView.findViewById(R.id.tv_title);
+            action = itemView.findViewById(R.id.tv_action);
+        }
+    }
+}

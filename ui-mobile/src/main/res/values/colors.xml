@@ -27,4 +27,6 @@
     <color name="mobile_channel_bg">#FF1E1E21</color>
     <color name="mobile_selected_bg">#FF26262A</color>
     <color name="mobile_fab">#FF3B82F6</color>
+    <color name="mobile_danger">#FFFF6B6B</color>
+    <color name="mobile_success">#FF4ADE80</color>
 </resources>

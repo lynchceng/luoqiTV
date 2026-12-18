@@ -56,6 +56,15 @@ public final class MobileConfig {
         stepLoad(activity);
     }
 
+    /** 配置地址变化后强制重新加载。 */
+    public static synchronized void reload(Activity activity, Callback callback) {
+        configDone = false;
+        jarDone = false;
+        loading = false;
+        WAITERS.clear();
+        ensure(activity, callback);
+    }
+
     private static void stepLoad(Activity activity) {
         if (configDone) {
             String spider = ApiConfig.get().getSpider();

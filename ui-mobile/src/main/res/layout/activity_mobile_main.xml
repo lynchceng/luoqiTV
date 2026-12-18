@@ -11,6 +11,7 @@
         android:layout_height="0dp"
         android:layout_weight="1" />
 
+    <!-- 底部固定 5 个入口：首页 / 直播 / 历史 / 收藏 / 设置。每项必须带 weight，否则 0dp 宽度不可见。 -->
     <LinearLayout
         android:id="@+id/bottom_nav"
         android:layout_width="match_parent"
@@ -23,6 +24,7 @@
             android:id="@+id/nav_home"
             android:layout_width="0dp"
             android:layout_height="match_parent"
+            android:layout_weight="1"
             android:background="?android:attr/selectableItemBackground"
             android:clickable="true"
             android:focusable="true"

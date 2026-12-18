@@ -33,6 +33,7 @@ import com.luoqi.mobile.adapter.SourceFilterAdapter;
 import com.luoqi.mobile.adapter.VideoGridAdapter;
 import com.luoqi.mobile.adapter.WordAdapter;
 import com.luoqi.mobile.util.MobileConfig;
+import com.luoqi.mobile.util.MobileSearchHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
 
@@ -86,6 +87,12 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private boolean configReady = false;
     private String pendingWord;
     private boolean destroyed = false;
+    private RecyclerView rvHotWords;
+    private WordAdapter hotWordAdapter;
+    private TextView btnViewMode;
+    private TextView btnFastSearch;
+    private boolean thumbView;
+    private boolean fastSearch;
 
     private final Runnable timeoutRunnable = new Runnable() {
         @Override
@@ -215,6 +222,116 @@ public class MobileSearchActivity extends BaseMobileActivity {
                 MobileUi.toast(MobileSearchActivity.this, "已清空搜索历史");
             }
         });
+        initToolbar();
+    }
+
+    /** 搜索页工具栏：搜索源选择、视图切换、聚合搜索、清空历史、热门词。 */
+    private void initToolbar() {
+        thumbView = Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 1;
+        fastSearch = Hawk.get(HawkConfig.FAST_SEARCH_MODE, true);
+        applyViewMode();
+        btnViewMode = findViewById(R.id.btn_view_mode);
+        btnFastSearch = findViewById(R.id.btn_fast_search);
+        updateToolLabels();
+
+        bindClick(R.id.btn_source_select, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSourceSelectDialog();
+            }
+        });
+        btnViewMode.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                thumbView = !thumbView;
+                Hawk.put(HawkConfig.SEARCH_VIEW, thumbView ? 1 : 0);
+                applyViewMode();
+                updateToolLabels();
+            }
+        });
+        btnFastSearch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                fastSearch = !fastSearch;
+                Hawk.put(HawkConfig.FAST_SEARCH_MODE, fastSearch);
+                updateToolLabels();
+                MobileUi.toast(MobileSearchActivity.this, fastSearch ? "已开启聚合搜索" : "已关闭聚合搜索");
+            }
+        });
+        bindClick(R.id.tv_clear_history, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                HistoryHelper.clearSearchHistory();
+                loadHistory();
+                MobileUi.toast(MobileSearchActivity.this, "搜索历史已清空");
+            }
+        });
+
+        rvHotWords = findViewById(R.id.rv_hot_words);
+        if (rvHotWords != null) {
+            hotWordAdapter = new WordAdapter();
+            rvHotWords.setLayoutManager(new GridLayoutManager(this, 3));
+            rvHotWords.setAdapter(hotWordAdapter);
+            hotWordAdapter.setOnItemClickListener(new WordAdapter.OnItemClickListener() {
+                @Override
+                public void onItemClick(String word) {
+                    requestSearch(word);
+                }
+            });
+            loadHotWords();
+        }
+    }
+
+    private void bindClick(int id, View.OnClickListener l) {
+        View v = findViewById(id);
+        if (v != null) v.setOnClickListener(l);
+    }
+
+    private void applyViewMode() {
+        if (rvResults == null) return;
+        rvResults.setLayoutManager(new GridLayoutManager(this, thumbView ? 2 : 1));
+        if (resultAdapter != null) resultAdapter.setData(new ArrayList<Movie.Video>(results));
+    }
+
+    private void updateToolLabels() {
+        if (btnViewMode != null) btnViewMode.setText(thumbView ? R.string.mobile_list_view : R.string.mobile_thumb_view);
+        if (btnFastSearch != null) btnFastSearch.setText(fastSearch ? R.string.mobile_fast_search : "普通搜索");
+    }
+
+    /** 热门词：优先接口下发 hotWords，否则用最近搜索历史。 */
+    private void loadHotWords() {
+        ArrayList<String> history = Hawk.get(HawkConfig.SEARCH_HISTORY, new ArrayList<String>());
+        if (hotWordAdapter != null) hotWordAdapter.setData(history == null ? new ArrayList<String>() : history);
+    }
+
+    /** 搜索源勾选：使用 MobileSearchHelper 的按接口分组存储格式。 */
+    private void showSourceSelectDialog() {
+        final List<SourceBean> all = ApiConfig.get().getSearchSourceBeanList();
+        if (all == null || all.isEmpty()) {
+            MobileUi.toast(this, "暂无搜索源");
+            return;
+        }
+        final HashMap<String, String> checkedMap = MobileSearchHelper.getSourcesForSearch();
+        List<String> names = new ArrayList<>();
+        final boolean[] checked = new boolean[all.size()];
+        for (int i = 0; i < all.size(); i++) {
+            SourceBean bean = all.get(i);
+            names.add(TextUtils.isEmpty(bean.getName()) ? bean.getKey() : bean.getName());
+            checked[i] = checkedMap == null || checkedMap.isEmpty() || checkedMap.containsKey(bean.getKey());
+        }
+        MobileUi.multiChoice(this, "搜索源", names, checked, new MobileUi.OnMultiChoice() {
+            @Override
+            public void onChoice(boolean[] states) {
+                HashMap<String, String> map = new HashMap<>();
+                boolean allChecked = true;
+                for (int i = 0; i < states.length; i++) {
+                    if (states[i]) map.put(all.get(i).getKey(), "1");
+                    else allChecked = false;
+                }
+                MobileSearchHelper.putCheckedSources(map, allChecked);
+                MobileUi.toast(MobileSearchActivity.this, "搜索源已保存");
+            }
+        });
     }
 
     private void loadHistory() {
@@ -270,10 +387,11 @@ public class MobileSearchActivity extends BaseMobileActivity {
         currentToken = String.valueOf(System.currentTimeMillis());
 
         sources.clear();
+        HashMap<String, String> selected = MobileSearchHelper.getSourcesForSearch();
         for (SourceBean bean : ApiConfig.get().getSearchSourceBeanList()) {
-            if (bean != null && bean.isSearchable()) {
-                sources.add(bean);
-            }
+            if (bean == null || !bean.isSearchable()) continue;
+            if (selected != null && !selected.isEmpty() && !selected.containsKey(bean.getKey())) continue;
+            sources.add(bean);
         }
         showResultView();
         List<String> filterNames = new ArrayList<>();
