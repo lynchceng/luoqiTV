@@ -295,7 +295,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
     private void updateToolLabels() {
         if (btnViewMode != null) btnViewMode.setText(thumbView ? R.string.mobile_list_view : R.string.mobile_thumb_view);
-        if (btnFastSearch != null) btnFastSearch.setText(fastSearch ? R.string.mobile_fast_search : "普通搜索");
+        if (btnFastSearch != null) btnFastSearch.setText(fastSearch ? R.string.mobile_fast_search : R.string.mobile_normal_search);
     }
 
     /** 热门词：优先接口下发 hotWords，否则用最近搜索历史。 */

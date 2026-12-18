@@ -28,7 +28,6 @@ import java.util.Set;
 import java.util.TimeZone;
 
 import okhttp3.Call;
-import okhttp3.Callback;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -77,7 +76,7 @@ public final class MobileEpgHelper {
                     .url(url)
                     .header("User-Agent", UA.randomOne())
                     .build();
-            client.newCall(request).enqueue(new Callback() {
+            client.newCall(request).enqueue(new okhttp3.Callback() {
                 @Override
                 public void onFailure(Call call, java.io.IOException e) {
                     post(new ArrayList<Epginfo>(), callback);

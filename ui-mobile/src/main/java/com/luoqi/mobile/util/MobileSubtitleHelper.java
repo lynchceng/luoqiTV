@@ -34,7 +34,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import okhttp3.Call;
-import okhttp3.Callback;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
@@ -175,7 +174,7 @@ public final class MobileSubtitleHelper {
             OkHttpClient.Builder builder = base != null ? base.newBuilder() : new OkHttpClient.Builder();
             builder.connectTimeout(15, TimeUnit.SECONDS).readTimeout(15, TimeUnit.SECONDS)
                     .followRedirects(false).followSslRedirects(false);
-            builder.build().newCall(request).enqueue(new Callback() {
+            builder.build().newCall(request).enqueue(new okhttp3.Callback() {
                 @Override
                 public void onFailure(Call call, java.io.IOException e) {
                     post(callback, "");

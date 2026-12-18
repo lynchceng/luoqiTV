@@ -24,6 +24,7 @@ import com.luoqi.mobile.adapter.LiveChannelAdapter;
 import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.ui.MobileLivePlayActivity;
 import com.luoqi.mobile.util.MobileUi;
+import com.orhanobut.hawk.Hawk;
 
 import android.os.Handler;
 import android.os.Looper;

@@ -28,6 +28,7 @@
     <string name="mobile_list_view">列表</string>
     <string name="mobile_thumb_view">缩略图</string>
     <string name="mobile_fast_search">聚合搜索</string>
+    <string name="mobile_normal_search">普通搜索</string>
     <string name="mobile_episodes">选集</string>
     <string name="mobile_parse">解析</string>
     <string name="mobile_danmu">弹幕</string>

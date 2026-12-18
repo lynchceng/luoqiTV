@@ -53,7 +53,7 @@ public final class MobileSettingRow {
             LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             vp.leftMargin = MobileUi.dp(context, 10);
-            vp.maxWidth = MobileUi.dp(context, 190);
+            valueView.setMaxWidth(MobileUi.dp(context, 190));
             row.addView(valueView, vp);
             row.setTag(valueView);
         }
