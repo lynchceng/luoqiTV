@@ -25,6 +25,8 @@ buildscript {
 
 allprojects {
     repositories {
+        // 本地 Maven 仓库：存放不能以 fileTree 形式被 library 模块直接依赖的 aar（如 xwalk）
+        maven { url uri("$rootDir/local-repo") }
         google()
         mavenCentral()
         maven {

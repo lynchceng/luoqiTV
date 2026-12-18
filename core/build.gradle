@@ -78,7 +78,9 @@ android {
 }
 
 dependencies {
-    api fileTree(dir: "libs", include: ["*.jar", "*.aar"])
+    api fileTree(dir: "libs", include: ["*.jar"])
+    // library 模块不能直接依赖本地 .aar（bundleAar 会报错），xwalk 以本地 Maven 仓库坐标引入
+    api 'org.xwalk:xwalk_shared_library:23.53.589.4'
 
     api project(':player')
     api project(':quickjs')
