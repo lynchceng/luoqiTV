@@ -1,0 +1,201 @@
+name: Build LuoqiTV APK
+
+on:
+  # 仅手动触发：进入 Actions 页面点击 Run workflow 即可
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release 标签（留空则自动生成，如 v1.0.0-20261130-42）'
+        required: false
+        type: string
+        default: ''
+
+# 发布 Release / 上传 APK 资产需要写权限
+permissions:
+  contents: write
+
+jobs:
+  build:
+    # ubuntu-latest 已指向 26.04，无 Python 3.8 预编译包；固定 22.04 以匹配 Chaquopy 12.0.1（内置 3.8.13）
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+
+    steps:
+      - name: 1. 检出代码
+        uses: actions/checkout@v4
+
+      - name: 2. 安装 JDK 11 与 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          # 两个版本：17 供 sdkmanager 使用，11 供 Gradle 编译使用
+          # 最后一个（11）会作为默认 JAVA_HOME，17 另存为 JAVA_HOME_17_X64
+          java-version: |
+            17
+            11
+
+      - name: 3. 定位 GitHub 服务器预装的 Android SDK
+        run: |
+          # GitHub 官方 ubuntu 镜像已预装 Android SDK，无需第三方 action
+          if [ -z "$ANDROID_HOME" ]; then
+            echo "ANDROID_HOME=/usr/local/lib/android/sdk" >> "$GITHUB_ENV"
+            export ANDROID_HOME="/usr/local/lib/android/sdk"
+          fi
+          echo "SDK 路径: $ANDROID_HOME"
+          SDKMGR=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -1)
+          if [ -n "$SDKMGR" ]; then
+            echo "SDKMGR=$SDKMGR" >> "$GITHUB_ENV"
+            echo "$(dirname "$SDKMGR")" >> "$GITHUB_PATH"
+          fi
+          echo "--- 已安装 platform ---"
+          ls "$ANDROID_HOME/platforms" 2>/dev/null || true
+          echo "--- 已安装 build-tools ---"
+          ls "$ANDROID_HOME/build-tools" 2>/dev/null || true
+          # Chaquopy(pyramid) 配置阶段会强制读取 local.properties，本地被 gitignore 忽略，这里自动生成
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "已生成 local.properties:"
+          cat local.properties
+
+      - name: 4. 检查并按需安装缺失的 SDK 组件
+        run: |
+          NEED=0
+          [ -d "$ANDROID_HOME/platforms/android-33" ] || NEED=1
+          [ -d "$ANDROID_HOME/build-tools/33.0.2" ] || NEED=1
+          [ -d "$ANDROID_HOME/build-tools/30.0.3" ] || NEED=1
+          if [ "$NEED" -eq 0 ]; then
+            echo "所需 SDK 组件齐全，跳过安装"
+            exit 0
+          fi
+          if [ -z "$SDKMGR" ] || [ ! -x "$SDKMGR" ]; then
+            echo "::error::缺少 SDK 组件且找不到 sdkmanager，请检查 runner 镜像"
+            exit 1
+          fi
+          # sdkmanager 要求 JDK 17+，临时切换到 17（仅本步骤生效）
+          if [ -n "$JAVA_HOME_17_X64" ]; then
+            export JAVA_HOME="$JAVA_HOME_17_X64"
+            export PATH="$JAVA_HOME/bin:$PATH"
+          fi
+          yes | "$SDKMGR" --licenses > /dev/null 2>&1 || true
+          "$SDKMGR" --install "platforms;android-33" "build-tools;33.0.2" "build-tools;30.0.3"
+
+      - name: 5. 安装 Python 3.8（Chaquopy 12.0.1 内置版本为 3.8.13）
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.8'
+
+      - name: 5b. 修正 pyramid 模块里写死的 Windows Python 路径
+        run: |
+          PY_PATH=$(which python3)
+          echo "buildPython 使用: $PY_PATH ($(python3 --version))"
+          python3 - "$PY_PATH" <<'PY'
+          from pathlib import Path
+          import sys
+          py_path = sys.argv[1]
+          p = Path("pyramid/build.gradle")
+          s = p.read_text()
+          new = 'buildPython("%s")' % py_path
+          s2 = s.replace('buildPython("D:/Programs/Python/Python38/python.exe")', new)
+          p.write_text(s2)
+          print("已替换为: " + new if s2 != s else "未找到原路径，可能已经改过")
+          PY
+
+      - name: 6. 在云端为 Release 自动配置签名（使用你自己的 jks）
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/build.gradle")
+          s = p.read_text()
+          if "signingConfigs {" not in s:
+              lines = [
+                  "    signingConfigs {",
+                  "        release {",
+                  '            storeFile file("../.github/workflows/my-release.jks")',
+                  '            storePassword "tvbox2026release"',
+                  '            keyAlias "tvboxkey"',
+                  '            keyPassword "tvbox2026release"',
+                  "            v1SigningEnabled true",
+                  "            v2SigningEnabled true",
+                  "        }",
+                  "    }",
+                  "",
+              ]
+              signing = "\n".join(lines) + "\n"
+              s = s.replace("android {\n", "android {\n" + signing, 1)
+          s = s.replace(
+              "        release {\n            minifyEnabled true",
+              "        release {\n            signingConfig signingConfigs.release\n            minifyEnabled true",
+              1,
+          )
+          p.write_text(s)
+          print("已在云端注入 Release 签名配置")
+          PY
+
+      - name: 7. 配置 Gradle 缓存
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 8. 执行 Gradle 打包（Release：java32 + java64 + python32 + python64 四个包）
+        run: |
+          chmod +x gradlew
+          # 一次构建四个 Release 包：java32/java64 为轻量包（Java+JS 爬虫），
+          # python32/python64 为全功能包（Java+JS+Python 爬虫，内置 Chaquopy），均使用你的 jks 签名
+          ./gradlew assembleJava32Release assembleJava64Release assemblePython32Release assemblePython64Release --stacktrace --no-daemon
+
+      - name: 9. 输出构建摘要
+        if: always()
+        run: |
+          echo "## LuoqiTV 构建结果" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          if [ -d app/build/outputs/apk ]; then
+            find app/build/outputs/apk -name "*.apk" -print | while read -r f; do
+              echo "- \`$f\` ($(du -h "$f" | cut -f1))" >> "$GITHUB_STEP_SUMMARY"
+            done
+            find app/build/outputs/apk -name "*.apk" -print
+          else
+            echo "未找到 APK 输出目录（说明前面的构建步骤未成功）。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: 10. 上传 APK 到 Artifacts（CI 备份，四个包）
+        uses: actions/upload-artifact@v4
+        with:
+          name: LuoqiTV-APK
+          path: app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+
+      - name: 11. 发布 Release（4 个 APK 独立 .apk 下载链接）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -e
+          APK_J32=$(find app/build/outputs/apk/java32/release -name "*.apk" -print -quit)
+          APK_J64=$(find app/build/outputs/apk/java64/release -name "*.apk" -print -quit)
+          APK_P32=$(find app/build/outputs/apk/python32/release -name "*.apk" -print -quit)
+          APK_P64=$(find app/build/outputs/apk/python64/release -name "*.apk" -print -quit)
+          if [ -z "$APK_J32" ] || [ -z "$APK_J64" ] || [ -z "$APK_P32" ] || [ -z "$APK_P64" ]; then
+            echo "::error::未找齐 4 个 APK（java32/java64/python32/python64），无法发布 Release"
+            exit 1
+          fi
+
+          TAG="$RELEASE_TAG"
+          if [ -z "$TAG" ]; then
+            TAG="v1.0.0-$(date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，更新其中的 APK 资产"
+            gh release upload "$TAG" "$APK_J32" "$APK_J64" "$APK_P32" "$APK_P64" --clobber
+          else
+            gh release create "$TAG" "$APK_J32" "$APK_J64" "$APK_P32" "$APK_P64" \
+              --title "LuoqiTV $TAG" \
+              --notes "洛奇TV 4 个 APK，可分别下载：java32/java64（轻量，Java+JS 爬虫）、python32/python64（全功能，Java+JS+Python 爬虫）"
+          fi
+
+          echo "### APK 独立下载（直接下载 .apk，无需解压）" >> "$GITHUB_STEP_SUMMARY"
+          echo "#### 轻量版（Java + JS 爬虫）" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [Java 32 位 · $(basename "$APK_J32")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_J32"))" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [Java 64 位 · $(basename "$APK_J64")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_J64"))" >> "$GITHUB_STEP_SUMMARY"
+          echo "#### 全功能版（Java + JS + Python 爬虫，体积较大）" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [Python 32 位 · $(basename "$APK_P32")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_P32"))" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [Python 64 位 · $(basename "$APK_P64")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_P64"))" >> "$GITHUB_STEP_SUMMARY"
+          echo "- [Release 页面](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG})" >> "$GITHUB_STEP_SUMMARY"
+          echo "已发布 Release: $TAG"
