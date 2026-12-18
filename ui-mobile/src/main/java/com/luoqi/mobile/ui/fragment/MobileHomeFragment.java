@@ -1,0 +1,373 @@
+package com.luoqi.mobile.ui.fragment;
+
+import android.content.DialogInterface;
+import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
+import androidx.fragment.app.Fragment;
+import androidx.lifecycle.Observer;
+import androidx.lifecycle.ViewModelProvider;
+import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+
+import com.github.tvbox.osc.api.ApiConfig;
+import com.github.tvbox.osc.bean.AbsSortXml;
+import com.github.tvbox.osc.bean.AbsXml;
+import com.github.tvbox.osc.bean.Movie;
+import com.github.tvbox.osc.bean.MovieSort;
+import com.github.tvbox.osc.bean.SourceBean;
+import com.github.tvbox.osc.util.DefaultConfig;
+import com.github.tvbox.osc.util.HawkConfig;
+import com.github.tvbox.osc.viewmodel.SourceViewModel;
+import com.luoqi.mobile.R;
+import com.luoqi.mobile.adapter.ChipAdapter;
+import com.luoqi.mobile.adapter.VideoGridAdapter;
+import com.luoqi.mobile.ui.MobileDetailActivity;
+import com.luoqi.mobile.ui.MobileSearchActivity;
+import com.luoqi.mobile.util.MobileConfig;
+import com.luoqi.mobile.util.MobileUi;
+import com.orhanobut.hawk.Hawk;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 手机端首页：顶部分类 Tab + 3 列影片网格，支持下拉刷新、上拉加载、站点切换与搜索入口。
+ */
+public class MobileHomeFragment extends Fragment {
+    private SourceViewModel sourceViewModel;
+    private ChipAdapter sortAdapter;
+    private VideoGridAdapter videoAdapter;
+    private SwipeRefreshLayout swipeRefresh;
+    private RecyclerView rvGrid;
+    private TextView tvStatus;
+    private TextView tvSource;
+
+    private final List<MovieSort.SortData> sortList = new ArrayList<>();
+    private final List<Movie.Video> videoList = new ArrayList<>();
+    private MovieSort.SortData currentSort;
+    private String homeSourceKey;
+    private String loadedApiUrl;
+    private int page = 1;
+    private int maxPage = 1;
+    private boolean loading = false;
+    private boolean noMore = false;
+    private boolean configWaiting = false;
+
+    @Nullable
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container, @Nullable Bundle savedInstanceState) {
+        return inflater.inflate(R.layout.fragment_mobile_home, container, false);
+    }
+
+    @Override
+    public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
+        super.onViewCreated(view, savedInstanceState);
+        sourceViewModel = new ViewModelProvider(this).get(SourceViewModel.class);
+        initViews(view);
+        observeData();
+    }
+
+    private void initViews(View view) {
+        tvSource = view.findViewById(R.id.tv_source);
+        tvStatus = view.findViewById(R.id.tv_status);
+        rvGrid = view.findViewById(R.id.rv_grid);
+        swipeRefresh = view.findViewById(R.id.swipe_refresh);
+        RecyclerView rvSort = view.findViewById(R.id.rv_sort);
+        ImageView ivSearch = view.findViewById(R.id.iv_search);
+        ivSearch.setColorFilter(getResources().getColor(R.color.mobile_text_primary));
+
+        sortAdapter = new ChipAdapter(false);
+        rvSort.setLayoutManager(new LinearLayoutManager(getContext(), RecyclerView.HORIZONTAL, false));
+        rvSort.setAdapter(sortAdapter);
+        sortAdapter.setOnItemClickListener(new ChipAdapter.OnItemClickListener() {
+            @Override
+            public void onItemClick(int position) {
+                if (position >= 0 && position < sortList.size()) {
+                    selectSort(position);
+                }
+            }
+        });
+
+        videoAdapter = new VideoGridAdapter();
+        rvGrid.setLayoutManager(new GridLayoutManager(getContext(), 3));
+        rvGrid.setAdapter(videoAdapter);
+        videoAdapter.setOnItemClickListener(new VideoGridAdapter.OnItemClickListener() {
+            @Override
+            public void onItemClick(Movie.Video video) {
+                openVideo(video);
+            }
+        });
+        rvGrid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
+                if (dy <= 0) return;
+                RecyclerView.LayoutManager manager = recyclerView.getLayoutManager();
+                if (!(manager instanceof GridLayoutManager)) return;
+                int last = ((GridLayoutManager) manager).findLastVisibleItemPosition();
+                if (last >= videoAdapter.getItemCount() - 6) {
+                    loadMore();
+                }
+            }
+        });
+
+        swipeRefresh.setColorSchemeResources(R.color.mobile_primary);
+        swipeRefresh.setOnRefreshListener(new SwipeRefreshLayout.OnRefreshListener() {
+            @Override
+            public void onRefresh() {
+                refreshCurrentSort();
+            }
+        });
+
+        ivSearch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                startActivity(MobileSearchActivity.createIntent(requireContext(), ""));
+            }
+        });
+        tvSource.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSourceDialog();
+            }
+        });
+    }
+
+    private void observeData() {
+        sourceViewModel.sortResult.observe(getViewLifecycleOwner(), new Observer<AbsSortXml>() {
+            @Override
+            public void onChanged(AbsSortXml absXml) {
+                if (absXml == null) return;
+                if (homeSourceKey == null || absXml.sourceKey == null || !homeSourceKey.equals(absXml.sourceKey)) return;
+                List<MovieSort.SortData> rawSorts = absXml.classes != null && absXml.classes.sortList != null
+                        ? absXml.classes.sortList
+                        : new ArrayList<MovieSort.SortData>();
+                List<MovieSort.SortData> sorts = DefaultConfig.adjustSort(homeSourceKey, rawSorts, false);
+                sortList.clear();
+                sortList.addAll(sorts);
+                List<String> names = new ArrayList<>();
+                for (MovieSort.SortData sortData : sortList) {
+                    names.add(sortData.name);
+                }
+                sortAdapter.setData(names);
+                updateSourceLabel();
+                if (!sortList.isEmpty()) {
+                    selectSort(0);
+                } else {
+                    showStatus("暂无分类");
+                }
+            }
+        });
+
+        sourceViewModel.listResult.observe(getViewLifecycleOwner(), new Observer<AbsXml>() {
+            @Override
+            public void onChanged(AbsXml absXml) {
+                loading = false;
+                swipeRefresh.setRefreshing(false);
+                if (absXml != null && absXml.movie != null && absXml.movie.videoList != null && !absXml.movie.videoList.isEmpty()) {
+                    if (page == 1) {
+                        videoList.clear();
+                    }
+                    videoList.addAll(absXml.movie.videoList);
+                    page++;
+                    maxPage = absXml.movie.pagecount;
+                    noMore = maxPage > 0 && page > maxPage;
+                    showContent();
+                    videoAdapter.setData(videoList);
+                } else {
+                    if (page == 1) {
+                        videoList.clear();
+                        videoAdapter.setData(videoList);
+                        showStatus("暂无内容，下拉可重试");
+                    } else {
+                        noMore = true;
+                        MobileUi.toast(getContext(), "没有更多了");
+                    }
+                }
+            }
+        });
+
+        sourceViewModel.actionResult.observe(getViewLifecycleOwner(), new Observer<JSONObject>() {
+            @Override
+            public void onChanged(JSONObject jsonObject) {
+                if (jsonObject == null) return;
+                String msg = jsonObject.optString("msg", "");
+                if (!TextUtils.isEmpty(msg)) {
+                    MobileUi.toast(getContext(), msg);
+                    refreshCurrentSort();
+                }
+            }
+        });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (getView() == null) return;
+        String apiUrl = Hawk.get(HawkConfig.API_URL, "");
+        if (loadedApiUrl == null || !loadedApiUrl.equals(apiUrl) || !MobileConfig.isReady()) {
+            loadedApiUrl = apiUrl;
+            ensureConfigAndLoad();
+        } else if (sortList.isEmpty() && currentSort == null && !loading) {
+            loadSort();
+        }
+    }
+
+    private void ensureConfigAndLoad() {
+        if (configWaiting) return;
+        configWaiting = true;
+        MobileConfig.ensure(requireActivity(), new MobileConfig.Callback() {
+            @Override
+            public void onReady(boolean hasConfig) {
+                configWaiting = false;
+                if (!isAdded() || getView() == null) return;
+                if (!hasConfig) {
+                    showStatus("请先在「设置」中填写接口地址");
+                    return;
+                }
+                loadSort();
+            }
+        });
+    }
+
+    private void loadSort() {
+        SourceBean home = ApiConfig.get().getHomeSourceBean();
+        if (home == null || TextUtils.isEmpty(home.getKey())) {
+            showStatus(MobileConfig.hasConfig()
+                    ? "接口配置加载失败，请检查网络或接口地址后下拉重试"
+                    : "请先在「设置」中填写接口地址");
+            return;
+        }
+        homeSourceKey = home.getKey();
+        sortList.clear();
+        currentSort = null;
+        sortAdapter.setData(new ArrayList<String>());
+        showStatus("正在加载分类…");
+        sourceViewModel.getSort(homeSourceKey);
+    }
+
+    private void updateSourceLabel() {
+        SourceBean home = ApiConfig.get().getHomeSourceBean();
+        String name = home == null || home.getName() == null ? "" : home.getName();
+        tvSource.setText(TextUtils.isEmpty(name) ? "未设置站点" : name);
+    }
+
+    private void selectSort(int index) {
+        if (index < 0 || index >= sortList.size()) return;
+        currentSort = sortList.get(index);
+        sortAdapter.setSelectedIndex(index);
+        page = 1;
+        maxPage = 1;
+        noMore = false;
+        loading = true;
+        videoList.clear();
+        videoAdapter.setData(videoList);
+        showStatus("加载中…");
+        sourceViewModel.getList(currentSort, page);
+    }
+
+    private void refreshCurrentSort() {
+        if (currentSort == null) {
+            swipeRefresh.setRefreshing(false);
+            if (homeSourceKey != null) {
+                loadSort();
+            }
+            return;
+        }
+        page = 1;
+        maxPage = 1;
+        noMore = false;
+        loading = true;
+        sourceViewModel.getList(currentSort, page);
+    }
+
+    private void loadMore() {
+        if (loading || currentSort == null || noMore) return;
+        loading = true;
+        sourceViewModel.getList(currentSort, page);
+    }
+
+    private void openVideo(Movie.Video video) {
+        if (video == null) return;
+        if (video.action != null) {
+            String key = video.sourceKey != null ? video.sourceKey : homeSourceKey;
+            if (!TextUtils.isEmpty(key)) {
+                sourceViewModel.action(key, video.action);
+            }
+            return;
+        }
+        if (video.id != null && video.id.startsWith("msearch:")) {
+            startActivity(MobileSearchActivity.createIntent(requireContext(), video.name == null ? "" : video.name));
+            return;
+        }
+        String key = video.sourceKey != null ? video.sourceKey : homeSourceKey;
+        startActivity(MobileDetailActivity.createIntent(requireContext(), key, video.id, video.name, video.pic));
+    }
+
+    private void showSourceDialog() {
+        final List<SourceBean> sources = ApiConfig.get().getSwitchSourceBeanList();
+        if (sources.isEmpty()) {
+            MobileUi.toast(getContext(), "暂无可切换的站点，请先在设置中配置接口");
+            return;
+        }
+        String[] names = new String[sources.size()];
+        int checked = 0;
+        SourceBean current = ApiConfig.get().getHomeSourceBean();
+        for (int i = 0; i < sources.size(); i++) {
+            SourceBean bean = sources.get(i);
+            names[i] = bean.getName() == null ? bean.getKey() : bean.getName();
+            if (current != null && current.getKey() != null && current.getKey().equals(bean.getKey())) {
+                checked = i;
+            }
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle("切换站点")
+                .setSingleChoiceItems(names, checked, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        dialog.dismiss();
+                        SourceBean target = sources.get(which);
+                        SourceBean cur = ApiConfig.get().getHomeSourceBean();
+                        if (cur != null && target.getKey() != null && target.getKey().equals(cur.getKey())) return;
+                        ApiConfig.get().setSourceBean(target);
+                        SourceViewModel.clearRuntimeCache();
+                        sortList.clear();
+                        currentSort = null;
+                        videoList.clear();
+                        page = 1;
+                        noMore = false;
+                        loading = false;
+                        sortAdapter.setData(new ArrayList<String>());
+                        videoAdapter.setData(videoList);
+                        homeSourceKey = null;
+                        loadSort();
+                    }
+                })
+                .show();
+    }
+
+    private void showStatus(String text) {
+        if (tvStatus == null) return;
+        tvStatus.setText(text);
+        tvStatus.setVisibility(View.VISIBLE);
+        rvGrid.setVisibility(View.GONE);
+    }
+
+    private void showContent() {
+        if (tvStatus == null) return;
+        tvStatus.setVisibility(View.GONE);
+        rvGrid.setVisibility(View.VISIBLE);
+    }
+}

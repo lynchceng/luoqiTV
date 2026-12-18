@@ -1,0 +1,171 @@
+package com.luoqi.mobile.ui;
+
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Typeface;
+import android.os.Bundle;
+import android.view.View;
+import android.widget.ImageView;
+import android.widget.TextView;
+
+import androidx.annotation.Nullable;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.Fragment;
+import androidx.fragment.app.FragmentTransaction;
+
+import com.luoqi.mobile.R;
+import com.luoqi.mobile.ui.fragment.MobileCollectFragment;
+import com.luoqi.mobile.ui.fragment.MobileHistoryFragment;
+import com.luoqi.mobile.ui.fragment.MobileHomeFragment;
+import com.luoqi.mobile.ui.fragment.MobileLiveFragment;
+import com.luoqi.mobile.ui.fragment.MobileSettingsFragment;
+
+/**
+ * 手机端主界面：单 Activity + 底部固定 5 个按钮（主页 / 直播 / 历史 / 收藏 / 设置）。
+ */
+public class MobileMainActivity extends BaseMobileActivity {
+    public static final int TAB_HOME = 0;
+    public static final int TAB_LIVE = 1;
+    public static final int TAB_HISTORY = 2;
+    public static final int TAB_COLLECT = 3;
+    public static final int TAB_SETTINGS = 4;
+
+    private static final String EXTRA_TAB = "mobile_tab";
+    private static final String STATE_TAB = "state_tab";
+    private static final int TAB_COUNT = 5;
+
+    private static final String[] TAGS = {"mobile_home", "mobile_live", "mobile_history", "mobile_collect", "mobile_settings"};
+    private static final int[] NAV_IDS = {R.id.nav_home, R.id.nav_live, R.id.nav_history, R.id.nav_collect, R.id.nav_settings};
+    private static final int[] ICON_IDS = {R.id.iv_home, R.id.iv_live, R.id.iv_history, R.id.iv_collect, R.id.iv_settings};
+    private static final int[] LABEL_IDS = {R.id.tv_home, R.id.tv_live, R.id.tv_history, R.id.tv_collect, R.id.tv_settings};
+
+    private final Fragment[] fragments = new Fragment[TAB_COUNT];
+    private int currentTab = -1;
+
+    public static Intent createIntent(Context context, int tab) {
+        Intent intent = new Intent(context, MobileMainActivity.class);
+        intent.putExtra(EXTRA_TAB, tab);
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return intent;
+    }
+
+    @Override
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_mobile_main);
+        initNav();
+        if (savedInstanceState != null) {
+            currentTab = savedInstanceState.getInt(STATE_TAB, TAB_HOME);
+            for (int i = 0; i < TAB_COUNT; i++) {
+                fragments[i] = getSupportFragmentManager().findFragmentByTag(TAGS[i]);
+            }
+            if (currentTab < 0 || currentTab >= TAB_COUNT || fragments[currentTab] == null) {
+                currentTab = -1;
+                selectTab(clampTab(getIntent().getIntExtra(EXTRA_TAB, TAB_HOME)));
+            } else {
+                updateNav();
+            }
+        } else {
+            selectTab(clampTab(getIntent().getIntExtra(EXTRA_TAB, TAB_HOME)));
+        }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (intent == null) return;
+        setIntent(intent);
+        if (intent.hasExtra(EXTRA_TAB)) {
+            selectTab(clampTab(intent.getIntExtra(EXTRA_TAB, TAB_HOME)));
+        }
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_TAB, currentTab < 0 ? TAB_HOME : currentTab);
+    }
+
+    private int clampTab(int tab) {
+        if (tab < 0 || tab >= TAB_COUNT) return TAB_HOME;
+        return tab;
+    }
+
+    private void initNav() {
+        for (int i = 0; i < TAB_COUNT; i++) {
+            final int index = i;
+            View nav = findViewById(NAV_IDS[i]);
+            if (nav != null) {
+                nav.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        selectTab(index);
+                    }
+                });
+            }
+        }
+    }
+
+    private void selectTab(int tab) {
+        if (tab < 0 || tab >= TAB_COUNT) return;
+        if (tab == currentTab) return;
+        FragmentTransaction transaction = getSupportFragmentManager().beginTransaction();
+        if (currentTab >= 0 && fragments[currentTab] != null) {
+            transaction.hide(fragments[currentTab]);
+        }
+        Fragment target = fragments[tab];
+        if (target == null) {
+            target = createFragment(tab);
+            fragments[tab] = target;
+            transaction.add(R.id.fragment_container, target, TAGS[tab]);
+        } else {
+            transaction.show(target);
+        }
+        transaction.commitAllowingStateLoss();
+        currentTab = tab;
+        updateNav();
+    }
+
+    private Fragment createFragment(int tab) {
+        switch (tab) {
+            case TAB_LIVE:
+                return new MobileLiveFragment();
+            case TAB_HISTORY:
+                return new MobileHistoryFragment();
+            case TAB_COLLECT:
+                return new MobileCollectFragment();
+            case TAB_SETTINGS:
+                return new MobileSettingsFragment();
+            case TAB_HOME:
+            default:
+                return new MobileHomeFragment();
+        }
+    }
+
+    private void updateNav() {
+        int selectedColor = ContextCompat.getColor(this, R.color.mobile_primary);
+        int normalColor = ContextCompat.getColor(this, R.color.mobile_nav_unselected);
+        for (int i = 0; i < TAB_COUNT; i++) {
+            boolean selected = i == currentTab;
+            ImageView icon = findViewById(ICON_IDS[i]);
+            if (icon != null) {
+                icon.setColorFilter(selected ? selectedColor : normalColor);
+            }
+            TextView label = findViewById(LABEL_IDS[i]);
+            if (label != null) {
+                label.setTextColor(selected ? selectedColor : normalColor);
+                label.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+            }
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (currentTab > 0) {
+            selectTab(TAB_HOME);
+            return;
+        }
+        super.onBackPressed();
+    }
+}

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.luoqi.mobile">
+
+    <application>
+        <!-- 手机端页面：竖屏 + 触摸交互；播放页支持横竖屏切换 -->
+        <activity
+            android:name="com.luoqi.mobile.ui.MobileMainActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/MobileTheme"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="com.luoqi.mobile.ui.MobileSearchActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/MobileTheme"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+        <activity
+            android:name="com.luoqi.mobile.ui.MobileDetailActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/MobileTheme"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="com.luoqi.mobile.ui.MobilePlayActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="sensor"
+            android:theme="@style/MobileTheme.Player" />
+        <activity
+            android:name="com.luoqi.mobile.ui.MobileLivePlayActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:screenOrientation="sensor"
+            android:theme="@style/MobileTheme.Player" />
+    </application>
+
+</manifest>

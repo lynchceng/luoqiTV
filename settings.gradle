@@ -1,5 +1,8 @@
 rootProject.name = "TVBox"
 include ':app'
+include ':core'
+include ':ui-tv'
+include ':ui-mobile'
 include ':player'
 include ':quickjs'
 include ':pyramid'

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.github.tvbox.osc">
+    package="com.luoqi.app">
 
     <uses-feature
         android:name="android.software.leanback"
@@ -20,7 +20,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 
     <application
-        android:name=".base.App"
+        android:name="com.github.tvbox.osc.base.App"
         android:allowBackup="true"
         android:banner="@drawable/app_banner"
         android:configChanges="orientation|keyboardHidden|screenSize"
@@ -33,10 +33,13 @@
         android:theme="@style/AppTheme.NoActionBar"
         android:usesCleartextTraffic="true">
 
+        <!-- 统一入口：按设备形态分发到 TV 端（ui-tv）或手机端（ui-mobile） -->
         <activity
-            android:name=".ui.activity.HomeActivity"
+            android:name="com.luoqi.app.RouterActivity"
             android:exported="true"
-            android:screenOrientation="sensorLandscape">
+            android:launchMode="singleTop"
+            android:noHistory="true"
+            android:theme="@style/RouterTheme">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -45,64 +48,22 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".ui.activity.LivePlayActivity"
-            android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activity.DetailActivity"
-            android:configChanges="orientation|screenSize"
-            android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activity.PushActivity"
-            android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activity.SearchActivity"
-            android:windowSoftInputMode="stateHidden|adjustResize"
-            android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activity.FastSearchActivity"
-            android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activity.SettingActivity"
-            android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activity.HistoryActivity"
-            android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activity.CollectActivity"
-            android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activity.LocalFileActivity"
-            android:screenOrientation="sensorLandscape" />
-        <activity
-            android:name=".ui.activity.TransferActivity"
-            android:screenOrientation="sensorLandscape" />
-
-        <service
-            android:name=".dlna.DLNACastService"
-            android:exported="false" />
-
-        <service
-            android:name=".player.MusicPlaybackService"
-            android:foregroundServiceType="mediaPlayback"
-            android:exported="false" />
-
         <receiver
-            android:name=".receiver.SearchReceiver"
+            android:name="com.github.tvbox.osc.receiver.SearchReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.content.movie.search.Action" />
             </intent-filter>
         </receiver>
         <receiver
-            android:name=".receiver.PushReceiver"
+            android:name="com.github.tvbox.osc.receiver.PushReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.content.movie.push.Action" />
             </intent-filter>
         </receiver>
         <receiver
-            android:name=".receiver.CustomWebReceiver"
+            android:name="com.github.tvbox.osc.receiver.CustomWebReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.content.movie.custom.web.Action" />
@@ -118,13 +79,6 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
-
-        <meta-data
-            android:name="design_width_in_dp"
-            android:value="1280" />
-        <meta-data
-            android:name="design_height_in_dp"
-            android:value="720" />
 
         <meta-data
             android:name="xwalk_enable_download_mode"

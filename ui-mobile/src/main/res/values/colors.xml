@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="mobile_primary">#FF2563EB</color>
+    <color name="mobile_primary_dark">#FF1D4ED8</color>
+    <color name="mobile_accent">#FFF59E0B</color>
+    <color name="mobile_bg">#FFF5F6F8</color>
+    <color name="mobile_card">#FFFFFFFF</color>
+    <color name="mobile_text_primary">#FF1F2937</color>
+    <color name="mobile_text_secondary">#FF6B7280</color>
+    <color name="mobile_text_hint">#FF9CA3AF</color>
+    <color name="mobile_divider">#FFE5E7EB</color>
+    <color name="mobile_chip_bg">#FFEFF2F7</color>
+    <color name="mobile_nav_unselected">#FF9CA3AF</color>
+    <color name="mobile_white">#FFFFFFFF</color>
+    <color name="mobile_black">#FF000000</color>
+    <color name="mobile_player_bg">#FF000000</color>
+    <color name="mobile_panel_bg">#FF14161A</color>
+    <color name="mobile_panel_text">#FFE5E7EB</color>
+    <color name="mobile_panel_sub">#FF9CA3AF</color>
+    <color name="mobile_overlay_bg">#99000000</color>
+</resources>

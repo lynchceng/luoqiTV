@@ -1,0 +1,134 @@
+apply plugin: 'com.android.library'
+
+android {
+    compileSdkVersion 33
+
+    defaultConfig {
+        minSdkVersion 19
+        targetSdkVersion 28
+        //设置room的Schema的位置
+        javaCompileOptions {
+            annotationProcessorOptions {
+                arguments = ["room.schemaLocation": "$projectDir/schemas".toString()]
+            }
+        }
+    }
+
+    flavorDimensions "mode"
+    productFlavors {
+        java {
+            dimension "mode"
+        }
+        java32 {
+            dimension "mode"
+        }
+        java64 {
+            dimension "mode"
+        }
+        python {
+            dimension "mode"
+        }
+        python32 {
+            dimension "mode"
+        }
+        python64 {
+            dimension "mode"
+        }
+    }
+
+    sourceSets {
+        java {
+            java.srcDirs += 'src/normal/java'
+        }
+        java32 {
+            java.srcDirs += 'src/normal/java'
+        }
+        java64 {
+            java.srcDirs += 'src/normal/java'
+        }
+        python {
+            java.srcDirs += 'src/python/java'
+        }
+        python32 {
+            java.srcDirs += 'src/python/java'
+        }
+        python64 {
+            java.srcDirs += 'src/python/java'
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lintOptions {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    api fileTree(dir: "libs", include: ["*.jar", "*.aar"])
+
+    api project(':player')
+    api project(':quickjs')
+    pythonImplementation project(':pyramid')
+    python32Implementation project(':pyramid')
+    python64Implementation project(':pyramid')
+
+    api 'org.nanohttpd:nanohttpd:2.3.1'
+    api 'org.fourthline.cling:cling-core:2.1.2'
+    api 'org.fourthline.cling:cling-support:2.1.2'
+    compileOnly 'javax.enterprise:cdi-api:1.2'
+    compileOnly 'javax.inject:javax.inject:1'
+    compileOnly 'javax.annotation:javax.annotation-api:1.3.2'
+    compileOnly 'javax.servlet:javax.servlet-api:3.1.0'
+    api 'com.google.zxing:core:3.3.0'
+    api 'androidx.appcompat:appcompat:1.3.0'
+    api 'androidx.media:media:1.2.1'
+    api 'androidx.constraintlayout:constraintlayout:2.0.4'
+    api 'androidx.lifecycle:lifecycle-extensions:2.2.0'
+    api 'androidx.recyclerview:recyclerview:1.2.1'
+    api 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    api 'com.squareup.okhttp3:okhttp:3.12.11'
+    annotationProcessor 'androidx.room:room-compiler:2.3.0'
+    api 'androidx.room:room-runtime:2.3.0'
+    api 'androidx.multidex:multidex:2.0.1'
+    api 'com.squareup.okio:okio:2.8.0'
+    api 'com.github.CymChad:BaseRecyclerViewAdapterHelper:2.9.45-androidx'
+    api 'com.kingja.loadsir:loadsir:1.3.8'
+    api 'com.google.code.gson:gson:2.10.1'
+    api 'com.squareup.picasso:picasso:2.71828'
+    api 'com.github.bumptech.glide:glide:4.16.0'
+    annotationProcessor 'com.github.bumptech.glide:compiler:4.16.0'
+    api 'me.jessyan:autosize:1.2.1'
+    api('com.thoughtworks.xstream:xstream:1.4.15') {
+        exclude group: 'xmlpull', module: 'xmlpull'
+    }
+    api 'org.greenrobot:eventbus:3.2.0'
+    api 'com.orhanobut:hawk:2.0.1'
+    api 'com.github.ctiao:DanmakuFlameMaster:0.9.25'
+
+    api 'com.lzy.net:okgo:3.0.4'
+    api 'com.owen:tv-recyclerview:3.0.0'
+
+    api 'com.github.getActivity:XXPermissions:13.6'
+    api 'org.jsoup:jsoup:1.14.1'
+    api 'com.github.hedzr:android-file-chooser:v1.2.0-final'
+    api 'commons-io:commons-io:2.11.0'
+    api 'com.googlecode.juniversalchardet:juniversalchardet:1.0.3'
+    //支持http3
+    api('com.google.net.cronet:cronet-okhttp:0.1.0')
+    api('org.chromium.net:cronet-embedded:101.4951.41')
+    api 'org.brotli:dec:0.1.2'
+}

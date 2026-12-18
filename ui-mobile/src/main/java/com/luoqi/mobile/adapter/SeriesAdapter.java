@@ -1,0 +1,89 @@
+package com.luoqi.mobile.adapter;
+
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
+import androidx.recyclerview.widget.RecyclerView;
+
+import com.github.tvbox.osc.bean.VodInfo;
+import com.luoqi.mobile.R;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 剧集网格适配器（详情页 / 播放页选集共用）。
+ */
+public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
+    public interface OnItemClickListener {
+        void onItemClick(int position);
+    }
+
+    private final List<VodInfo.VodSeries> data = new ArrayList<>();
+    private final boolean dark;
+    private int selectedIndex = -1;
+    private OnItemClickListener listener;
+
+    public SeriesAdapter(boolean dark) {
+        this.dark = dark;
+    }
+
+    public void setOnItemClickListener(OnItemClickListener listener) {
+        this.listener = listener;
+    }
+
+    public void setData(List<VodInfo.VodSeries> list, int selectedIndex) {
+        data.clear();
+        if (list != null) data.addAll(list);
+        this.selectedIndex = selectedIndex;
+        notifyDataSetChanged();
+    }
+
+    public void setSelectedIndex(int index) {
+        if (selectedIndex == index) return;
+        selectedIndex = index;
+        notifyDataSetChanged();
+    }
+
+    @NonNull
+    @Override
+    public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_mobile_series, parent, false);
+        return new VH(view);
+    }
+
+    @Override
+    public void onBindViewHolder(@NonNull VH holder, final int position) {
+        VodInfo.VodSeries series = data.get(position);
+        boolean selected = position == selectedIndex;
+        holder.tv.setText(series.name == null ? "" : series.name);
+        holder.tv.setBackgroundResource(selected ? R.drawable.mobile_bg_chip_selected : R.drawable.mobile_bg_chip);
+        int colorRes = selected ? R.color.mobile_white : R.color.mobile_text_primary;
+        holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(), colorRes));
+        holder.tv.getPaint().setFakeBoldText(selected);
+        holder.tv.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (listener != null) listener.onItemClick(position);
+            }
+        });
+    }
+
+    @Override
+    public int getItemCount() {
+        return data.size();
+    }
+
+    static class VH extends RecyclerView.ViewHolder {
+        TextView tv;
+
+        VH(@NonNull View itemView) {
+            super(itemView);
+            tv = (TextView) itemView;
+        }
+    }
+}

@@ -1,0 +1,55 @@
+apply plugin: 'com.android.library'
+
+android {
+    compileSdkVersion 33
+
+    defaultConfig {
+        minSdkVersion 19
+        targetSdkVersion 28
+    }
+
+    flavorDimensions "mode"
+    productFlavors {
+        java {
+            dimension "mode"
+        }
+        java32 {
+            dimension "mode"
+        }
+        java64 {
+            dimension "mode"
+        }
+        python {
+            dimension "mode"
+        }
+        python32 {
+            dimension "mode"
+        }
+        python64 {
+            dimension "mode"
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+        }
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lintOptions {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    api project(':core')
+}

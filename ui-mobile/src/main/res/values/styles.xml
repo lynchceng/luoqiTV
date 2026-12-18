@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 手机端主题：正常状态栏 + 浅色背景，不继承 TV 端的全屏透明主题 -->
+    <style name="MobileTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">@color/mobile_primary</item>
+        <item name="colorPrimaryDark">@color/mobile_primary_dark</item>
+        <item name="colorAccent">@color/mobile_primary</item>
+        <item name="android:windowBackground">@color/mobile_bg</item>
+        <item name="android:statusBarColor">@color/mobile_primary_dark</item>
+        <item name="android:textColorPrimary">@color/mobile_text_primary</item>
+    </style>
+
+    <!-- 手机端播放页/直播页主题：全屏黑底 -->
+    <style name="MobileTheme.Player" parent="MobileTheme">
+        <item name="android:windowBackground">@color/mobile_player_bg</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:statusBarColor">@color/mobile_black</item>
+    </style>
+</resources>
