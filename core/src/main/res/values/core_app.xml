@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 应用级公共资源：TV 版 APK 与手机版 APK 都包含 core 模块，因此放在这里保证两端都能解析 -->
+    <string name="core_app_name">洛奇TV</string>
+
+    <!-- 应用基础主题：TV 端页面继承它；手机端页面在 ui-mobile 清单中已单独指定 MobileTheme -->
+    <style name="CoreAppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
+        <item name="colorPrimary">#6200EE</item>
+        <item name="colorPrimaryDark">#3700B3</item>
+        <item name="colorAccent">#03DAC5</item>
+    </style>
+
+    <style name="CoreAppTheme.NoActionBar" parent="CoreAppTheme">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="windowActionBar">false</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:keepScreenOn">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+</resources>

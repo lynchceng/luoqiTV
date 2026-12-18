@@ -3,6 +3,10 @@ apply plugin: 'com.android.application'
 android {
     compileSdkVersion 33
 
+    buildFeatures {
+        buildConfig true
+    }
+
     defaultConfig {
         applicationId 'com.github.tvbox.osc.jun'
         targetSdkVersion 28
@@ -16,7 +20,10 @@ android {
         exclude 'META-INF/beans.xml'
     }
 
-    flavorDimensions "mode"
+    // 两个维度：
+    //   mode   = 爬虫引擎 + ABI（java/java32/java64/python/python32/python64）
+    //   device = 端形态（tv = TV 端 UI，mobile = 手机端 UI）
+    flavorDimensions "mode", "device"
     productFlavors {
         java {
             dimension "mode"
@@ -70,6 +77,16 @@ android {
             }
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-python.pro'
         }
+        // TV 端 APK：只打入 ui-tv，入口固定走 TV 界面
+        tv {
+            dimension "device"
+            buildConfigField "String", "DEVICE_MODE", "\"tv\""
+        }
+        // 手机端 APK：只打入 ui-mobile，入口固定走手机竖屏界面
+        mobile {
+            dimension "device"
+            buildConfigField "String", "DEVICE_MODE", "\"mobile\""
+        }
     }
 
     buildTypes {
@@ -90,10 +107,11 @@ android {
 
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
-            def flavorNames = variant.productFlavors.collect { it.name }.join('-')
-            // 构建自定义文件名
-            def fileName = "LuoqiTV_${variant.buildType.name}-${flavorNames}.apk"
-            outputFileName = fileName
+            def flavorNames = variant.productFlavors.collect { it.name }
+            def device = flavorNames.contains('tv') ? 'TV' : 'Mobile'
+            def mode = flavorNames.find { it != 'tv' && it != 'mobile' } ?: ''
+            // 例如 LuoqiTV_TV_java32_release.apk / LuoqiTV_Mobile_python64_release.apk
+            outputFileName = "LuoqiTV_${device}_${mode}_${variant.buildType.name}.apk"
         }
     }
 
@@ -110,8 +128,9 @@ android {
 
 dependencies {
     implementation project(':core')
-    implementation project(':ui-tv')
-    implementation project(':ui-mobile')
+    // 按端形态只装配对应的 UI 模块，两套界面互不进入对方 APK
+    tvImplementation project(':ui-tv')
+    mobileImplementation project(':ui-mobile')
     pythonImplementation project(':pyramid')
     python32Implementation project(':pyramid')
     python64Implementation project(':pyramid')

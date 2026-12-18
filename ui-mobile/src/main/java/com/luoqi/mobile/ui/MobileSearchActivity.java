@@ -15,8 +15,9 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AppCompatActivity;
+import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.github.tvbox.osc.api.ApiConfig;
@@ -28,6 +29,7 @@ import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.HistoryHelper;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
 import com.luoqi.mobile.R;
+import com.luoqi.mobile.adapter.SourceFilterAdapter;
 import com.luoqi.mobile.adapter.VideoGridAdapter;
 import com.luoqi.mobile.adapter.WordAdapter;
 import com.luoqi.mobile.util.MobileConfig;
@@ -39,14 +41,16 @@ import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * 手机端搜索页：系统输入法输入关键词，聚合搜索全部可用搜索源，展示搜索历史与结果网格。
+ * 手机端搜索页：顶部搜索框 + 搜索历史；搜索时左侧为搜索源筛选列表（全部显示 / 各搜索源），右侧为 2 列结果网格。
  */
 public class MobileSearchActivity extends BaseMobileActivity {
     private static final String EXTRA_TITLE = "title";
@@ -56,19 +60,29 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private EditText etSearch;
     private RecyclerView rvHistory;
     private RecyclerView rvResults;
+    private RecyclerView rvSources;
     private TextView tvStatus;
     private TextView tvSection;
+    private TextView tvResultCount;
+    private View historyView;
+    private View resultView;
 
     private SourceViewModel sourceViewModel;
     private WordAdapter wordAdapter;
     private VideoGridAdapter resultAdapter;
+    private SourceFilterAdapter sourceFilterAdapter;
+
+    private final List<SourceBean> sources = new ArrayList<>();
     private final List<Movie.Video> results = new ArrayList<>();
+    private final Map<String, List<Movie.Video>> sourceResults = new HashMap<>();
     private final Set<String> seenIds = new HashSet<>();
     private final Set<String> finishedSources = new HashSet<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ExecutorService searchExecutor;
     private String currentToken = "";
+    private String selectedSourceKey = null;
     private int pendingCount = 0;
+    private int totalSources = 0;
     private boolean configReady = false;
     private String pendingWord;
     private boolean destroyed = false;
@@ -93,7 +107,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_mobile_search);
         EventBus.getDefault().register(this);
-        sourceViewModel = new androidx.lifecycle.ViewModelProvider(this).get(SourceViewModel.class);
+        sourceViewModel = new ViewModelProvider(this).get(SourceViewModel.class);
         initViews();
         loadHistory();
         String title = getIntent() == null ? "" : getIntent().getStringExtra(EXTRA_TITLE);
@@ -109,7 +123,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
                 if (destroyed) return;
                 configReady = true;
                 if (!hasConfig) {
-                    showStatus("请先在「设置」中填写接口地址");
+                    showHistoryView();
+                    MobileUi.toast(MobileSearchActivity.this, "请先在「设置」中填写接口地址");
                     return;
                 }
                 if (!TextUtils.isEmpty(pendingWord)) {
@@ -128,7 +143,11 @@ public class MobileSearchActivity extends BaseMobileActivity {
         tvSection = findViewById(R.id.tv_section);
         rvHistory = findViewById(R.id.rv_history);
         rvResults = findViewById(R.id.rv_results);
+        rvSources = findViewById(R.id.rv_sources);
         tvStatus = findViewById(R.id.tv_status);
+        tvResultCount = findViewById(R.id.tv_result_count);
+        historyView = findViewById(R.id.history_view);
+        resultView = findViewById(R.id.result_view);
 
         ivBack.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -165,7 +184,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         });
 
         resultAdapter = new VideoGridAdapter();
-        rvResults.setLayoutManager(new GridLayoutManager(this, 3));
+        rvResults.setLayoutManager(new GridLayoutManager(this, 2));
         rvResults.setAdapter(resultAdapter);
         resultAdapter.setOnItemClickListener(new VideoGridAdapter.OnItemClickListener() {
             @Override
@@ -175,10 +194,20 @@ public class MobileSearchActivity extends BaseMobileActivity {
             }
         });
 
+        sourceFilterAdapter = new SourceFilterAdapter();
+        rvSources.setLayoutManager(new LinearLayoutManager(this));
+        rvSources.setAdapter(sourceFilterAdapter);
+        sourceFilterAdapter.setOnItemClickListener(new SourceFilterAdapter.OnItemClickListener() {
+            @Override
+            public void onItemClick(int position) {
+                selectSource(position);
+            }
+        });
+
         tvSection.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (rvHistory.getVisibility() != View.VISIBLE) return;
+                if (historyView.getVisibility() != View.VISIBLE) return;
                 ArrayList<String> history = Hawk.get(HawkConfig.SEARCH_HISTORY, new ArrayList<String>());
                 if (history == null || history.isEmpty()) return;
                 HistoryHelper.clearSearchHistory();
@@ -213,12 +242,14 @@ public class MobileSearchActivity extends BaseMobileActivity {
     }
 
     private void showHistoryView() {
-        tvSection.setVisibility(View.VISIBLE);
-        rvHistory.setVisibility(View.VISIBLE);
-        rvResults.setVisibility(View.GONE);
-        tvStatus.setText("输入关键词开始搜索");
-        tvStatus.setVisibility(View.VISIBLE);
+        resultView.setVisibility(View.GONE);
+        historyView.setVisibility(View.VISIBLE);
         loadHistory();
+    }
+
+    private void showResultView() {
+        historyView.setVisibility(View.GONE);
+        resultView.setVisibility(View.VISIBLE);
     }
 
     private void doSearch(String wd) {
@@ -233,26 +264,35 @@ public class MobileSearchActivity extends BaseMobileActivity {
         results.clear();
         seenIds.clear();
         finishedSources.clear();
-        resultAdapter.setData(results);
+        sourceResults.clear();
+        selectedSourceKey = null;
+        resultAdapter.setData(new ArrayList<Movie.Video>());
         currentToken = String.valueOf(System.currentTimeMillis());
 
-        final List<SourceBean> sources = new ArrayList<>();
+        sources.clear();
         for (SourceBean bean : ApiConfig.get().getSearchSourceBeanList()) {
             if (bean != null && bean.isSearchable()) {
                 sources.add(bean);
             }
         }
+        showResultView();
+        List<String> filterNames = new ArrayList<>();
+        filterNames.add("全部显示");
+        for (SourceBean bean : sources) {
+            filterNames.add(TextUtils.isEmpty(bean.getName()) ? bean.getKey() : bean.getName());
+        }
+        sourceFilterAdapter.setData(filterNames, 0);
+
         if (sources.isEmpty()) {
-            tvSection.setVisibility(View.VISIBLE);
-            rvHistory.setVisibility(View.GONE);
+            totalSources = 0;
+            pendingCount = 0;
+            updateResultCount();
             showStatus("没有可用的搜索源，请检查接口配置");
             return;
         }
-        pendingCount = sources.size();
-        tvSection.setText("搜索结果");
-        tvSection.setVisibility(View.VISIBLE);
-        rvHistory.setVisibility(View.GONE);
-        rvResults.setVisibility(View.GONE);
+        totalSources = sources.size();
+        pendingCount = totalSources;
+        updateResultCount();
         showStatus("正在搜索…");
 
         final String token = currentToken;
@@ -280,6 +320,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         if (TextUtils.isEmpty(currentToken) || !currentToken.equals(absXml.searchToken)) return;
         String key = absXml.sourceKey == null ? "" : absXml.sourceKey;
         if (!finishedSources.add(key)) return;
+        List<Movie.Video> sourceList = new ArrayList<>();
         if (absXml.movie != null && absXml.movie.videoList != null) {
             for (Movie.Video video : absXml.movie.videoList) {
                 if (video == null) continue;
@@ -287,35 +328,70 @@ public class MobileSearchActivity extends BaseMobileActivity {
                 String id = key + "|" + video.id;
                 if (seenIds.add(id)) {
                     results.add(video);
+                    sourceList.add(video);
                 }
             }
         }
-        if (!results.isEmpty()) {
-            resultAdapter.setData(results);
+        sourceResults.put(key, sourceList);
+        if (pendingCount > 0) pendingCount--;
+        updateResultCount();
+        if (pendingCount <= 0) {
+            finishSearch();
+        } else {
+            refreshDisplayedResults();
+        }
+    }
+
+    private void selectSource(int position) {
+        if (position == 0) {
+            selectedSourceKey = null;
+        } else if (position - 1 < sources.size()) {
+            selectedSourceKey = sources.get(position - 1).getKey();
+        } else {
+            return;
+        }
+        sourceFilterAdapter.setSelectedIndex(position);
+        refreshDisplayedResults();
+    }
+
+    private void refreshDisplayedResults() {
+        List<Movie.Video> display;
+        if (selectedSourceKey == null) {
+            display = results;
+        } else {
+            List<Movie.Video> list = sourceResults.get(selectedSourceKey);
+            display = list == null ? new ArrayList<Movie.Video>() : list;
+        }
+        resultAdapter.setData(display);
+        if (display.isEmpty()) {
+            if (pendingCount > 0) {
+                showStatus("正在搜索…");
+            } else {
+                showStatus("未找到相关内容");
+            }
+        } else {
             tvStatus.setVisibility(View.GONE);
             rvResults.setVisibility(View.VISIBLE);
         }
-        if (pendingCount > 0) pendingCount--;
-        if (pendingCount <= 0) {
-            finishSearch();
+    }
+
+    private void updateResultCount() {
+        if (tvResultCount != null) {
+            tvResultCount.setText("搜索(" + finishedSources.size() + "/" + totalSources + ")");
         }
     }
 
     private void finishSearch() {
         handler.removeCallbacks(timeoutRunnable);
         shutdownExecutor();
-        if (results.isEmpty()) {
-            showStatus("未找到相关内容");
-        } else {
-            resultAdapter.setData(results);
-            tvStatus.setVisibility(View.GONE);
-            rvResults.setVisibility(View.VISIBLE);
-        }
+        updateResultCount();
+        refreshDisplayedResults();
     }
 
     private void showStatus(String text) {
         tvStatus.setText(text);
         tvStatus.setVisibility(View.VISIBLE);
+        rvResults.setVisibility(View.GONE);
     }
 
     private void shutdownExecutor() {

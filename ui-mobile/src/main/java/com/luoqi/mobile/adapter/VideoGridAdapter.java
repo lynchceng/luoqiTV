@@ -1,5 +1,6 @@
 package com.luoqi.mobile.adapter;
 
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 手机端影片网格（首页 / 搜索共用）。
+ * 手机端影片网格（首页 / 搜索结果共用）：圆角海报 + 左上角角标 + 底部片名。
  */
 public class VideoGridAdapter extends RecyclerView.Adapter<VideoGridAdapter.VH> {
     public interface OnItemClickListener {
@@ -61,13 +62,19 @@ public class VideoGridAdapter extends RecyclerView.Adapter<VideoGridAdapter.VH> 
         final Movie.Video video = data.get(position);
         holder.tvName.setText(video.name == null ? "" : video.name);
         String note = video.note;
-        if (note == null || note.isEmpty()) {
+        if (TextUtils.isEmpty(note)) {
             if (video.year > 0) note = String.valueOf(video.year);
             else note = video.type == null ? "" : video.type;
         }
-        holder.tvNote.setText(note);
+        if (TextUtils.isEmpty(note)) {
+            holder.tvNote.setVisibility(View.GONE);
+        } else {
+            holder.tvNote.setVisibility(View.VISIBLE);
+            holder.tvNote.setText(note);
+        }
         String label = video.name == null ? "" : video.name;
-        ImgUtil.load(MobileUi.safeUrl(video.pic), holder.ivPic, 0, 0, 0, label, ImageView.ScaleType.CENTER_CROP);
+        int radius = MobileUi.dp(holder.itemView.getContext(), 8);
+        ImgUtil.load(MobileUi.safeUrl(video.pic), holder.ivPic, radius, 0, 0, label, ImageView.ScaleType.CENTER_CROP);
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

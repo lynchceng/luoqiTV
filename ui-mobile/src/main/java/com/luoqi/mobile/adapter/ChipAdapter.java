@@ -15,20 +15,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 通用文字标签适配器：分类 Tab、播放线路、直播分组等。
+ * 通用标签适配器：
+ * STYLE_TEXT 纯文字 Tab（首页分类，选中白色加粗、未选中灰色，无背景）；
+ * STYLE_CHIP 胶囊按钮（播放线路、详情/播放页选集，选中蓝色、未选中深灰）。
  */
 public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.VH> {
+    public static final int STYLE_TEXT = 0;
+    public static final int STYLE_CHIP = 1;
+
     public interface OnItemClickListener {
         void onItemClick(int position);
     }
 
     private final List<String> data = new ArrayList<>();
-    private final boolean dark;
+    private final int style;
     private int selectedIndex = -1;
     private OnItemClickListener listener;
 
-    public ChipAdapter(boolean dark) {
-        this.dark = dark;
+    public ChipAdapter(int style) {
+        this.style = style;
     }
 
     public void setOnItemClickListener(OnItemClickListener listener) {
@@ -68,11 +73,24 @@ public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.VH> {
         final String item = data.get(position);
         boolean selected = position == selectedIndex;
         holder.tv.setText(item == null ? "" : item);
-        holder.tv.setBackgroundResource(selected
-                ? R.drawable.mobile_bg_chip_selected
-                : (dark ? R.drawable.mobile_bg_chip_dark : R.drawable.mobile_bg_chip));
-        int colorRes = selected ? R.color.mobile_white : (dark ? R.color.mobile_panel_text : R.color.mobile_text_primary);
-        holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(), colorRes));
+        float density = holder.tv.getResources().getDisplayMetrics().density;
+        if (style == STYLE_TEXT) {
+            holder.tv.setBackgroundResource(0);
+            int pad = (int) (2 * density);
+            holder.tv.setPadding(pad, 0, pad, 0);
+            holder.tv.setTextSize(selected ? 16 : 15);
+            holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
+                    selected ? R.color.mobile_text_primary : R.color.mobile_text_secondary));
+        } else {
+            holder.tv.setBackgroundResource(selected
+                    ? R.drawable.mobile_bg_chip_selected
+                    : R.drawable.mobile_bg_chip_dark);
+            int pad = (int) (14 * density);
+            holder.tv.setPadding(pad, 0, pad, 0);
+            holder.tv.setTextSize(13);
+            holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
+                    selected ? R.color.mobile_white : R.color.mobile_panel_text));
+        }
         holder.tv.getPaint().setFakeBoldText(selected);
         holder.tv.setOnClickListener(new View.OnClickListener() {
             @Override

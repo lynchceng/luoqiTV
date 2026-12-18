@@ -287,11 +287,11 @@
                 android:layout_width="@dimen/vs_30"
                 android:layout_height="@dimen/vs_30"
                 android:layout_marginRight="@dimen/vs_6"
-                android:contentDescription="@string/app_name"
+                android:contentDescription="@string/core_app_name"
                 android:focusable="false"
                 android:focusableInTouchMode="false"
                 android:scaleType="fitCenter"
-                android:src="@drawable/app_icon" />
+                android:src="@drawable/core_app_icon" />
 
             <TextView
                 android:id="@+id/tvName"
@@ -300,7 +300,7 @@
                 android:focusable="false"
                 android:focusableInTouchMode="false"
                 android:maxLines="1"
-                android:text="@string/app_name"
+                android:text="@string/core_app_name"
                 android:textColor="@color/tv_text_primary"
                 android:textSize="@dimen/ts_22"
                 android:textStyle="bold" />

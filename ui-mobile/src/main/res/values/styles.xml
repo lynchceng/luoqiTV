@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 手机端主题：正常状态栏 + 浅色背景，不继承 TV 端的全屏透明主题 -->
-    <style name="MobileTheme" parent="Theme.AppCompat.Light.NoActionBar">
+    <!-- 手机端主题：深色风格（AppCompat 深色主题，弹窗也自动为深色） -->
+    <style name="MobileTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="colorPrimary">@color/mobile_primary</item>
-        <item name="colorPrimaryDark">@color/mobile_primary_dark</item>
+        <item name="colorPrimaryDark">@color/mobile_bg</item>
         <item name="colorAccent">@color/mobile_primary</item>
         <item name="android:windowBackground">@color/mobile_bg</item>
-        <item name="android:statusBarColor">@color/mobile_primary_dark</item>
+        <item name="android:statusBarColor">@color/mobile_bg</item>
+        <item name="android:navigationBarColor">@color/mobile_bg</item>
         <item name="android:textColorPrimary">@color/mobile_text_primary</item>
+        <item name="android:colorBackground">@color/mobile_bg</item>
     </style>
 
     <!-- 手机端播放页/直播页主题：全屏黑底 -->

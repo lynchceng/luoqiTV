@@ -462,7 +462,7 @@
 					android:layout_width="@dimen/vs_180"
 					android:layout_height="@dimen/vs_60"
 					android:layout_gravity="center"
-					android:src="@drawable/app_banner"
+					android:src="@drawable/core_app_banner"
 					android:scaleType="centerInside" />
 
 			</FrameLayout>
@@ -682,7 +682,7 @@
 			android:layout_width="90px"
 			android:layout_height="90px"
 			android:layout_marginLeft="10px"
-			android:src="@drawable/app_icon"
+			android:src="@drawable/core_app_icon"
 			android:layout_alignParentTop="true"
 			android:layout_alignParentLeft="true"
 			android:layout_alignParentBottom="true" />
@@ -750,7 +750,7 @@
 			android:layout_alignParentRight="true"
 			android:layout_centerVertical="true"
 			android:layout_marginRight="@dimen/vs_10"
-			android:src="@drawable/app_icon" />
+			android:src="@drawable/core_app_icon" />
 		<com.github.tvbox.osc.ui.tv.widget.MarqueeTextView
 			android:id="@+id/tv_right_top_channel_name"
 			android:layout_width="@dimen/vs_150"

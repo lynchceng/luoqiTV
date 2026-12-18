@@ -86,10 +86,11 @@ public class MobileHomeFragment extends Fragment {
         rvGrid = view.findViewById(R.id.rv_grid);
         swipeRefresh = view.findViewById(R.id.swipe_refresh);
         RecyclerView rvSort = view.findViewById(R.id.rv_sort);
-        ImageView ivSearch = view.findViewById(R.id.iv_search);
-        ivSearch.setColorFilter(getResources().getColor(R.color.mobile_text_primary));
+        View searchEntry = view.findViewById(R.id.search_entry);
+        ImageView ivSearchIcon = view.findViewById(R.id.iv_search_icon);
+        ivSearchIcon.setColorFilter(getResources().getColor(R.color.mobile_text_secondary));
 
-        sortAdapter = new ChipAdapter(false);
+        sortAdapter = new ChipAdapter(ChipAdapter.STYLE_TEXT);
         rvSort.setLayoutManager(new LinearLayoutManager(getContext(), RecyclerView.HORIZONTAL, false));
         rvSort.setAdapter(sortAdapter);
         sortAdapter.setOnItemClickListener(new ChipAdapter.OnItemClickListener() {
@@ -124,6 +125,7 @@ public class MobileHomeFragment extends Fragment {
         });
 
         swipeRefresh.setColorSchemeResources(R.color.mobile_primary);
+        swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.mobile_surface);
         swipeRefresh.setOnRefreshListener(new SwipeRefreshLayout.OnRefreshListener() {
             @Override
             public void onRefresh() {
@@ -131,7 +133,7 @@ public class MobileHomeFragment extends Fragment {
             }
         });
 
-        ivSearch.setOnClickListener(new View.OnClickListener() {
+        searchEntry.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 startActivity(MobileSearchActivity.createIntent(requireContext(), ""));
@@ -143,6 +145,15 @@ public class MobileHomeFragment extends Fragment {
                 showSourceDialog();
             }
         });
+        View sourceFab = view.findViewById(R.id.iv_source_fab);
+        if (sourceFab != null) {
+            sourceFab.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    showSourceDialog();
+                }
+            });
+        }
     }
 
     private void observeData() {

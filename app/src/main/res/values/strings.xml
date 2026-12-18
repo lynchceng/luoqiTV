@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 桌面显示的应用名称；手机版 flavor 会覆盖为「洛奇TV手机版」 -->
+    <string name="app_name">洛奇TV</string>
+</resources>

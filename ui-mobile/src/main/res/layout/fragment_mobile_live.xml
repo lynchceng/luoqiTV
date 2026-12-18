@@ -7,11 +7,11 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="50dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingLeft="14dp"
-        android:paddingRight="6dp">
+        android:paddingRight="8dp">
 
         <TextView
             android:layout_width="0dp"
@@ -46,15 +46,20 @@
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rv_groups"
-                android:layout_width="96dp"
+                android:layout_width="92dp"
                 android:layout_height="match_parent"
-                android:background="#FFF0F2F5" />
+                android:background="@color/mobile_live_group_bg"
+                android:clipToPadding="false"
+                android:paddingTop="4dp"
+                android:paddingBottom="8dp" />
 
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rv_channels"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+                android:clipToPadding="false"
+                android:padding="4dp" />
         </LinearLayout>
 
         <TextView

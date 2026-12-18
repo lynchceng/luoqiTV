@@ -126,7 +126,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
             }
         });
 
-        flagAdapter = new ChipAdapter(false);
+        flagAdapter = new ChipAdapter(ChipAdapter.STYLE_CHIP);
         rvFlags.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         rvFlags.setAdapter(flagAdapter);
         flagAdapter.setOnItemClickListener(new ChipAdapter.OnItemClickListener() {
@@ -136,7 +136,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
             }
         });
 
-        seriesAdapter = new SeriesAdapter(false);
+        seriesAdapter = new SeriesAdapter(true);
         rvSeries.setLayoutManager(new GridLayoutManager(this, 4));
         rvSeries.setAdapter(seriesAdapter);
         seriesAdapter.setOnItemClickListener(new SeriesAdapter.OnItemClickListener() {

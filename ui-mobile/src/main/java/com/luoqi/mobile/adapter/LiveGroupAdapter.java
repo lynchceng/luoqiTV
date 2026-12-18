@@ -1,6 +1,5 @@
 package com.luoqi.mobile.adapter;
 
-import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 直播分组适配器（左侧列表）。
+ * 直播分组适配器（左侧列表）：选中项深灰圆角底 + 琥珀色文字。
  */
 public class LiveGroupAdapter extends RecyclerView.Adapter<LiveGroupAdapter.VH> {
     public interface OnItemClickListener {
@@ -57,9 +56,9 @@ public class LiveGroupAdapter extends RecyclerView.Adapter<LiveGroupAdapter.VH> 
         LiveChannelGroup group = data.get(position);
         boolean selected = position == selectedIndex;
         holder.tv.setText(group.getGroupName() == null ? "" : group.getGroupName());
-        holder.tv.setBackgroundColor(selected ? Color.WHITE : Color.TRANSPARENT);
+        holder.tv.setBackgroundResource(selected ? R.drawable.mobile_bg_live_selected : 0);
         holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
-                selected ? R.color.mobile_primary : R.color.mobile_text_secondary));
+                selected ? R.color.mobile_accent : R.color.mobile_text_secondary));
         holder.tv.getPaint().setFakeBoldText(selected);
         holder.tv.setOnClickListener(new View.OnClickListener() {
             @Override

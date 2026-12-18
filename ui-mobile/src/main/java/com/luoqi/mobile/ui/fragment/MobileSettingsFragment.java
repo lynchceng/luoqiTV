@@ -21,19 +21,17 @@ import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.HistoryHelper;
 import com.github.tvbox.osc.util.ImgUtil;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
-import com.luoqi.core.DeviceMode;
 import com.luoqi.mobile.R;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
 
 /**
- * 手机端设置页：接口地址、直播地址、界面模式、播放器与缓存清理。
+ * 手机端设置页：接口地址、直播地址、播放器与缓存清理。
  */
 public class MobileSettingsFragment extends Fragment {
     private EditText etApiUrl;
     private EditText etLiveUrl;
-    private TextView tvUiMode;
     private TextView tvPlayer;
     private TextView tvVersion;
 
@@ -48,13 +46,11 @@ public class MobileSettingsFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         etApiUrl = view.findViewById(R.id.et_api_url);
         etLiveUrl = view.findViewById(R.id.et_live_url);
-        tvUiMode = view.findViewById(R.id.tv_ui_mode);
         tvPlayer = view.findViewById(R.id.tv_player);
         tvVersion = view.findViewById(R.id.tv_version);
 
         etApiUrl.setText(Hawk.get(HawkConfig.API_URL, ""));
         etLiveUrl.setText(Hawk.get(HawkConfig.LIVE_API_URL, ""));
-        updateUiMode();
         updatePlayer();
         tvVersion.setText("洛奇TV 手机版  版本 " + DefaultConfig.getAppVersionName(requireContext()));
 
@@ -68,12 +64,6 @@ public class MobileSettingsFragment extends Fragment {
             @Override
             public void onClick(View v) {
                 saveLiveUrl();
-            }
-        });
-        view.findViewById(R.id.btn_ui_mode).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                chooseUiMode();
             }
         });
         view.findViewById(R.id.btn_player).setOnClickListener(new View.OnClickListener() {
@@ -145,29 +135,6 @@ public class MobileSettingsFragment extends Fragment {
         MobileUi.toast(getContext(), "直播地址已保存");
     }
 
-    private void chooseUiMode() {
-        final int[] values = {DeviceMode.MODE_AUTO, DeviceMode.MODE_TV, DeviceMode.MODE_MOBILE};
-        final String[] labels = {"自动识别（推荐）", "强制 TV 模式", "强制手机模式"};
-        int current = Hawk.get(HawkConfig.UI_MODE, DeviceMode.MODE_AUTO);
-        int checked = 0;
-        for (int i = 0; i < values.length; i++) {
-            if (values[i] == current) checked = i;
-        }
-        new AlertDialog.Builder(requireContext())
-                .setTitle("界面模式")
-                .setSingleChoiceItems(labels, checked, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        dialog.dismiss();
-                        Hawk.put(HawkConfig.UI_MODE, values[which]);
-                        DeviceMode.clearCache();
-                        updateUiMode();
-                        MobileUi.toast(getContext(), "已切换为「" + labels[which] + "」，重新打开应用后生效");
-                    }
-                })
-                .show();
-    }
-
     private void choosePlayer() {
         final int[] values = {2, 1};
         final String[] labels = {"ExoPlayer（推荐）", "IJKPlayer"};
@@ -185,12 +152,6 @@ public class MobileSettingsFragment extends Fragment {
                     }
                 })
                 .show();
-    }
-
-    private void updateUiMode() {
-        if (tvUiMode != null) {
-            tvUiMode.setText(DeviceMode.getModeName(requireContext()));
-        }
     }
 
     private void updatePlayer() {

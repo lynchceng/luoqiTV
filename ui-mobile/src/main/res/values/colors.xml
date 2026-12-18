@@ -1,21 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="mobile_primary">#FF2563EB</color>
+    <!-- 手机端深色主题配色 -->
+    <color name="mobile_primary">#FF3B82F6</color>
     <color name="mobile_primary_dark">#FF1D4ED8</color>
-    <color name="mobile_accent">#FFF59E0B</color>
-    <color name="mobile_bg">#FFF5F6F8</color>
-    <color name="mobile_card">#FFFFFFFF</color>
-    <color name="mobile_text_primary">#FF1F2937</color>
-    <color name="mobile_text_secondary">#FF6B7280</color>
-    <color name="mobile_text_hint">#FF9CA3AF</color>
-    <color name="mobile_divider">#FFE5E7EB</color>
-    <color name="mobile_chip_bg">#FFEFF2F7</color>
-    <color name="mobile_nav_unselected">#FF9CA3AF</color>
+    <color name="mobile_accent">#FFFFB74D</color>
+    <color name="mobile_bg">#FF0F0F10</color>
+    <color name="mobile_card">#FF1A1A1D</color>
+    <color name="mobile_surface">#FF1C1C1E</color>
+    <color name="mobile_surface_high">#FF26262A</color>
+    <color name="mobile_text_primary">#FFFFFFFF</color>
+    <color name="mobile_text_secondary">#FFA0A0A6</color>
+    <color name="mobile_text_hint">#FF6B6B70</color>
+    <color name="mobile_divider">#FF26262A</color>
+    <color name="mobile_chip_bg">#FF1E1E21</color>
+    <color name="mobile_nav_unselected">#FF8E8E93</color>
     <color name="mobile_white">#FFFFFFFF</color>
     <color name="mobile_black">#FF000000</color>
     <color name="mobile_player_bg">#FF000000</color>
-    <color name="mobile_panel_bg">#FF14161A</color>
-    <color name="mobile_panel_text">#FFE5E7EB</color>
-    <color name="mobile_panel_sub">#FF9CA3AF</color>
-    <color name="mobile_overlay_bg">#99000000</color>
+    <color name="mobile_panel_bg">#FF111113</color>
+    <color name="mobile_panel_text">#FFE5E5E7</color>
+    <color name="mobile_panel_sub">#FF8E8E93</color>
+    <color name="mobile_overlay_bg">#B3000000</color>
+    <color name="mobile_overlay_pill">#B3000000</color>
+    <color name="mobile_poster_bg">#FF1E1E21</color>
+    <color name="mobile_live_group_bg">#FF141416</color>
+    <color name="mobile_channel_bg">#FF1E1E21</color>
+    <color name="mobile_selected_bg">#FF26262A</color>
+    <color name="mobile_fab">#FF3B82F6</color>
 </resources>

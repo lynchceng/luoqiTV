@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 历史 / 收藏列表适配器。
+ * 历史 / 收藏列表适配器（深色卡片）。
  */
 public class SimpleVodAdapter extends RecyclerView.Adapter<SimpleVodAdapter.VH> {
     public interface Listener {
@@ -52,7 +52,8 @@ public class SimpleVodAdapter extends RecyclerView.Adapter<SimpleVodAdapter.VH> 
         final SimpleVod item = data.get(position);
         holder.tvName.setText(item.name == null ? "" : item.name);
         holder.tvSub.setText(item.sub == null ? "" : item.sub);
-        ImgUtil.load(MobileUi.safeUrl(item.pic), holder.ivPic, 0, 0, 0, item.name, ImageView.ScaleType.CENTER_CROP);
+        int radius = MobileUi.dp(holder.itemView.getContext(), 6);
+        ImgUtil.load(MobileUi.safeUrl(item.pic), holder.ivPic, radius, 0, 0, item.name, ImageView.ScaleType.CENTER_CROP);
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

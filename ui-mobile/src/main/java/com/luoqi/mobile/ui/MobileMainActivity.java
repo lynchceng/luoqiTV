@@ -144,17 +144,18 @@ public class MobileMainActivity extends BaseMobileActivity {
     }
 
     private void updateNav() {
-        int selectedColor = ContextCompat.getColor(this, R.color.mobile_primary);
+        int selectedIconColor = ContextCompat.getColor(this, R.color.mobile_primary);
+        int selectedTextColor = ContextCompat.getColor(this, R.color.mobile_text_primary);
         int normalColor = ContextCompat.getColor(this, R.color.mobile_nav_unselected);
         for (int i = 0; i < TAB_COUNT; i++) {
             boolean selected = i == currentTab;
             ImageView icon = findViewById(ICON_IDS[i]);
             if (icon != null) {
-                icon.setColorFilter(selected ? selectedColor : normalColor);
+                icon.setColorFilter(selected ? selectedIconColor : normalColor);
             }
             TextView label = findViewById(LABEL_IDS[i]);
             if (label != null) {
-                label.setTextColor(selected ? selectedColor : normalColor);
+                label.setTextColor(selected ? selectedTextColor : normalColor);
                 label.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
             }
         }

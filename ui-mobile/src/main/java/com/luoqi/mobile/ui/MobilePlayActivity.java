@@ -326,7 +326,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     private void initEpisodes() {
-        flagAdapter = new ChipAdapter(true);
+        flagAdapter = new ChipAdapter(ChipAdapter.STYLE_CHIP);
         rvFlags.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         rvFlags.setAdapter(flagAdapter);
         flagAdapter.setOnItemClickListener(new ChipAdapter.OnItemClickListener() {

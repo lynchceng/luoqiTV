@@ -1,6 +1,5 @@
 <resources>
-    <!--  app名称   -->
-    <string name="app_name">洛奇TV</string>
+    <!-- app 名称统一由 core 的 core_app_name 提供，APK 桌面名称由 app 模块的 app_name 提供 -->
     <string name="_00_00_00_00">00:00 | 00:00</string>
     <string name="_1024_x_768">[ 1024 x 768 ]</string>
     <string name="http">http://</string>
