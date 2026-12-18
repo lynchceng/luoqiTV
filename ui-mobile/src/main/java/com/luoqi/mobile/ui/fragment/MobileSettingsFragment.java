@@ -97,7 +97,8 @@ public class MobileSettingsFragment extends Fragment {
     private void buildNetworkGroup() {
         container.addView(MobileSettingRow.group(requireContext(), "接口与网络"));
 
-        final View apiUrl = MobileSettingRow.row(requireContext(), "点播接口地址", Hawk.get(HawkConfig.API_URL, ""), new View.OnClickListener() {
+        final View[] apiUrlRef = new View[1];
+        apiUrlRef[0] = MobileSettingRow.row(requireContext(), "点播接口地址", Hawk.get(HawkConfig.API_URL, ""), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "点播接口地址", "输入 API 地址", Hawk.get(HawkConfig.API_URL, ""), false, new MobileUi.OnText() {
@@ -112,13 +113,13 @@ public class MobileSettingsFragment extends Fragment {
                         HistoryHelper.setApiHistory(text);
                         SourceViewModel.clearRuntimeCache();
                         MobileConfig.reset();
-                        MobileSettingRow.setValue(apiUrl, text);
+                        MobileSettingRow.setValue(apiUrlRef[0], text);
                         MobileUi.toast(getContext(), old.equals(text) ? "接口地址已更新" : "接口已切换，正在重新加载");
                     }
                 });
             }
         });
-        container.addView(apiUrl);
+        container.addView(apiUrlRef[0]);
 
         container.addView(MobileSettingRow.row(requireContext(), "接口历史 / 线路", "选择/管理历史地址", new View.OnClickListener() {
             @Override
@@ -165,7 +166,8 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        final View dns = MobileSettingRow.row(requireContext(), "安全 DNS (DoH)", dnsName(), new View.OnClickListener() {
+        final View[] dnsRef = new View[1];
+        dnsRef[0] = MobileSettingRow.row(requireContext(), "安全 DNS (DoH)", dnsName(), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 final List<String> list = OkGoHelper.dnsHttpsList;
@@ -175,13 +177,13 @@ public class MobileSettingsFragment extends Fragment {
                         Hawk.put(HawkConfig.DOH_URL, which);
                         OkGoHelper.reloadDns();
                         IjkMediaPlayer.toggleDotPort(which > 0);
-                        if (which < list.size()) MobileSettingRow.setValue(dns, list.get(which));
+                        if (which < list.size()) MobileSettingRow.setValue(dnsRef[0], list.get(which));
                         MobileUi.toast(getContext(), "安全 DNS 已切换");
                     }
                 });
             }
         });
-        container.addView(dns);
+        container.addView(dnsRef[0]);
     }
 
     private void showApiHistory() {
@@ -366,7 +368,8 @@ public class MobileSettingsFragment extends Fragment {
     private void buildLiveGroup() {
         container.addView(MobileSettingRow.group(requireContext(), "直播"));
 
-        final View liveUrl = MobileSettingRow.row(requireContext(), "直播接口地址", Hawk.get(HawkConfig.LIVE_API_URL, ""), new View.OnClickListener() {
+        final View[] liveUrlRef = new View[1];
+        liveUrlRef[0] = MobileSettingRow.row(requireContext(), "直播接口地址", Hawk.get(HawkConfig.LIVE_API_URL, ""), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "直播接口地址", "输入直播源地址", Hawk.get(HawkConfig.LIVE_API_URL, ""), false, new MobileUi.OnText() {
@@ -375,15 +378,16 @@ public class MobileSettingsFragment extends Fragment {
                         Hawk.put(HawkConfig.LIVE_API_URL, text);
                         if (!TextUtils.isEmpty(text)) HistoryHelper.setLiveApiHistory(text);
                         EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_LIVE_API_URL_CHANGE, text));
-                        MobileSettingRow.setValue(liveUrl, text);
+                        MobileSettingRow.setValue(liveUrlRef[0], text);
                         MobileUi.toast(getContext(), "直播地址已保存");
                     }
                 });
             }
         });
-        container.addView(liveUrl);
+        container.addView(liveUrlRef[0]);
 
-        final View epgUrl = MobileSettingRow.row(requireContext(), "EPG 节目单地址", Hawk.get(HawkConfig.EPG_URL, ""), new View.OnClickListener() {
+        final View[] epgUrlRef = new View[1];
+        epgUrlRef[0] = MobileSettingRow.row(requireContext(), "EPG 节目单地址", Hawk.get(HawkConfig.EPG_URL, ""), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "EPG 节目单地址", "输入 EPG 地址", Hawk.get(HawkConfig.EPG_URL, ""), false, new MobileUi.OnText() {
@@ -391,13 +395,13 @@ public class MobileSettingsFragment extends Fragment {
                     public void onText(String text) {
                         Hawk.put(HawkConfig.EPG_URL, text);
                         EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_EPG_URL_CHANGE, text));
-                        MobileSettingRow.setValue(epgUrl, text);
+                        MobileSettingRow.setValue(epgUrlRef[0], text);
                         MobileUi.toast(getContext(), "EPG 地址已保存");
                     }
                 });
             }
         });
-        container.addView(epgUrl);
+        container.addView(epgUrlRef[0]);
 
         container.addView(MobileSettingRow.row(requireContext(), "直播本地配置文件", "从 TVBox 目录选择", new View.OnClickListener() {
             @Override
@@ -406,13 +410,14 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        final View livePlayer = MobileSettingRow.row(requireContext(), "直播默认播放器", PlayerHelper.getPlayerName(Hawk.get(HawkConfig.LIVE_PLAY_TYPE, 2)), new View.OnClickListener() {
+        final View[] livePlayerRef = new View[1];
+        livePlayerRef[0] = MobileSettingRow.row(requireContext(), "直播默认播放器", PlayerHelper.getPlayerName(Hawk.get(HawkConfig.LIVE_PLAY_TYPE, 2)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                choosePlayer(HawkConfig.LIVE_PLAY_TYPE, livePlayer);
+                choosePlayer(HawkConfig.LIVE_PLAY_TYPE, livePlayerRef[0]);
             }
         });
-        container.addView(livePlayer);
+        container.addView(livePlayerRef[0]);
     }
 
     /* ---------------- 播放器 ---------------- */
@@ -420,15 +425,17 @@ public class MobileSettingsFragment extends Fragment {
     private void buildPlayerGroup() {
         container.addView(MobileSettingRow.group(requireContext(), "播放器"));
 
-        final View player = MobileSettingRow.row(requireContext(), "点播默认播放器", PlayerHelper.getPlayerName(Hawk.get(HawkConfig.PLAY_TYPE, 2)), new View.OnClickListener() {
+        final View[] playerRef = new View[1];
+        playerRef[0] = MobileSettingRow.row(requireContext(), "点播默认播放器", PlayerHelper.getPlayerName(Hawk.get(HawkConfig.PLAY_TYPE, 2)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                choosePlayer(HawkConfig.PLAY_TYPE, player);
+                choosePlayer(HawkConfig.PLAY_TYPE, playerRef[0]);
             }
         });
-        container.addView(player);
+        container.addView(playerRef[0]);
 
-        final View render = MobileSettingRow.row(requireContext(), "渲染方式", PlayerHelper.getRenderName(Hawk.get(HawkConfig.PLAY_RENDER, 0)), new View.OnClickListener() {
+        final View[] renderRef = new View[1];
+        renderRef[0] = MobileSettingRow.row(requireContext(), "渲染方式", PlayerHelper.getRenderName(Hawk.get(HawkConfig.PLAY_RENDER, 0)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = new ArrayList<>();
@@ -439,14 +446,15 @@ public class MobileSettingsFragment extends Fragment {
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.PLAY_RENDER, which);
                         PlayerHelper.init();
-                        MobileSettingRow.setValue(render, PlayerHelper.getRenderName(which));
+                        MobileSettingRow.setValue(renderRef[0], PlayerHelper.getRenderName(which));
                     }
                 });
             }
         });
-        container.addView(render);
+        container.addView(renderRef[0]);
 
-        final View scale = MobileSettingRow.row(requireContext(), "点播画面比例", PlayerHelper.getScaleName(Hawk.get(HawkConfig.PLAY_SCALE, 0)), new View.OnClickListener() {
+        final View[] scaleRef = new View[1];
+        scaleRef[0] = MobileSettingRow.row(requireContext(), "点播画面比例", PlayerHelper.getScaleName(Hawk.get(HawkConfig.PLAY_SCALE, 0)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = scaleNames();
@@ -454,14 +462,15 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.PLAY_SCALE, which);
-                        MobileSettingRow.setValue(scale, PlayerHelper.getScaleName(which));
+                        MobileSettingRow.setValue(scaleRef[0], PlayerHelper.getScaleName(which));
                     }
                 });
             }
         });
-        container.addView(scale);
+        container.addView(scaleRef[0]);
 
-        final View liveScale = MobileSettingRow.row(requireContext(), "直播画面比例", PlayerHelper.getScaleName(Hawk.get(HawkConfig.LIVE_PLAY_SCALE, 0)), new View.OnClickListener() {
+        final View[] liveScaleRef = new View[1];
+        liveScaleRef[0] = MobileSettingRow.row(requireContext(), "直播画面比例", PlayerHelper.getScaleName(Hawk.get(HawkConfig.LIVE_PLAY_SCALE, 0)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = scaleNames();
@@ -469,14 +478,15 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.LIVE_PLAY_SCALE, which);
-                        MobileSettingRow.setValue(liveScale, PlayerHelper.getScaleName(which));
+                        MobileSettingRow.setValue(liveScaleRef[0], PlayerHelper.getScaleName(which));
                     }
                 });
             }
         });
-        container.addView(liveScale);
+        container.addView(liveScaleRef[0]);
 
-        final View codec = MobileSettingRow.row(requireContext(), "IJK 解码方式", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"), new View.OnClickListener() {
+        final View[] codecRef = new View[1];
+        codecRef[0] = MobileSettingRow.row(requireContext(), "IJK 解码方式", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 final List<IJKCode> codes = ApiConfig.get().getIjkCodes();
@@ -495,12 +505,12 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void onChoice(int which) {
                         codes.get(which).selected(true);
-                        MobileSettingRow.setValue(codec, codes.get(which).getName());
+                        MobileSettingRow.setValue(codecRef[0], codes.get(which).getName());
                     }
                 });
             }
         });
-        container.addView(codec);
+        container.addView(codecRef[0]);
 
         container.addView(toggleRow("IJK 边播边缓存", Hawk.get(HawkConfig.IJK_CACHE_PLAY, false), new Runnable() {
             @Override
@@ -509,7 +519,8 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        final View step = MobileSettingRow.row(requireContext(), "快进/快退步长", stepName(), new View.OnClickListener() {
+        final View[] stepRef = new View[1];
+        stepRef[0] = MobileSettingRow.row(requireContext(), "快进/快退步长", stepName(), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 final int[] values = {10, 20, 30, 60};
@@ -522,12 +533,12 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.PLAY_TIME_STEP, values[which]);
-                        MobileSettingRow.setValue(step, values[which] + " 秒");
+                        MobileSettingRow.setValue(stepRef[0], values[which] + " 秒");
                     }
                 });
             }
         });
-        container.addView(step);
+        container.addView(stepRef[0]);
     }
 
     private void choosePlayer(final String key, final View row) {
@@ -568,7 +579,8 @@ public class MobileSettingsFragment extends Fragment {
     private void buildHomeGroup() {
         container.addView(MobileSettingRow.group(requireContext(), "首页与推荐"));
 
-        final View homeRec = MobileSettingRow.row(requireContext(), "首页推荐数据", homeRecName(), new View.OnClickListener() {
+        final View[] homeRecRef = new View[1];
+        homeRecRef[0] = MobileSettingRow.row(requireContext(), "首页推荐数据", homeRecName(), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 final List<String> names = homeRecNames();
@@ -576,12 +588,12 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.HOME_REC, which);
-                        MobileSettingRow.setValue(homeRec, names.get(which));
+                        MobileSettingRow.setValue(homeRecRef[0], names.get(which));
                     }
                 });
             }
         });
-        container.addView(homeRec);
+        container.addView(homeRecRef[0]);
 
         container.addView(toggleRow("首页推荐多行显示", Hawk.get(HawkConfig.HOME_REC_STYLE, HawkConfig.DEFAULT_HOME_REC_STYLE), new Runnable() {
             @Override
@@ -590,7 +602,8 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        final View defaultShow = MobileSettingRow.row(requireContext(), "下次启动默认进入", Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false) ? "直播" : "点播", new View.OnClickListener() {
+        final View[] defaultShowRef = new View[1];
+        defaultShowRef[0] = MobileSettingRow.row(requireContext(), "下次启动默认进入", Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false) ? "直播" : "点播", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = new ArrayList<>();
@@ -601,12 +614,12 @@ public class MobileSettingsFragment extends Fragment {
                             @Override
                             public void onChoice(int which) {
                                 Hawk.put(HawkConfig.DEFAULT_LOAD_LIVE, which == 1);
-                                MobileSettingRow.setValue(defaultShow, which == 1 ? "直播" : "点播");
+                                MobileSettingRow.setValue(defaultShowRef[0], which == 1 ? "直播" : "点播");
                             }
                         });
             }
         });
-        container.addView(defaultShow);
+        container.addView(defaultShowRef[0]);
 
         container.addView(toggleRow("详情页预览播放", Hawk.get(HawkConfig.SHOW_PREVIEW, true), new Runnable() {
             @Override
@@ -649,7 +662,8 @@ public class MobileSettingsFragment extends Fragment {
     private void buildHistorySearchGroup() {
         container.addView(MobileSettingRow.group(requireContext(), "历史与搜索"));
 
-        final View historyNum = MobileSettingRow.row(requireContext(), "历史记录保留数量", HistoryHelper.getHistoryNumName(Hawk.get(HawkConfig.HISTORY_NUM, 0)), new View.OnClickListener() {
+        final View[] historyNumRef = new View[1];
+        historyNumRef[0] = MobileSettingRow.row(requireContext(), "历史记录保留数量", HistoryHelper.getHistoryNumName(Hawk.get(HawkConfig.HISTORY_NUM, 0)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 final List<String> names = new ArrayList<>();
@@ -660,12 +674,12 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.HISTORY_NUM, which);
-                        MobileSettingRow.setValue(historyNum, names.get(which));
+                        MobileSettingRow.setValue(historyNumRef[0], names.get(which));
                     }
                 });
             }
         });
-        container.addView(historyNum);
+        container.addView(historyNumRef[0]);
 
         container.addView(toggleRow("历史记录合并", Hawk.get(HawkConfig.HISTORY_MERGE, HawkConfig.DEFAULT_HISTORY_MERGE), new Runnable() {
             @Override
@@ -674,7 +688,8 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        final View searchView = MobileSettingRow.row(requireContext(), "搜索结果展示", searchViewName(), new View.OnClickListener() {
+        final View[] searchViewRef = new View[1];
+        searchViewRef[0] = MobileSettingRow.row(requireContext(), "搜索结果展示", searchViewName(), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = new ArrayList<>();
@@ -684,12 +699,12 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.SEARCH_VIEW, which);
-                        MobileSettingRow.setValue(searchView, which == 0 ? "文字列表" : "缩略图");
+                        MobileSettingRow.setValue(searchViewRef[0], which == 0 ? "文字列表" : "缩略图");
                     }
                 });
             }
         });
-        container.addView(searchView);
+        container.addView(searchViewRef[0]);
 
         container.addView(toggleRow("聚合搜索模式", Hawk.get(HawkConfig.FAST_SEARCH_MODE, true), new Runnable() {
             @Override
@@ -765,15 +780,17 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        final View danmuApi = MobileSettingRow.row(requireContext(), "弹幕接口", danmuApiName(), new View.OnClickListener() {
+        final View[] danmuApiRef = new View[1];
+        danmuApiRef[0] = MobileSettingRow.row(requireContext(), "弹幕接口", danmuApiName(), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showDanmuApiDialog(danmuApi);
+                showDanmuApiDialog(danmuApiRef[0]);
             }
         });
-        container.addView(danmuApi);
+        container.addView(danmuApiRef[0]);
 
-        final View maxLine = MobileSettingRow.row(requireContext(), "弹幕显示行数", String.valueOf(DanmuHelper.getMaxLine()), new View.OnClickListener() {
+        final View[] maxLineRef = new View[1];
+        maxLineRef[0] = MobileSettingRow.row(requireContext(), "弹幕显示行数", String.valueOf(DanmuHelper.getMaxLine()), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = new ArrayList<>();
@@ -782,15 +799,16 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void onChoice(int which) {
                         DanmuHelper.setMaxLine(which + 1);
-                        MobileSettingRow.setValue(maxLine, String.valueOf(which + 1));
+                        MobileSettingRow.setValue(maxLineRef[0], String.valueOf(which + 1));
                         EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
                     }
                 });
             }
         });
-        container.addView(maxLine);
+        container.addView(maxLineRef[0]);
 
-        final View speed = MobileSettingRow.row(requireContext(), "弹幕滚动速度", String.valueOf(DanmuHelper.getSpeed()), new View.OnClickListener() {
+        final View[] speedRef = new View[1];
+        speedRef[0] = MobileSettingRow.row(requireContext(), "弹幕滚动速度", String.valueOf(DanmuHelper.getSpeed()), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "弹幕滚动速度", "范围 1.0 - 10.0", String.valueOf(DanmuHelper.getSpeed()), false, new MobileUi.OnText() {
@@ -801,7 +819,7 @@ public class MobileSettingsFragment extends Fragment {
                             if (value < 1f) value = 1f;
                             if (value > 10f) value = 10f;
                             DanmuHelper.setSpeed(value);
-                            MobileSettingRow.setValue(speed, String.valueOf(value));
+                            MobileSettingRow.setValue(speedRef[0], String.valueOf(value));
                             EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
                         } catch (Throwable t) {
                             MobileUi.toast(getContext(), "请输入数字");
@@ -810,9 +828,10 @@ public class MobileSettingsFragment extends Fragment {
                 });
             }
         });
-        container.addView(speed);
+        container.addView(speedRef[0]);
 
-        final View alpha = MobileSettingRow.row(requireContext(), "弹幕透明度", String.valueOf(DanmuHelper.getAlpha()), new View.OnClickListener() {
+        final View[] alphaRef = new View[1];
+        alphaRef[0] = MobileSettingRow.row(requireContext(), "弹幕透明度", String.valueOf(DanmuHelper.getAlpha()), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "弹幕透明度", "范围 0.1 - 1.0", String.valueOf(DanmuHelper.getAlpha()), false, new MobileUi.OnText() {
@@ -823,7 +842,7 @@ public class MobileSettingsFragment extends Fragment {
                             if (value < 0.1f) value = 0.1f;
                             if (value > 1f) value = 1f;
                             DanmuHelper.setAlpha(value);
-                            MobileSettingRow.setValue(alpha, String.valueOf(value));
+                            MobileSettingRow.setValue(alphaRef[0], String.valueOf(value));
                             EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
                         } catch (Throwable t) {
                             MobileUi.toast(getContext(), "请输入数字");
@@ -832,9 +851,10 @@ public class MobileSettingsFragment extends Fragment {
                 });
             }
         });
-        container.addView(alpha);
+        container.addView(alphaRef[0]);
 
-        final View sizeScale = MobileSettingRow.row(requireContext(), "弹幕字号比例", String.valueOf(DanmuHelper.getSizeScale()), new View.OnClickListener() {
+        final View[] sizeScaleRef = new View[1];
+        sizeScaleRef[0] = MobileSettingRow.row(requireContext(), "弹幕字号比例", String.valueOf(DanmuHelper.getSizeScale()), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "弹幕字号比例", "范围 0.6 - 2.0", String.valueOf(DanmuHelper.getSizeScale()), false, new MobileUi.OnText() {
@@ -845,7 +865,7 @@ public class MobileSettingsFragment extends Fragment {
                             if (value < 0.6f) value = 0.6f;
                             if (value > 2f) value = 2f;
                             DanmuHelper.setSizeScale(value);
-                            MobileSettingRow.setValue(sizeScale, String.valueOf(value));
+                            MobileSettingRow.setValue(sizeScaleRef[0], String.valueOf(value));
                             EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
                         } catch (Throwable t) {
                             MobileUi.toast(getContext(), "请输入数字");
@@ -854,7 +874,7 @@ public class MobileSettingsFragment extends Fragment {
                 });
             }
         });
-        container.addView(sizeScale);
+        container.addView(sizeScaleRef[0]);
 
         container.addView(toggleRow("弹幕随机颜色", DanmuHelper.useRandomColor(), new Runnable() {
             @Override
@@ -905,7 +925,8 @@ public class MobileSettingsFragment extends Fragment {
     private void buildSubtitleGroup() {
         container.addView(MobileSettingRow.group(requireContext(), "字幕"));
 
-        final View textSize = MobileSettingRow.row(requireContext(), "字幕字号", String.valueOf(SubtitleHelper.getTextSize(requireActivity())), new View.OnClickListener() {
+        final View[] textSizeRef = new View[1];
+        textSizeRef[0] = MobileSettingRow.row(requireContext(), "字幕字号", String.valueOf(SubtitleHelper.getTextSize(requireActivity())), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "字幕字号", "范围 12 - 60", String.valueOf(SubtitleHelper.getTextSize(requireActivity())), true, new MobileUi.OnText() {
@@ -916,7 +937,7 @@ public class MobileSettingsFragment extends Fragment {
                             if (value < 12) value = 12;
                             if (value > 60) value = 60;
                             SubtitleHelper.setTextSize(value);
-                            MobileSettingRow.setValue(textSize, String.valueOf(value));
+                            MobileSettingRow.setValue(textSizeRef[0], String.valueOf(value));
                             EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SUBTITLE_SIZE_CHANGE, value));
                         } catch (Throwable t) {
                             MobileUi.toast(getContext(), "请输入数字");
@@ -925,9 +946,10 @@ public class MobileSettingsFragment extends Fragment {
                 });
             }
         });
-        container.addView(textSize);
+        container.addView(textSizeRef[0]);
 
-        final View delay = MobileSettingRow.row(requireContext(), "字幕时间延迟(ms)", String.valueOf(SubtitleHelper.getTimeDelay()), new View.OnClickListener() {
+        final View[] delayRef = new View[1];
+        delayRef[0] = MobileSettingRow.row(requireContext(), "字幕时间延迟(ms)", String.valueOf(SubtitleHelper.getTimeDelay()), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "字幕时间延迟", "单位毫秒，可为负数", String.valueOf(SubtitleHelper.getTimeDelay()), true, new MobileUi.OnText() {
@@ -936,7 +958,7 @@ public class MobileSettingsFragment extends Fragment {
                         try {
                             int value = Integer.parseInt(text);
                             SubtitleHelper.setTimeDelay(value);
-                            MobileSettingRow.setValue(delay, String.valueOf(value));
+                            MobileSettingRow.setValue(delayRef[0], String.valueOf(value));
                         } catch (Throwable t) {
                             MobileUi.toast(getContext(), "请输入数字");
                         }
@@ -944,9 +966,10 @@ public class MobileSettingsFragment extends Fragment {
                 });
             }
         });
-        container.addView(delay);
+        container.addView(delayRef[0]);
 
-        final View exoScale = MobileSettingRow.row(requireContext(), "EXO 字幕缩放(%)", String.valueOf(SubtitleHelper.getExoSubtitleScale()), new View.OnClickListener() {
+        final View[] exoScaleRef = new View[1];
+        exoScaleRef[0] = MobileSettingRow.row(requireContext(), "EXO 字幕缩放(%)", String.valueOf(SubtitleHelper.getExoSubtitleScale()), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "EXO 字幕缩放", "范围 50 - 200", String.valueOf(SubtitleHelper.getExoSubtitleScale()), true, new MobileUi.OnText() {
@@ -957,7 +980,7 @@ public class MobileSettingsFragment extends Fragment {
                             if (value < 50) value = 50;
                             if (value > 200) value = 200;
                             SubtitleHelper.setExoSubtitleScale(value);
-                            MobileSettingRow.setValue(exoScale, String.valueOf(value));
+                            MobileSettingRow.setValue(exoScaleRef[0], String.valueOf(value));
                         } catch (Throwable t) {
                             MobileUi.toast(getContext(), "请输入数字");
                         }
@@ -965,9 +988,10 @@ public class MobileSettingsFragment extends Fragment {
                 });
             }
         });
-        container.addView(exoScale);
+        container.addView(exoScaleRef[0]);
 
-        final View exoPosition = MobileSettingRow.row(requireContext(), "EXO 字幕位置", String.valueOf(SubtitleHelper.getExoSubtitlePosition()), new View.OnClickListener() {
+        final View[] exoPositionRef = new View[1];
+        exoPositionRef[0] = MobileSettingRow.row(requireContext(), "EXO 字幕位置", String.valueOf(SubtitleHelper.getExoSubtitlePosition()), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.input(requireContext(), "EXO 字幕位置", "范围 0.0 - 1.0", String.valueOf(SubtitleHelper.getExoSubtitlePosition()), false, new MobileUi.OnText() {
@@ -978,7 +1002,7 @@ public class MobileSettingsFragment extends Fragment {
                             if (value < 0f) value = 0f;
                             if (value > 1f) value = 1f;
                             SubtitleHelper.setExoSubtitlePosition(value);
-                            MobileSettingRow.setValue(exoPosition, String.valueOf(value));
+                            MobileSettingRow.setValue(exoPositionRef[0], String.valueOf(value));
                         } catch (Throwable t) {
                             MobileUi.toast(getContext(), "请输入数字");
                         }
@@ -986,7 +1010,7 @@ public class MobileSettingsFragment extends Fragment {
                 });
             }
         });
-        container.addView(exoPosition);
+        container.addView(exoPositionRef[0]);
     }
 
     /* ---------------- 直播偏好 ---------------- */
@@ -1025,7 +1049,8 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        final View timeout = MobileSettingRow.row(requireContext(), "直播超时换源", timeoutName(), new View.OnClickListener() {
+        final View[] timeoutRef = new View[1];
+        timeoutRef[0] = MobileSettingRow.row(requireContext(), "直播超时换源", timeoutName(), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 final int[] values = {0, 1, 2, 3, 4};
@@ -1034,12 +1059,12 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.LIVE_CONNECT_TIMEOUT, values[which]);
-                        MobileSettingRow.setValue(timeout, names.get(which));
+                        MobileSettingRow.setValue(timeoutRef[0], names.get(which));
                     }
                 });
             }
         });
-        container.addView(timeout);
+        container.addView(timeoutRef[0]);
     }
 
     private List<String> timeoutNames() {
@@ -1184,14 +1209,15 @@ public class MobileSettingsFragment extends Fragment {
     /* ---------------- 通用开关行 ---------------- */
 
     private View toggleRow(String title, boolean checked, final Runnable onToggle) {
-        final View row = MobileSettingRow.row(requireContext(), title, checked ? "开启" : "关闭", new View.OnClickListener() {
+        final View[] rowRef = new View[1];
+        rowRef[0] = MobileSettingRow.row(requireContext(), title, checked ? "开启" : "关闭", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                boolean wasOn = "开启".equals(((TextView) row.getTag()).getText().toString());
+                boolean wasOn = "开启".equals(((TextView) rowRef[0].getTag()).getText().toString());
                 onToggle.run();
-                MobileSettingRow.setValue(row, wasOn ? "关闭" : "开启");
+                MobileSettingRow.setValue(rowRef[0], wasOn ? "关闭" : "开启");
             }
         });
-        return row;
+        return rowRef[0];
     }
 }
