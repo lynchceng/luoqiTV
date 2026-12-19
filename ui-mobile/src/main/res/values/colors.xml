@@ -1,32 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 手机端深色主题配色 -->
-    <color name="mobile_primary">#FF3B82F6</color>
-    <color name="mobile_primary_dark">#FF1D4ED8</color>
-    <color name="mobile_accent">#FFFFB74D</color>
-    <color name="mobile_bg">#FF0F0F10</color>
-    <color name="mobile_card">#FF1A1A1D</color>
-    <color name="mobile_surface">#FF1C1C1E</color>
-    <color name="mobile_surface_high">#FF26262A</color>
-    <color name="mobile_text_primary">#FFFFFFFF</color>
-    <color name="mobile_text_secondary">#FFA0A0A6</color>
-    <color name="mobile_text_hint">#FF6B6B70</color>
-    <color name="mobile_divider">#FF26262A</color>
-    <color name="mobile_chip_bg">#FF1E1E21</color>
-    <color name="mobile_nav_unselected">#FF8E8E93</color>
+    <!-- 手机端深色主题配色（统一设计系统） -->
+    <color name="mobile_primary">#FF4C8DFF</color>
+    <color name="mobile_primary_dark">#FF2563EB</color>
+    <color name="mobile_primary_soft">#1A4C8DFF</color>
+    <color name="mobile_accent">#FFFFB547</color>
+
+    <color name="mobile_bg">#FF0A0A0D</color>
+    <color name="mobile_card">#FF17171C</color>
+    <color name="mobile_surface">#FF1E1E24</color>
+    <color name="mobile_surface_high">#FF292930</color>
+    <color name="mobile_card_border">#FF303038</color>
+
+    <color name="mobile_text_primary">#FFF5F5F7</color>
+    <color name="mobile_text_secondary">#FFA6A6AE</color>
+    <color name="mobile_text_hint">#FF74747D</color>
+    <color name="mobile_divider">#FF26262D</color>
+    <color name="mobile_chip_bg">#FF232329</color>
+    <color name="mobile_nav_unselected">#FF8A8A93</color>
+
     <color name="mobile_white">#FFFFFFFF</color>
     <color name="mobile_black">#FF000000</color>
     <color name="mobile_player_bg">#FF000000</color>
-    <color name="mobile_panel_bg">#FF111113</color>
-    <color name="mobile_panel_text">#FFE5E5E7</color>
-    <color name="mobile_panel_sub">#FF8E8E93</color>
+    <color name="mobile_panel_bg">#FF101014</color>
+    <color name="mobile_panel_text">#FFE8E8EC</color>
+    <color name="mobile_panel_sub">#FF90909A</color>
     <color name="mobile_overlay_bg">#B3000000</color>
-    <color name="mobile_overlay_pill">#B3000000</color>
-    <color name="mobile_poster_bg">#FF1E1E21</color>
-    <color name="mobile_live_group_bg">#FF141416</color>
-    <color name="mobile_channel_bg">#FF1E1E21</color>
-    <color name="mobile_selected_bg">#FF26262A</color>
-    <color name="mobile_fab">#FF3B82F6</color>
+    <color name="mobile_overlay_pill">#C4000000</color>
+
+    <color name="mobile_poster_bg">#FF202027</color>
+    <color name="mobile_live_group_bg">#FF131317</color>
+    <color name="mobile_channel_bg">#FF202027</color>
+    <color name="mobile_selected_bg">#FF2C2C34</color>
+    <color name="mobile_fab">#FF4C8DFF</color>
     <color name="mobile_danger">#FFFF6B6B</color>
     <color name="mobile_success">#FF4ADE80</color>
 </resources>

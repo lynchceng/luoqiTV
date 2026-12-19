@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -65,6 +66,19 @@ public class MobileSettingsFragment extends Fragment {
     private LinearLayout container;
     private boolean selectLocalLive;
 
+    private static final int VIEW_MODULES = 0;
+    private static final int VIEW_DETAIL = 1;
+
+    private static final int MODULE_BASIC = 1;
+    private static final int MODULE_LIVE = 2;
+    private static final int MODULE_PLAYER = 3;
+    private static final int MODULE_HOME_SEARCH = 4;
+    private static final int MODULE_TOOLS = 5;
+    private static final int MODULE_ABOUT = 6;
+
+    private int settingsView = VIEW_MODULES;
+    private int currentModule = MODULE_BASIC;
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup parent, @Nullable Bundle savedInstanceState) {
@@ -75,72 +89,223 @@ public class MobileSettingsFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         container = view.findViewById(R.id.settings_container);
+        view.setFocusableInTouchMode(true);
+        view.requestFocus();
+        view.setOnKeyListener(new View.OnKeyListener() {
+            @Override
+            public boolean onKey(View v, int keyCode, KeyEvent event) {
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP
+                        && settingsView == VIEW_DETAIL) {
+                    backToModules();
+                    return true;
+                }
+                return false;
+            }
+        });
         buildSettings();
     }
 
     private void buildSettings() {
         if (container == null || !isAdded()) return;
         container.removeAllViews();
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildNetworkGroup();
-            }
-        });
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildLiveGroup();
-            }
-        });
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildPlayerGroup();
-            }
-        });
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildHomeGroup();
-            }
-        });
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildHistorySearchGroup();
-            }
-        });
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildDanmuGroup();
-            }
-        });
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildSubtitleGroup();
-            }
-        });
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildLivePreferenceGroup();
-            }
-        });
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildToolsGroup();
-            }
-        });
-        safeBuild(new Runnable() {
-            @Override
-            public void run() {
-                buildAboutGroup();
-            }
-        });
+        if (settingsView == VIEW_DETAIL) {
+            buildModuleDetail(currentModule);
+        } else {
+            buildModuleList();
+        }
+    }
+
+    private void buildModuleList() {
+        container.addView(rootHeader());
+        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_settings,
+                "基础设置", "接口地址、默认解析、安全 DNS", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showModule(MODULE_BASIC);
+                    }
+                }));
+        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_live,
+                "直播设置", "直播源、EPG、播放器与直播偏好", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showModule(MODULE_LIVE);
+                    }
+                }));
+        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_play,
+                "播放设置", "点播播放器、弹幕、字幕", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showModule(MODULE_PLAYER);
+                    }
+                }));
+        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_search,
+                "首页与搜索", "推荐位、默认启动、搜索与历史", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showModule(MODULE_HOME_SEARCH);
+                    }
+                }));
+        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_filter,
+                "工具与数据", "推送、传输、备份、缓存、恢复出厂", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showModule(MODULE_TOOLS);
+                    }
+                }));
+        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_collect,
+                "关于", "调试模式与版本信息", new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        showModule(MODULE_ABOUT);
+                    }
+                }));
+    }
+
+    private View rootHeader() {
+        LinearLayout header = new LinearLayout(requireContext());
+        header.setOrientation(LinearLayout.VERTICAL);
+        int pad = MobileUi.dp(requireContext(), 4);
+        header.setPadding(pad, pad, pad, MobileUi.dp(requireContext(), 14));
+
+        TextView title = new TextView(requireContext());
+        title.setText("设置");
+        title.setTextColor(requireContext().getResources().getColor(R.color.mobile_text_primary));
+        title.setTextSize(22);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        header.addView(title);
+
+        TextView subtitle = new TextView(requireContext());
+        subtitle.setText("选择功能模块进行详细配置");
+        subtitle.setTextColor(requireContext().getResources().getColor(R.color.mobile_text_hint));
+        subtitle.setTextSize(12);
+        header.addView(subtitle);
+        return header;
+    }
+
+    private void showModule(int module) {
+        currentModule = module;
+        settingsView = VIEW_DETAIL;
+        buildSettings();
+    }
+
+    private void backToModules() {
+        settingsView = VIEW_MODULES;
+        buildSettings();
+    }
+
+    private void buildModuleDetail(int module) {
+        String title;
+        String subtitle;
+        switch (module) {
+            case MODULE_LIVE:
+                title = "直播设置";
+                subtitle = "直播源、EPG 与直播播放偏好";
+                break;
+            case MODULE_PLAYER:
+                title = "播放设置";
+                subtitle = "点播播放器、弹幕与字幕";
+                break;
+            case MODULE_HOME_SEARCH:
+                title = "首页与搜索";
+                subtitle = "推荐位、启动行为、搜索与历史";
+                break;
+            case MODULE_TOOLS:
+                title = "工具与数据";
+                subtitle = "推送、传输、备份与缓存";
+                break;
+            case MODULE_ABOUT:
+                title = "关于";
+                subtitle = "调试模式与版本信息";
+                break;
+            case MODULE_BASIC:
+            default:
+                title = "基础设置";
+                subtitle = "接口地址、解析与网络";
+                break;
+        }
+        container.addView(MobileSettingRow.header(requireContext(), title, subtitle,
+                new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        backToModules();
+                    }
+                }));
+
+        switch (module) {
+            case MODULE_LIVE:
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildLiveGroup();
+                    }
+                });
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildLivePreferenceGroup();
+                    }
+                });
+                break;
+            case MODULE_PLAYER:
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildPlayerGroup();
+                    }
+                });
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildDanmuGroup();
+                    }
+                });
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildSubtitleGroup();
+                    }
+                });
+                break;
+            case MODULE_HOME_SEARCH:
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildHomeGroup();
+                    }
+                });
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildHistorySearchGroup();
+                    }
+                });
+                break;
+            case MODULE_TOOLS:
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildToolsGroup();
+                    }
+                });
+                break;
+            case MODULE_ABOUT:
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildAboutGroup();
+                    }
+                });
+                break;
+            case MODULE_BASIC:
+            default:
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildNetworkGroup();
+                    }
+                });
+                break;
+        }
     }
 
     /**
