@@ -1,15 +1,18 @@
 package com.luoqi.mobile.ui.fragment;
 
-import android.content.DialogInterface;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.BaseAdapter;
+import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.ContextCompat;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
@@ -446,40 +449,86 @@ public class MobileHomeFragment extends Fragment {
             MobileUi.toast(getContext(), "暂无可切换的站点，请先在设置中配置接口");
             return;
         }
-        String[] names = new String[sources.size()];
+        final SourceBean current = ApiConfig.get().getHomeSourceBean();
         int checked = 0;
-        SourceBean current = ApiConfig.get().getHomeSourceBean();
         for (int i = 0; i < sources.size(); i++) {
             SourceBean bean = sources.get(i);
-            names[i] = bean.getName() == null ? bean.getKey() : bean.getName();
             if (current != null && current.getKey() != null && current.getKey().equals(bean.getKey())) {
                 checked = i;
+                break;
             }
         }
-        new AlertDialog.Builder(requireContext())
+        final int checkedIndex = checked;
+
+        View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_mobile_source_grid, null);
+        GridView gridView = dialogView.findViewById(R.id.gv_sources);
+        gridView.setAdapter(new BaseAdapter() {
+            @Override
+            public int getCount() {
+                return sources.size();
+            }
+
+            @Override
+            public SourceBean getItem(int position) {
+                return sources.get(position);
+            }
+
+            @Override
+            public long getItemId(int position) {
+                return position;
+            }
+
+            @Override
+            public View getView(int position, View convertView, ViewGroup parent) {
+                TextView view;
+                if (convertView instanceof TextView) {
+                    view = (TextView) convertView;
+                } else {
+                    view = (TextView) LayoutInflater.from(parent.getContext())
+                            .inflate(R.layout.item_mobile_source_grid, parent, false);
+                }
+                SourceBean bean = sources.get(position);
+                String name = bean.getName() == null ? bean.getKey() : bean.getName();
+                view.setText(TextUtils.isEmpty(name) ? "未命名站点" : name);
+                boolean selected = position == checkedIndex;
+                view.setBackgroundResource(selected
+                        ? R.drawable.mobile_bg_chip_selected : R.drawable.mobile_bg_card);
+                view.setTextColor(ContextCompat.getColor(view.getContext(),
+                        selected ? R.color.mobile_primary : R.color.mobile_text_primary));
+                view.setSelected(selected);
+                return view;
+            }
+        });
+
+        final AlertDialog dialog = new AlertDialog.Builder(requireContext())
                 .setTitle("切换站点")
-                .setSingleChoiceItems(names, checked, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        dialog.dismiss();
-                        SourceBean target = sources.get(which);
-                        SourceBean cur = ApiConfig.get().getHomeSourceBean();
-                        if (cur != null && target.getKey() != null && target.getKey().equals(cur.getKey())) return;
-                        ApiConfig.get().setSourceBean(target);
-                        SourceViewModel.clearRuntimeCache();
-                        sortList.clear();
-                        currentSort = null;
-                        videoList.clear();
-                        page = 1;
-                        noMore = false;
-                        loading = false;
-                        sortAdapter.setData(new ArrayList<String>());
-                        videoAdapter.setData(videoList);
-                        homeSourceKey = null;
-                        loadSort();
-                    }
-                })
+                .setView(dialogView)
+                .setNegativeButton("取消", null)
                 .show();
+        gridView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
+            @Override
+            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
+                dialog.dismiss();
+                switchSource(sources.get(position));
+            }
+        });
+    }
+
+    private void switchSource(SourceBean target) {
+        SourceBean cur = ApiConfig.get().getHomeSourceBean();
+        if (cur != null && target.getKey() != null && target.getKey().equals(cur.getKey())) return;
+        ApiConfig.get().setSourceBean(target);
+        SourceViewModel.clearRuntimeCache();
+        sortList.clear();
+        currentSort = null;
+        videoList.clear();
+        page = 1;
+        noMore = false;
+        loading = false;
+        sortAdapter.setData(new ArrayList<String>());
+        videoAdapter.setData(videoList);
+        homeSourceKey = null;
+        loadSort();
     }
 
     private void showStatus(String text) {

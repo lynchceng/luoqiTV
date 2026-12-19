@@ -183,7 +183,7 @@
             android:visibility="gone">
 
             <LinearLayout
-                android:layout_width="94dp"
+                android:layout_width="132dp"
                 android:layout_height="match_parent"
                 android:background="@color/mobile_live_group_bg"
                 android:orientation="vertical">
@@ -193,14 +193,15 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:paddingLeft="8dp"
+                    android:maxLines="2"
+                    android:paddingLeft="10dp"
                     android:paddingTop="10dp"
-                    android:paddingRight="6dp"
-                    android:paddingBottom="6dp"
-                    android:singleLine="true"
+                    android:paddingRight="8dp"
+                    android:paddingBottom="8dp"
                     android:text="搜索(0/0)"
-                    android:textColor="@color/mobile_text_secondary"
-                    android:textSize="11sp" />
+                    android:textColor="@color/mobile_primary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
 
                 <androidx.recyclerview.widget.RecyclerView
                     android:id="@+id/rv_sources"
