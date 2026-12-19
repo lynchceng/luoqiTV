@@ -79,17 +79,94 @@ public class MobileSettingsFragment extends Fragment {
     }
 
     private void buildSettings() {
+        if (container == null || !isAdded()) return;
         container.removeAllViews();
-        buildNetworkGroup();
-        buildLiveGroup();
-        buildPlayerGroup();
-        buildHomeGroup();
-        buildHistorySearchGroup();
-        buildDanmuGroup();
-        buildSubtitleGroup();
-        buildLivePreferenceGroup();
-        buildToolsGroup();
-        buildAboutGroup();
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildNetworkGroup();
+            }
+        });
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildLiveGroup();
+            }
+        });
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildPlayerGroup();
+            }
+        });
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildHomeGroup();
+            }
+        });
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildHistorySearchGroup();
+            }
+        });
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildDanmuGroup();
+            }
+        });
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildSubtitleGroup();
+            }
+        });
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildLivePreferenceGroup();
+            }
+        });
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildToolsGroup();
+            }
+        });
+        safeBuild(new Runnable() {
+            @Override
+            public void run() {
+                buildAboutGroup();
+            }
+        });
+    }
+
+    /**
+     * 单组设置失败不能拖垮整个设置页：记录异常并继续渲染其他分组。
+     */
+    private void safeBuild(Runnable builder) {
+        try {
+            builder.run();
+        } catch (Throwable t) {
+            if (container != null) {
+                container.addView(MobileSettingRow.row(requireContext(), "部分设置加载失败",
+                        String.valueOf(t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()), null));
+            }
+        }
+    }
+
+    /**
+     * Hawk 读取兜底：老版本遗留配置类型不一致时返回默认值，避免设置页闪退。
+     */
+    private <T> T hawk(String key, T def) {
+        try {
+            T value = Hawk.get(key, def);
+            return value == null ? def : value;
+        } catch (Throwable t) {
+            return def;
+        }
     }
 
     /* ---------------- 接口与网络 ---------------- */
@@ -98,17 +175,17 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(MobileSettingRow.group(requireContext(), "接口与网络"));
 
         final View[] apiUrlRef = new View[1];
-        apiUrlRef[0] = MobileSettingRow.row(requireContext(), "点播接口地址", Hawk.get(HawkConfig.API_URL, ""), new View.OnClickListener() {
+        apiUrlRef[0] = MobileSettingRow.row(requireContext(), "点播接口地址", hawk(HawkConfig.API_URL, ""), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                MobileUi.input(requireContext(), "点播接口地址", "输入 API 地址", Hawk.get(HawkConfig.API_URL, ""), false, new MobileUi.OnText() {
+                MobileUi.input(requireContext(), "点播接口地址", "输入 API 地址", hawk(HawkConfig.API_URL, ""), false, new MobileUi.OnText() {
                     @Override
                     public void onText(String text) {
                         if (TextUtils.isEmpty(text)) {
                             MobileUi.toast(getContext(), "接口地址不能为空");
                             return;
                         }
-                        String old = Hawk.get(HawkConfig.API_URL, "");
+                        String old = hawk(HawkConfig.API_URL, "");
                         Hawk.put(HawkConfig.API_URL, text);
                         HistoryHelper.setApiHistory(text);
                         SourceViewModel.clearRuntimeCache();
@@ -149,14 +226,14 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        container.addView(MobileSettingRow.row(requireContext(), "解析内核", Hawk.get(HawkConfig.PARSE_WEBVIEW, true) ? "系统自带" : "XWalkView", new View.OnClickListener() {
+        container.addView(MobileSettingRow.row(requireContext(), "解析内核", hawk(HawkConfig.PARSE_WEBVIEW, true) ? "系统自带" : "XWalkView", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = new ArrayList<>();
                 items.add("系统自带");
                 items.add("XWalkView（低版本 Android）");
                 MobileUi.singleChoice(requireContext(), "解析内核", items,
-                        Hawk.get(HawkConfig.PARSE_WEBVIEW, true) ? 0 : 1, new MobileUi.OnChoice() {
+                        hawk(HawkConfig.PARSE_WEBVIEW, true) ? 0 : 1, new MobileUi.OnChoice() {
                             @Override
                             public void onChoice(int which) {
                                 Hawk.put(HawkConfig.PARSE_WEBVIEW, which == 0);
@@ -171,7 +248,7 @@ public class MobileSettingsFragment extends Fragment {
             @Override
             public void onClick(View v) {
                 final List<String> list = OkGoHelper.dnsHttpsList;
-                MobileUi.singleChoice(requireContext(), "安全 DNS", list, Hawk.get(HawkConfig.DOH_URL, 0), new MobileUi.OnChoice() {
+                MobileUi.singleChoice(requireContext(), "安全 DNS", list, hawk(HawkConfig.DOH_URL, 0), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.DOH_URL, which);
@@ -187,7 +264,7 @@ public class MobileSettingsFragment extends Fragment {
     }
 
     private void showApiHistory() {
-        final ArrayList<String> history = Hawk.get(HawkConfig.API_HISTORY, new ArrayList<String>());
+        final ArrayList<String> history = hawk(HawkConfig.API_HISTORY, new ArrayList<String>());
         if (history == null || history.isEmpty()) {
             MobileUi.toast(getContext(), "暂无历史接口地址");
             return;
@@ -283,13 +360,17 @@ public class MobileSettingsFragment extends Fragment {
     }
 
     private String defaultParseName() {
-        ParseBean bean = ApiConfig.get().getDefaultParse();
-        return bean == null || TextUtils.isEmpty(bean.getName()) ? "自动嗅探" : bean.getName();
+        try {
+            ParseBean bean = ApiConfig.get().getDefaultParse();
+            return bean == null || TextUtils.isEmpty(bean.getName()) ? "自动嗅探" : bean.getName();
+        } catch (Throwable t) {
+            return "自动嗅探";
+        }
     }
 
     private String dnsName() {
         try {
-            int index = Hawk.get(HawkConfig.DOH_URL, 0);
+            int index = hawk(HawkConfig.DOH_URL, 0);
             List<String> list = OkGoHelper.dnsHttpsList;
             return index >= 0 && index < list.size() ? list.get(index) : "关闭";
         } catch (Throwable t) {
@@ -369,10 +450,10 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(MobileSettingRow.group(requireContext(), "直播"));
 
         final View[] liveUrlRef = new View[1];
-        liveUrlRef[0] = MobileSettingRow.row(requireContext(), "直播接口地址", Hawk.get(HawkConfig.LIVE_API_URL, ""), new View.OnClickListener() {
+        liveUrlRef[0] = MobileSettingRow.row(requireContext(), "直播接口地址", hawk(HawkConfig.LIVE_API_URL, ""), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                MobileUi.input(requireContext(), "直播接口地址", "输入直播源地址", Hawk.get(HawkConfig.LIVE_API_URL, ""), false, new MobileUi.OnText() {
+                MobileUi.input(requireContext(), "直播接口地址", "输入直播源地址", hawk(HawkConfig.LIVE_API_URL, ""), false, new MobileUi.OnText() {
                     @Override
                     public void onText(String text) {
                         Hawk.put(HawkConfig.LIVE_API_URL, text);
@@ -387,10 +468,10 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(liveUrlRef[0]);
 
         final View[] epgUrlRef = new View[1];
-        epgUrlRef[0] = MobileSettingRow.row(requireContext(), "EPG 节目单地址", Hawk.get(HawkConfig.EPG_URL, ""), new View.OnClickListener() {
+        epgUrlRef[0] = MobileSettingRow.row(requireContext(), "EPG 节目单地址", hawk(HawkConfig.EPG_URL, ""), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                MobileUi.input(requireContext(), "EPG 节目单地址", "输入 EPG 地址", Hawk.get(HawkConfig.EPG_URL, ""), false, new MobileUi.OnText() {
+                MobileUi.input(requireContext(), "EPG 节目单地址", "输入 EPG 地址", hawk(HawkConfig.EPG_URL, ""), false, new MobileUi.OnText() {
                     @Override
                     public void onText(String text) {
                         Hawk.put(HawkConfig.EPG_URL, text);
@@ -411,7 +492,7 @@ public class MobileSettingsFragment extends Fragment {
         }));
 
         final View[] livePlayerRef = new View[1];
-        livePlayerRef[0] = MobileSettingRow.row(requireContext(), "直播默认播放器", PlayerHelper.getPlayerName(Hawk.get(HawkConfig.LIVE_PLAY_TYPE, 2)), new View.OnClickListener() {
+        livePlayerRef[0] = MobileSettingRow.row(requireContext(), "直播默认播放器", PlayerHelper.getPlayerName(hawk(HawkConfig.LIVE_PLAY_TYPE, 2)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 choosePlayer(HawkConfig.LIVE_PLAY_TYPE, livePlayerRef[0]);
@@ -426,7 +507,7 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(MobileSettingRow.group(requireContext(), "播放器"));
 
         final View[] playerRef = new View[1];
-        playerRef[0] = MobileSettingRow.row(requireContext(), "点播默认播放器", PlayerHelper.getPlayerName(Hawk.get(HawkConfig.PLAY_TYPE, 2)), new View.OnClickListener() {
+        playerRef[0] = MobileSettingRow.row(requireContext(), "点播默认播放器", PlayerHelper.getPlayerName(hawk(HawkConfig.PLAY_TYPE, 2)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 choosePlayer(HawkConfig.PLAY_TYPE, playerRef[0]);
@@ -435,13 +516,13 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(playerRef[0]);
 
         final View[] renderRef = new View[1];
-        renderRef[0] = MobileSettingRow.row(requireContext(), "渲染方式", PlayerHelper.getRenderName(Hawk.get(HawkConfig.PLAY_RENDER, 0)), new View.OnClickListener() {
+        renderRef[0] = MobileSettingRow.row(requireContext(), "渲染方式", PlayerHelper.getRenderName(hawk(HawkConfig.PLAY_RENDER, 0)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = new ArrayList<>();
                 items.add("TextureView");
                 items.add("SurfaceView");
-                MobileUi.singleChoice(requireContext(), "渲染方式", items, Hawk.get(HawkConfig.PLAY_RENDER, 0), new MobileUi.OnChoice() {
+                MobileUi.singleChoice(requireContext(), "渲染方式", items, hawk(HawkConfig.PLAY_RENDER, 0), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.PLAY_RENDER, which);
@@ -454,11 +535,11 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(renderRef[0]);
 
         final View[] scaleRef = new View[1];
-        scaleRef[0] = MobileSettingRow.row(requireContext(), "点播画面比例", PlayerHelper.getScaleName(Hawk.get(HawkConfig.PLAY_SCALE, 0)), new View.OnClickListener() {
+        scaleRef[0] = MobileSettingRow.row(requireContext(), "点播画面比例", PlayerHelper.getScaleName(hawk(HawkConfig.PLAY_SCALE, 0)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = scaleNames();
-                MobileUi.singleChoice(requireContext(), "点播画面比例", items, Hawk.get(HawkConfig.PLAY_SCALE, 0), new MobileUi.OnChoice() {
+                MobileUi.singleChoice(requireContext(), "点播画面比例", items, hawk(HawkConfig.PLAY_SCALE, 0), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.PLAY_SCALE, which);
@@ -470,11 +551,11 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(scaleRef[0]);
 
         final View[] liveScaleRef = new View[1];
-        liveScaleRef[0] = MobileSettingRow.row(requireContext(), "直播画面比例", PlayerHelper.getScaleName(Hawk.get(HawkConfig.LIVE_PLAY_SCALE, 0)), new View.OnClickListener() {
+        liveScaleRef[0] = MobileSettingRow.row(requireContext(), "直播画面比例", PlayerHelper.getScaleName(hawk(HawkConfig.LIVE_PLAY_SCALE, 0)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = scaleNames();
-                MobileUi.singleChoice(requireContext(), "直播画面比例", items, Hawk.get(HawkConfig.LIVE_PLAY_SCALE, 0), new MobileUi.OnChoice() {
+                MobileUi.singleChoice(requireContext(), "直播画面比例", items, hawk(HawkConfig.LIVE_PLAY_SCALE, 0), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.LIVE_PLAY_SCALE, which);
@@ -486,7 +567,7 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(liveScaleRef[0]);
 
         final View[] codecRef = new View[1];
-        codecRef[0] = MobileSettingRow.row(requireContext(), "IJK 解码方式", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"), new View.OnClickListener() {
+        codecRef[0] = MobileSettingRow.row(requireContext(), "IJK 解码方式", hawk(HawkConfig.IJK_CODEC, "硬解码"), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 final List<IJKCode> codes = ApiConfig.get().getIjkCodes();
@@ -496,7 +577,7 @@ public class MobileSettingsFragment extends Fragment {
                 }
                 List<String> names = new ArrayList<>();
                 int checked = 0;
-                String sel = Hawk.get(HawkConfig.IJK_CODEC, "硬解码");
+                String sel = hawk(HawkConfig.IJK_CODEC, "硬解码");
                 for (int i = 0; i < codes.size(); i++) {
                     names.add(codes.get(i).getName());
                     if (codes.get(i).getName().equals(sel)) checked = i;
@@ -512,10 +593,10 @@ public class MobileSettingsFragment extends Fragment {
         });
         container.addView(codecRef[0]);
 
-        container.addView(toggleRow("IJK 边播边缓存", Hawk.get(HawkConfig.IJK_CACHE_PLAY, false), new Runnable() {
+        container.addView(toggleRow("IJK 边播边缓存", hawk(HawkConfig.IJK_CACHE_PLAY, false), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.IJK_CACHE_PLAY, !Hawk.get(HawkConfig.IJK_CACHE_PLAY, false));
+                Hawk.put(HawkConfig.IJK_CACHE_PLAY, !hawk(HawkConfig.IJK_CACHE_PLAY, false));
             }
         }));
 
@@ -527,7 +608,7 @@ public class MobileSettingsFragment extends Fragment {
                 List<String> names = new ArrayList<>();
                 for (int value : values) names.add(value + " 秒");
                 int checked = 0;
-                int current = Hawk.get(HawkConfig.PLAY_TIME_STEP, 10);
+                int current = hawk(HawkConfig.PLAY_TIME_STEP, 10);
                 for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
                 MobileUi.singleChoice(requireContext(), "快进/快退步长", names, checked, new MobileUi.OnChoice() {
                     @Override
@@ -545,7 +626,7 @@ public class MobileSettingsFragment extends Fragment {
         final ArrayList<Integer> types = PlayerHelper.getExistPlayerTypes();
         List<String> names = new ArrayList<>();
         int checked = 0;
-        int current = Hawk.get(key, 2);
+        int current = hawk(key, 2);
         for (int i = 0; i < types.size(); i++) {
             names.add(PlayerHelper.getPlayerName(types.get(i)));
             if (types.get(i) == current) checked = i;
@@ -571,7 +652,7 @@ public class MobileSettingsFragment extends Fragment {
     }
 
     private String stepName() {
-        return Hawk.get(HawkConfig.PLAY_TIME_STEP, 10) + " 秒";
+        return hawk(HawkConfig.PLAY_TIME_STEP, 10) + " 秒";
     }
 
     /* ---------------- 首页与推荐 ---------------- */
@@ -584,7 +665,7 @@ public class MobileSettingsFragment extends Fragment {
             @Override
             public void onClick(View v) {
                 final List<String> names = homeRecNames();
-                MobileUi.singleChoice(requireContext(), "首页推荐数据", names, Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC), new MobileUi.OnChoice() {
+                MobileUi.singleChoice(requireContext(), "首页推荐数据", names, hawk(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.HOME_REC, which);
@@ -595,22 +676,22 @@ public class MobileSettingsFragment extends Fragment {
         });
         container.addView(homeRecRef[0]);
 
-        container.addView(toggleRow("首页推荐多行显示", Hawk.get(HawkConfig.HOME_REC_STYLE, HawkConfig.DEFAULT_HOME_REC_STYLE), new Runnable() {
+        container.addView(toggleRow("首页推荐多行显示", hawk(HawkConfig.HOME_REC_STYLE, HawkConfig.DEFAULT_HOME_REC_STYLE), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.HOME_REC_STYLE, !Hawk.get(HawkConfig.HOME_REC_STYLE, HawkConfig.DEFAULT_HOME_REC_STYLE));
+                Hawk.put(HawkConfig.HOME_REC_STYLE, !hawk(HawkConfig.HOME_REC_STYLE, HawkConfig.DEFAULT_HOME_REC_STYLE));
             }
         }));
 
         final View[] defaultShowRef = new View[1];
-        defaultShowRef[0] = MobileSettingRow.row(requireContext(), "下次启动默认进入", Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false) ? "直播" : "点播", new View.OnClickListener() {
+        defaultShowRef[0] = MobileSettingRow.row(requireContext(), "下次启动默认进入", hawk(HawkConfig.DEFAULT_LOAD_LIVE, false) ? "直播" : "点播", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = new ArrayList<>();
                 items.add("点播首页");
                 items.add("直播");
                 MobileUi.singleChoice(requireContext(), "下次启动默认进入", items,
-                        Hawk.get(HawkConfig.DEFAULT_LOAD_LIVE, false) ? 1 : 0, new MobileUi.OnChoice() {
+                        hawk(HawkConfig.DEFAULT_LOAD_LIVE, false) ? 1 : 0, new MobileUi.OnChoice() {
                             @Override
                             public void onChoice(int which) {
                                 Hawk.put(HawkConfig.DEFAULT_LOAD_LIVE, which == 1);
@@ -621,24 +702,24 @@ public class MobileSettingsFragment extends Fragment {
         });
         container.addView(defaultShowRef[0]);
 
-        container.addView(toggleRow("详情页预览播放", Hawk.get(HawkConfig.SHOW_PREVIEW, true), new Runnable() {
+        container.addView(toggleRow("详情页预览播放", hawk(HawkConfig.SHOW_PREVIEW, true), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.SHOW_PREVIEW, !Hawk.get(HawkConfig.SHOW_PREVIEW, true));
+                Hawk.put(HawkConfig.SHOW_PREVIEW, !hawk(HawkConfig.SHOW_PREVIEW, true));
             }
         }));
 
-        container.addView(toggleRow("M3U8 去广告", Hawk.get(HawkConfig.M3U8_PURIFY, HawkConfig.DEFAULT_M3U8_PURIFY), new Runnable() {
+        container.addView(toggleRow("M3U8 去广告", hawk(HawkConfig.M3U8_PURIFY, HawkConfig.DEFAULT_M3U8_PURIFY), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.M3U8_PURIFY, !Hawk.get(HawkConfig.M3U8_PURIFY, HawkConfig.DEFAULT_M3U8_PURIFY));
+                Hawk.put(HawkConfig.M3U8_PURIFY, !hawk(HawkConfig.M3U8_PURIFY, HawkConfig.DEFAULT_M3U8_PURIFY));
             }
         }));
 
-        container.addView(toggleRow("播放失败自动换线", Hawk.get(HawkConfig.AUTO_SWITCH_LINE, true), new Runnable() {
+        container.addView(toggleRow("播放失败自动换线", hawk(HawkConfig.AUTO_SWITCH_LINE, true), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.AUTO_SWITCH_LINE, !Hawk.get(HawkConfig.AUTO_SWITCH_LINE, true));
+                Hawk.put(HawkConfig.AUTO_SWITCH_LINE, !hawk(HawkConfig.AUTO_SWITCH_LINE, true));
             }
         }));
     }
@@ -653,7 +734,7 @@ public class MobileSettingsFragment extends Fragment {
 
     private String homeRecName() {
         List<String> names = homeRecNames();
-        int index = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC);
+        int index = hawk(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC);
         return index >= 0 && index < names.size() ? names.get(index) : names.get(0);
     }
 
@@ -663,14 +744,14 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(MobileSettingRow.group(requireContext(), "历史与搜索"));
 
         final View[] historyNumRef = new View[1];
-        historyNumRef[0] = MobileSettingRow.row(requireContext(), "历史记录保留数量", HistoryHelper.getHistoryNumName(Hawk.get(HawkConfig.HISTORY_NUM, 0)), new View.OnClickListener() {
+        historyNumRef[0] = MobileSettingRow.row(requireContext(), "历史记录保留数量", HistoryHelper.getHistoryNumName(hawk(HawkConfig.HISTORY_NUM, 0)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 final List<String> names = new ArrayList<>();
                 names.add(HistoryHelper.getHistoryNumName(0));
                 names.add(HistoryHelper.getHistoryNumName(1));
                 names.add(HistoryHelper.getHistoryNumName(2));
-                MobileUi.singleChoice(requireContext(), "历史记录保留数量", names, Hawk.get(HawkConfig.HISTORY_NUM, 0), new MobileUi.OnChoice() {
+                MobileUi.singleChoice(requireContext(), "历史记录保留数量", names, hawk(HawkConfig.HISTORY_NUM, 0), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.HISTORY_NUM, which);
@@ -681,10 +762,10 @@ public class MobileSettingsFragment extends Fragment {
         });
         container.addView(historyNumRef[0]);
 
-        container.addView(toggleRow("历史记录合并", Hawk.get(HawkConfig.HISTORY_MERGE, HawkConfig.DEFAULT_HISTORY_MERGE), new Runnable() {
+        container.addView(toggleRow("历史记录合并", hawk(HawkConfig.HISTORY_MERGE, HawkConfig.DEFAULT_HISTORY_MERGE), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.HISTORY_MERGE, !Hawk.get(HawkConfig.HISTORY_MERGE, HawkConfig.DEFAULT_HISTORY_MERGE));
+                Hawk.put(HawkConfig.HISTORY_MERGE, !hawk(HawkConfig.HISTORY_MERGE, HawkConfig.DEFAULT_HISTORY_MERGE));
             }
         }));
 
@@ -695,7 +776,7 @@ public class MobileSettingsFragment extends Fragment {
                 List<String> items = new ArrayList<>();
                 items.add("文字列表");
                 items.add("缩略图");
-                MobileUi.singleChoice(requireContext(), "搜索结果展示", items, Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW), new MobileUi.OnChoice() {
+                MobileUi.singleChoice(requireContext(), "搜索结果展示", items, hawk(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.SEARCH_VIEW, which);
@@ -706,10 +787,10 @@ public class MobileSettingsFragment extends Fragment {
         });
         container.addView(searchViewRef[0]);
 
-        container.addView(toggleRow("聚合搜索模式", Hawk.get(HawkConfig.FAST_SEARCH_MODE, true), new Runnable() {
+        container.addView(toggleRow("聚合搜索模式", hawk(HawkConfig.FAST_SEARCH_MODE, true), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.FAST_SEARCH_MODE, !Hawk.get(HawkConfig.FAST_SEARCH_MODE, true));
+                Hawk.put(HawkConfig.FAST_SEARCH_MODE, !hawk(HawkConfig.FAST_SEARCH_MODE, true));
             }
         }));
 
@@ -735,7 +816,7 @@ public class MobileSettingsFragment extends Fragment {
     }
 
     private String searchViewName() {
-        return Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 0 ? "文字列表" : "缩略图";
+        return hawk(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 0 ? "文字列表" : "缩略图";
     }
 
     private void chooseSearchSources() {
@@ -887,7 +968,7 @@ public class MobileSettingsFragment extends Fragment {
 
     private String danmuApiName() {
         if (DanmakuApi.isUseDefault()) return "默认";
-        String custom = Hawk.get(HawkConfig.DANMU_API, "");
+        String custom = hawk(HawkConfig.DANMU_API, "");
         if (!TextUtils.isEmpty(custom)) return "自定义";
         try {
             return ApiConfig.get().getDanmaku().isEmpty() ? "默认" : "接口配置";
@@ -907,7 +988,7 @@ public class MobileSettingsFragment extends Fragment {
                     DanmakuApi.setUseDefault(true);
                     MobileSettingRow.setValue(row, "默认");
                 } else {
-                    MobileUi.input(requireContext(), "自定义弹幕接口", "输入弹幕 API 地址", Hawk.get(HawkConfig.DANMU_API, ""), false, new MobileUi.OnText() {
+                    MobileUi.input(requireContext(), "自定义弹幕接口", "输入弹幕 API 地址", hawk(HawkConfig.DANMU_API, ""), false, new MobileUi.OnText() {
                         @Override
                         public void onText(String text) {
                             DanmakuApi.setUseDefault(false);
@@ -1018,34 +1099,34 @@ public class MobileSettingsFragment extends Fragment {
     private void buildLivePreferenceGroup() {
         container.addView(MobileSettingRow.group(requireContext(), "直播偏好"));
 
-        container.addView(toggleRow("显示当前时间", Hawk.get(HawkConfig.LIVE_SHOW_TIME, false), new Runnable() {
+        container.addView(toggleRow("显示当前时间", hawk(HawkConfig.LIVE_SHOW_TIME, false), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.LIVE_SHOW_TIME, !Hawk.get(HawkConfig.LIVE_SHOW_TIME, false));
+                Hawk.put(HawkConfig.LIVE_SHOW_TIME, !hawk(HawkConfig.LIVE_SHOW_TIME, false));
             }
         }));
-        container.addView(toggleRow("显示网速", Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false), new Runnable() {
+        container.addView(toggleRow("显示网速", hawk(HawkConfig.LIVE_SHOW_NET_SPEED, false), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.LIVE_SHOW_NET_SPEED, !Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false));
+                Hawk.put(HawkConfig.LIVE_SHOW_NET_SPEED, !hawk(HawkConfig.LIVE_SHOW_NET_SPEED, false));
             }
         }));
-        container.addView(toggleRow("显示分辨率", Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false), new Runnable() {
+        container.addView(toggleRow("显示分辨率", hawk(HawkConfig.LIVE_SHOW_RESOLUTION, false), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.LIVE_SHOW_RESOLUTION, !Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false));
+                Hawk.put(HawkConfig.LIVE_SHOW_RESOLUTION, !hawk(HawkConfig.LIVE_SHOW_RESOLUTION, false));
             }
         }));
-        container.addView(toggleRow("频道换台反转", Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false), new Runnable() {
+        container.addView(toggleRow("频道换台反转", hawk(HawkConfig.LIVE_CHANNEL_REVERSE, false), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.LIVE_CHANNEL_REVERSE, !Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
+                Hawk.put(HawkConfig.LIVE_CHANNEL_REVERSE, !hawk(HawkConfig.LIVE_CHANNEL_REVERSE, false));
             }
         }));
-        container.addView(toggleRow("跨分组换台", Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false), new Runnable() {
+        container.addView(toggleRow("跨分组换台", hawk(HawkConfig.LIVE_CROSS_GROUP, false), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.LIVE_CROSS_GROUP, !Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false));
+                Hawk.put(HawkConfig.LIVE_CROSS_GROUP, !hawk(HawkConfig.LIVE_CROSS_GROUP, false));
             }
         }));
 
@@ -1055,7 +1136,7 @@ public class MobileSettingsFragment extends Fragment {
             public void onClick(View v) {
                 final int[] values = {0, 1, 2, 3, 4};
                 final List<String> names = timeoutNames();
-                MobileUi.singleChoice(requireContext(), "直播超时换源", names, Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 1), new MobileUi.OnChoice() {
+                MobileUi.singleChoice(requireContext(), "直播超时换源", names, hawk(HawkConfig.LIVE_CONNECT_TIMEOUT, 1), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.LIVE_CONNECT_TIMEOUT, values[which]);
@@ -1079,7 +1160,7 @@ public class MobileSettingsFragment extends Fragment {
 
     private String timeoutName() {
         List<String> names = timeoutNames();
-        int index = Hawk.get(HawkConfig.LIVE_CONNECT_TIMEOUT, 1);
+        int index = hawk(HawkConfig.LIVE_CONNECT_TIMEOUT, 1);
         return index >= 0 && index < names.size() ? names.get(index) : names.get(1);
     }
 
@@ -1194,10 +1275,10 @@ public class MobileSettingsFragment extends Fragment {
     private void buildAboutGroup() {
         container.addView(MobileSettingRow.group(requireContext(), "关于"));
 
-        container.addView(toggleRow("调试模式", Hawk.get(HawkConfig.DEBUG_OPEN, false), new Runnable() {
+        container.addView(toggleRow("调试模式", hawk(HawkConfig.DEBUG_OPEN, false), new Runnable() {
             @Override
             public void run() {
-                Hawk.put(HawkConfig.DEBUG_OPEN, !Hawk.get(HawkConfig.DEBUG_OPEN, false));
+                Hawk.put(HawkConfig.DEBUG_OPEN, !hawk(HawkConfig.DEBUG_OPEN, false));
             }
         }));
 

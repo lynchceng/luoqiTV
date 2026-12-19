@@ -86,8 +86,15 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private TextView tvTotalTime;
     private TextView tvFullscreen;
     private TextView tvPlayerTitle;
+    private TextView tvResolution;
     private TextView tvSpeed;
     private TextView tvTip;
+    private View playerFunctions;
+    private View playerMoreFunctions;
+    private ImageView ivPrev;
+    private ImageView ivNext;
+    private ImageView ivLock;
+    private boolean controlsLocked = false;
     private RecyclerView rvFlags;
     private RecyclerView rvSeries;
 
@@ -227,13 +234,24 @@ public class MobilePlayActivity extends BaseMobileActivity {
         tvTotalTime = findViewById(R.id.tv_total_time);
         tvFullscreen = findViewById(R.id.tv_fullscreen);
         tvPlayerTitle = findViewById(R.id.tv_player_title);
+        tvResolution = findViewById(R.id.tv_player_resolution);
         tvSpeed = findViewById(R.id.tv_player_speed);
         tvTip = findViewById(R.id.tv_player_tip);
+        playerFunctions = findViewById(R.id.player_functions);
+        playerMoreFunctions = findViewById(R.id.player_more_functions);
+        ivPrev = findViewById(R.id.iv_prev);
+        ivNext = findViewById(R.id.iv_next);
+        ivLock = findViewById(R.id.iv_player_lock);
         rvFlags = findViewById(R.id.rv_flags);
         rvSeries = findViewById(R.id.rv_series);
 
         ((ImageView) findViewById(R.id.iv_back)).setColorFilter(Color.WHITE);
         ivPlayPause.setColorFilter(Color.WHITE);
+        if (ivPrev != null) ivPrev.setColorFilter(Color.WHITE);
+        if (ivNext != null) ivNext.setColorFilter(Color.WHITE);
+        if (ivLock != null) ivLock.setColorFilter(Color.WHITE);
+        ImageView topCast = findViewById(R.id.iv_top_cast);
+        if (topCast != null) topCast.setColorFilter(Color.WHITE);
         ivPlayPause.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -244,6 +262,31 @@ public class MobilePlayActivity extends BaseMobileActivity {
             @Override
             public void onClick(View v) {
                 finish();
+            }
+        });
+        if (ivPrev != null) ivPrev.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                playRelativeEpisode(-1);
+            }
+        });
+        if (ivNext != null) ivNext.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                playRelativeEpisode(1);
+            }
+        });
+        if (ivLock != null) ivLock.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                controlsLocked = !controlsLocked;
+                applyControlLock();
+            }
+        });
+        bindClick(R.id.iv_top_cast, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showCastMenu();
             }
         });
         tvFullscreen.setOnClickListener(new View.OnClickListener() {
@@ -265,9 +308,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
         videoView.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (controlsLocked) return;
                 boolean show = playerBottom.getVisibility() != View.VISIBLE;
-                playerTop.setVisibility(show ? View.VISIBLE : View.GONE);
-                playerBottom.setVisibility(show ? View.VISIBLE : View.GONE);
+                setControlsVisible(show);
             }
         });
         sbProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -308,6 +351,39 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
 
         bindClick(R.id.tv_player_more, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (playerMoreFunctions != null) {
+                    playerMoreFunctions.setVisibility(playerMoreFunctions.getVisibility() == View.VISIBLE
+                            ? View.GONE : View.VISIBLE);
+                }
+            }
+        });
+        bindClick(R.id.btn_refresh, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                restartPlayback();
+            }
+        });
+        bindClick(R.id.btn_replay, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                seekRelative(0, true);
+            }
+        });
+        bindClick(R.id.btn_intro, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                seekRelative(0, true);
+            }
+        });
+        bindClick(R.id.btn_outro, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                seekRelative(Math.max(0, durationMs - 120000), true);
+            }
+        });
+        bindClick(R.id.btn_settings, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showMoreMenu();
@@ -372,6 +448,24 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private void bindClick(int id, View.OnClickListener listener) {
         View v = findViewById(id);
         if (v != null) v.setOnClickListener(listener);
+    }
+
+    private void setControlsVisible(boolean visible) {
+        if (playerTop != null) playerTop.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (playerBottom != null) playerBottom.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (playerFunctions != null) playerFunctions.setVisibility(visible ? View.VISIBLE : View.GONE);
+        View center = findViewById(R.id.player_center);
+        if (center != null) center.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible && playerMoreFunctions != null) playerMoreFunctions.setVisibility(View.GONE);
+    }
+
+    private void applyControlLock() {
+        setControlsVisible(!controlsLocked);
+        if (ivLock != null) {
+            ivLock.setImageResource(controlsLocked
+                    ? R.drawable.ic_mobile_unlock
+                    : R.drawable.ic_mobile_lock);
+        }
     }
 
     private void initPlayer() {
@@ -822,6 +916,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (durationMs > 0) {
             tvTotalTime.setText(MobileUi.formatTime(durationMs));
         }
+        if (tvResolution != null) {
+            int[] size = videoView.getVideoSize();
+            if (size != null && size.length >= 2 && size[0] > 0 && size[1] > 0) {
+                tvResolution.setText("[" + size[0] + "x" + size[1] + "]");
+            }
+        }
     }
 
     private void toggleOrientation() {
@@ -834,20 +934,15 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private void applyOrientation() {
         boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         if (playerContainer == null || panelEpisodes == null) return;
-        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) playerContainer.getLayoutParams();
+        ViewGroup.LayoutParams lp = playerContainer.getLayoutParams();
+        lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+        lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+        playerContainer.setLayoutParams(lp);
+        panelEpisodes.setVisibility(View.GONE);
         if (landscape) {
-            lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
-            lp.weight = 0;
-            playerContainer.setLayoutParams(lp);
-            panelEpisodes.setVisibility(View.GONE);
             if (tvFullscreen != null) tvFullscreen.setText("退出全屏");
             hideSystemUi();
         } else {
-            int width = getResources().getDisplayMetrics().widthPixels;
-            lp.height = width * 9 / 16;
-            lp.weight = 0;
-            playerContainer.setLayoutParams(lp);
-            panelEpisodes.setVisibility(View.VISIBLE);
             if (tvFullscreen != null) tvFullscreen.setText("全屏");
             showSystemUi();
         }
@@ -1262,6 +1357,21 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     /** 上一集 / 下一集。 */
+    private void restartPlayback() {
+        if (videoView == null || TextUtils.isEmpty(currentPlayUrl)) {
+            MobileUi.toast(this, "暂无可刷新的播放地址");
+            return;
+        }
+        videoView.release();
+        startPlay(currentPlayUrl, currentHeaders);
+    }
+
+    private void seekRelative(long positionMs, boolean resume) {
+        if (videoView == null || positionMs < 0) return;
+        videoView.seekTo(positionMs);
+        if (resume) videoView.start();
+    }
+
     private void playRelativeEpisode(int delta) {
         if (vodInfo == null || TextUtils.isEmpty(vodInfo.playFlag)) return;
         List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);

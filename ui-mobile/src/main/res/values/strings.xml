@@ -48,6 +48,7 @@
     <string name="mobile_prev_channel">上一台</string>
     <string name="mobile_next_channel">下一台</string>
     <string name="mobile_settings_title">设置</string>
+    <string name="mobile_settings">设置</string>
     <string name="mobile_push_config">推送配置</string>
     <string name="mobile_transfer">文件传输</string>
     <string name="mobile_local_config">本地配置</string>
