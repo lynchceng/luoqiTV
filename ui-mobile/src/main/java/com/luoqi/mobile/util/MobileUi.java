@@ -4,24 +4,39 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.AbsListView;
+import android.widget.BaseAdapter;
 import android.widget.EditText;
-import android.widget.FrameLayout;
+import android.widget.GridView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.widget.AppCompatCheckBox;
+import androidx.appcompat.widget.AppCompatRadioButton;
 
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.luoqi.mobile.R;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 手机端通用小工具：尺寸换算、提示、时间/文本处理、统一深色弹窗与重启。
+ * 手机端通用小工具：尺寸换算、提示、时间/文本处理、统一主题弹窗与重启。
+ * 弹窗为自定义两列网格风格，宽度受控、跟随深浅主题，避免系统原生列表单行截断。
  */
 public final class MobileUi {
     public interface OnText {
@@ -98,8 +113,267 @@ public final class MobileUi {
         }
     }
 
+    /* ==================== 弹窗骨架 ==================== */
+
+    private static class DialogHolder {
+        AlertDialog dialog;
+
+        void dismiss() {
+            try {
+                if (dialog != null) dialog.dismiss();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static LinearLayout dialogRoot(Context context, String title) {
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(context, 20), dp(context, 18), dp(context, 20), dp(context, 6));
+
+        if (!TextUtils.isEmpty(title)) {
+            TextView tv = new TextView(context);
+            tv.setText(title);
+            tv.setTextColor(context.getResources().getColor(R.color.mobile_text_primary));
+            tv.setTextSize(17);
+            tv.setTypeface(null, android.graphics.Typeface.BOLD);
+            tv.setPadding(0, 0, 0, dp(context, 12));
+            root.addView(tv);
+        }
+        return root;
+    }
+
+    private static View buttonBar(Context context, final DialogHolder holder,
+                                  String positive, final Runnable onPositive) {
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        bar.setPadding(0, dp(context, 8), 0, 2);
+
+        TextView cancel = dialogButton(context, "取消");
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                holder.dismiss();
+            }
+        });
+        bar.addView(cancel);
+
+        if (!TextUtils.isEmpty(positive)) {
+            TextView ok = dialogButton(context, positive);
+            ok.setTypeface(null, android.graphics.Typeface.BOLD);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = dp(context, 22);
+            ok.setLayoutParams(lp);
+            ok.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    holder.dismiss();
+                    if (onPositive != null) onPositive.run();
+                }
+            });
+            bar.addView(ok);
+        }
+        return bar;
+    }
+
+    private static TextView dialogButton(Context context, String text) {
+        TextView tv = new TextView(context);
+        tv.setText(text);
+        tv.setTextColor(context.getResources().getColor(R.color.mobile_primary));
+        tv.setTextSize(15);
+        tv.setPadding(dp(context, 10), dp(context, 8), dp(context, 10), dp(context, 8));
+        tv.setBackgroundResource(android.R.attr.selectableItemBackground);
+        return tv;
+    }
+
+    /** 显示弹窗并约束宽度为「屏宽 - 32dp」，防止内容/按钮被裁切。 */
+    private static AlertDialog showDialog(Context context, View content) {
+        AlertDialog dialog = new AlertDialog.Builder(context)
+                .setView(content, 0, 0, 0, 0)
+                .create();
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+        try {
+            Window window = dialog.getWindow();
+            if (window != null) {
+                int margin = dp(context, 16);
+                int width = context.getResources().getDisplayMetrics().widthPixels - margin * 2;
+                window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+            }
+        } catch (Throwable ignored) {
+        }
+        return dialog;
+    }
+
+    /* ==================== 选择项视图 ==================== */
+
+    private static String[] splitText(String text) {
+        if (text == null) return new String[]{"", ""};
+        String s = text.trim();
+        int sep = s.indexOf(" | ");
+        if (sep > 0) return new String[]{s.substring(0, sep).trim(), s.substring(sep + 3).trim()};
+        int http = s.indexOf("http://");
+        if (http < 0) http = s.indexOf("https://");
+        if (http > 0) return new String[]{s.substring(0, http).trim(), s.substring(http).trim()};
+        return new String[]{s, ""};
+    }
+
+    private static GradientDrawable itemBackground(Context context, boolean selected) {
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(context, 10));
+        if (selected) {
+            d.setColor(context.getResources().getColor(R.color.mobile_primary_soft));
+            d.setStroke(dp(context, 1), context.getResources().getColor(R.color.mobile_primary));
+        } else {
+            d.setColor(context.getResources().getColor(R.color.mobile_surface));
+            d.setStroke(dp(context, 1), context.getResources().getColor(R.color.mobile_card_border));
+        }
+        return d;
+    }
+
+    private static class ChoiceAdapter extends BaseAdapter {
+        private final Context context;
+        private final List<String> data;
+        private final boolean multi;
+        private final boolean[] checked;
+        private final DialogHolder holder;
+        private final OnChoice singleCallback;
+        private final OnMultiChoice multiCallback;
+        private int selected;
+        private final int itemHeightPx;
+        private final int itemHeightDp;
+
+        ChoiceAdapter(Context context, List<String> data, boolean multi, int selected,
+                      boolean[] checked, DialogHolder holder,
+                      OnChoice singleCallback, OnMultiChoice multiCallback) {
+            this.context = context;
+            this.data = data;
+            this.multi = multi;
+            this.selected = selected;
+            this.checked = checked;
+            this.holder = holder;
+            this.singleCallback = singleCallback;
+            this.multiCallback = multiCallback;
+            this.itemHeightDp = multi ? 52 : 56;
+            this.itemHeightPx = dp(context, itemHeightDp);
+        }
+
+        @Override
+        public int getCount() {
+            return data.size();
+        }
+
+        @Override
+        public Object getItem(int position) {
+            return data.get(position);
+        }
+
+        @Override
+        public long getItemId(int position) {
+            return position;
+        }
+
+        @Override
+        public View getView(final int position, View convertView, ViewGroup parent) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(itemHeightPx);
+            row.setPadding(dp(context, 8), dp(context, 6), dp(context, 6), dp(context, 6));
+            row.setLayoutParams(new AbsListView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, itemHeightPx));
+
+            boolean active = multi ? checked[position] : selected == position;
+            row.setBackgroundDrawable(itemBackground(context, active));
+
+            View indicator;
+            if (multi) {
+                AppCompatCheckBox cb = new AppCompatCheckBox(context);
+                cb.setChecked(checked[position]);
+                cb.setClickable(false);
+                cb.setFocusable(false);
+                indicator = cb;
+            } else {
+                AppCompatRadioButton rb = new AppCompatRadioButton(context);
+                rb.setChecked(selected == position);
+                rb.setClickable(false);
+                rb.setFocusable(false);
+                indicator = rb;
+            }
+            indicator.setPadding(0, 0, 0, 0);
+            indicator.setMinimumWidth(0);
+            indicator.setLayoutParams(new LinearLayout.LayoutParams(
+                    dp(context, 30), ViewGroup.LayoutParams.WRAP_CONTENT));
+            row.addView(indicator);
+
+            String[] parts = splitText(data.get(position));
+            LinearLayout texts = new LinearLayout(context);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+            TextView main = new TextView(context);
+            main.setText(parts[0]);
+            main.setTextColor(context.getResources().getColor(R.color.mobile_text_primary));
+            main.setTextSize(14);
+            main.setMaxLines(1);
+            main.setEllipsize(TextUtils.TruncateAt.END);
+            texts.addView(main);
+
+            if (!TextUtils.isEmpty(parts[1])) {
+                TextView sub = new TextView(context);
+                sub.setText(parts[1]);
+                sub.setTextColor(context.getResources().getColor(R.color.mobile_text_secondary));
+                sub.setTextSize(11);
+                sub.setMaxLines(1);
+                sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                texts.addView(sub);
+            }
+            row.addView(texts);
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (multi) {
+                        checked[position] = !checked[position];
+                        notifyDataSetChanged();
+                    } else {
+                        selected = position;
+                        notifyDataSetChanged();
+                        holder.dismiss();
+                        if (singleCallback != null) singleCallback.onChoice(position);
+                    }
+                }
+            });
+            return row;
+        }
+    }
+
+    private static GridView buildGrid(Context context, ChoiceAdapter adapter, int count) {
+        GridView grid = new GridView(context);
+        grid.setNumColumns(2);
+        grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
+        grid.setHorizontalSpacing(dp(context, 8));
+        grid.setVerticalSpacing(dp(context, 6));
+        grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
+        grid.setCacheColorHint(Color.TRANSPARENT);
+        grid.setAdapter(adapter);
+
+        int rows = (count + 1) / 2;
+        int wanted = dp(context, rows * adapter.itemHeightDp + 10);
+        int max = (int) (context.getResources().getDisplayMetrics().heightPixels * 0.62f);
+        grid.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.min(wanted, max)));
+        return grid;
+    }
+
+    /* ==================== 对外弹窗方法 ==================== */
+
     /** 文本输入弹窗。 */
-    public static void input(Context context, String title, String hint, String value, boolean numeric, final OnText callback) {
+    public static void input(Context context, String title, String hint, String value,
+                             boolean numeric, final OnText callback) {
         if (context == null || callback == null) return;
         final EditText edit = new EditText(context);
         edit.setSingleLine(true);
@@ -109,89 +383,85 @@ public final class MobileUi {
         edit.setInputType(numeric ? InputType.TYPE_CLASS_NUMBER : InputType.TYPE_CLASS_TEXT);
         edit.setTextColor(context.getResources().getColor(R.color.mobile_text_primary));
         edit.setHintTextColor(context.getResources().getColor(R.color.mobile_text_hint));
-        int pad = dp(context, 16);
-        FrameLayout box = new FrameLayout(context);
-        box.setPadding(pad, dp(context, 8), pad, 0);
-        box.addView(edit, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        new AlertDialog.Builder(context)
-                .setTitle(title == null ? "" : title)
-                .setView(box)
-                .setPositiveButton("确定", new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
-                        callback.onText(edit.getText().toString().trim());
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        edit.setTextSize(15);
+        edit.setPadding(dp(context, 10), dp(context, 10), dp(context, 10), dp(context, 10));
+
+        final DialogHolder holder = new DialogHolder();
+        LinearLayout root = dialogRoot(context, title);
+        root.addView(edit, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(buttonBar(context, holder, "确定", new Runnable() {
+            @Override
+            public void run() {
+                callback.onText(edit.getText() == null ? "" : edit.getText().toString().trim());
+            }
+        }));
+        holder.dialog = showDialog(context, root);
     }
 
-    /** 单选弹窗。 */
-    public static void singleChoice(Context context, String title, List<String> items, int checked, final OnChoice callback) {
+    /** 单选弹窗（两列网格，点击即选中）。 */
+    public static void singleChoice(Context context, String title, List<String> items,
+                                    int checked, final OnChoice callback) {
         if (context == null || callback == null) return;
         if (items == null || items.isEmpty()) {
             toast(context, "暂无可选项");
             return;
         }
-        final String[] arr = items.toArray(new String[0]);
-        if (checked < 0 || checked >= arr.length) checked = 0;
-        new AlertDialog.Builder(context)
-                .setTitle(title == null ? "" : title)
-                .setSingleChoiceItems(arr, checked, new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
-                        dialog.dismiss();
-                        callback.onChoice(which);
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        final List<String> data = new ArrayList<>(items);
+        if (checked < 0 || checked >= data.size()) checked = 0;
+
+        DialogHolder holder = new DialogHolder();
+        LinearLayout root = dialogRoot(context, title);
+        ChoiceAdapter adapter = new ChoiceAdapter(context, data, false, checked, null,
+                holder, callback, null);
+        root.addView(buildGrid(context, adapter, data.size()));
+        root.addView(buttonBar(context, holder, null, null));
+        holder.dialog = showDialog(context, root);
     }
 
-    /** 多选弹窗。 */
-    public static void multiChoice(Context context, String title, List<String> items, boolean[] checked, final OnMultiChoice callback) {
+    /** 多选弹窗（两列网格，确定后回传）。 */
+    public static void multiChoice(Context context, String title, List<String> items,
+                                   boolean[] checked, final OnMultiChoice callback) {
         if (context == null || callback == null) return;
         if (items == null || items.isEmpty()) {
             toast(context, "暂无可选项");
             return;
         }
-        final String[] arr = items.toArray(new String[0]);
-        final boolean[] state = new boolean[arr.length];
+        final List<String> data = new ArrayList<>(items);
+        final boolean[] state = new boolean[data.size()];
         if (checked != null) {
             System.arraycopy(checked, 0, state, 0, Math.min(checked.length, state.length));
         }
-        new AlertDialog.Builder(context)
-                .setTitle(title == null ? "" : title)
-                .setMultiChoiceItems(arr, state, new android.content.DialogInterface.OnMultiChoiceClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface dialog, int which, boolean isChecked) {
-                        state[which] = isChecked;
-                    }
-                })
-                .setPositiveButton("确定", new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
-                        callback.onChoice(state);
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+
+        DialogHolder holder = new DialogHolder();
+        LinearLayout root = dialogRoot(context, title);
+        ChoiceAdapter adapter = new ChoiceAdapter(context, data, true, -1, state,
+                holder, null, callback);
+        root.addView(buildGrid(context, adapter, data.size()));
+        root.addView(buttonBar(context, holder, "确定", new Runnable() {
+            @Override
+            public void run() {
+                if (callback != null) callback.onChoice(state);
+            }
+        }));
+        holder.dialog = showDialog(context, root);
     }
 
     /** 确认弹窗。 */
-    public static void confirm(Context context, String title, String msg, String positive, final Runnable onConfirm) {
+    public static void confirm(Context context, String title, String msg,
+                               String positive, final Runnable onConfirm) {
         if (context == null || onConfirm == null) return;
-        new AlertDialog.Builder(context)
-                .setTitle(title == null ? "" : title)
-                .setMessage(msg == null ? "" : msg)
-                .setPositiveButton(TextUtils.isEmpty(positive) ? "确定" : positive, new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
-                        onConfirm.run();
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        DialogHolder holder = new DialogHolder();
+        LinearLayout root = dialogRoot(context, title);
+        TextView message = new TextView(context);
+        message.setText(msg == null ? "" : msg);
+        message.setTextColor(context.getResources().getColor(R.color.mobile_text_secondary));
+        message.setTextSize(14);
+        message.setPadding(0, 0, 0, dp(context, 4));
+        root.addView(message);
+        root.addView(buttonBar(context, holder,
+                TextUtils.isEmpty(positive) ? "确定" : positive, onConfirm));
+        holder.dialog = showDialog(context, root);
     }
 
     /** 重启应用。 */
