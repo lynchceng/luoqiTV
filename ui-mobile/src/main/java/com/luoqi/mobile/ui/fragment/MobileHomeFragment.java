@@ -1,14 +1,26 @@
 package com.luoqi.mobile.ui.fragment;
 
+import android.app.Dialog;
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.BaseAdapter;
 import android.widget.GridView;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -51,7 +63,9 @@ import org.greenrobot.eventbus.ThreadMode;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 手机端首页：顶部分类 Tab + 3 列影片网格，支持下拉刷新、上拉加载、站点切换与搜索入口。
@@ -66,7 +80,6 @@ public class MobileHomeFragment extends Fragment {
     private RecyclerView rvHot;
     private TextView tvStatus;
     private TextView tvSource;
-    private TextView tvLine;
     private TextView tvHotTitle;
 
     private final List<MovieSort.SortData> sortList = new ArrayList<>();
@@ -110,13 +123,13 @@ public class MobileHomeFragment extends Fragment {
         tvStatus = view.findViewById(R.id.tv_status);
         rvGrid = view.findViewById(R.id.rv_grid);
         rvHot = view.findViewById(R.id.rv_hot);
-        tvLine = view.findViewById(R.id.tv_line);
         tvHotTitle = view.findViewById(R.id.tv_hot_title);
         swipeRefresh = view.findViewById(R.id.swipe_refresh);
         RecyclerView rvSort = view.findViewById(R.id.rv_sort);
-        View searchEntry = view.findViewById(R.id.search_entry);
-        ImageView ivSearchIcon = view.findViewById(R.id.iv_search_icon);
-        ivSearchIcon.setColorFilter(getResources().getColor(R.color.mobile_text_secondary));
+        ImageView searchBtn = view.findViewById(R.id.iv_search_btn);
+        if (searchBtn != null) {
+            searchBtn.setColorFilter(getResources().getColor(R.color.mobile_text_primary));
+        }
 
         initHotRecycler();
 
@@ -163,24 +176,26 @@ public class MobileHomeFragment extends Fragment {
             }
         });
 
-        searchEntry.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(MobileSearchActivity.createIntent(requireContext(), ""));
-            }
-        });
+        if (searchBtn != null) {
+            searchBtn.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    startActivity(MobileSearchActivity.createIntent(requireContext(), ""));
+                }
+            });
+        }
         tvSource.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showSourceDialog();
             }
         });
-        View sourceFab = view.findViewById(R.id.iv_source_fab);
-        if (sourceFab != null) {
-            sourceFab.setOnClickListener(new View.OnClickListener() {
+        View filterFab = view.findViewById(R.id.iv_source_fab);
+        if (filterFab != null) {
+            filterFab.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    showSourceDialog();
+                    showFilterDialog();
                 }
             });
         }
@@ -241,16 +256,6 @@ public class MobileHomeFragment extends Fragment {
         }
     }
 
-    private void updateLineLabel() {
-        if (tvLine == null) return;
-        try {
-            String line = HistoryHelper.getCurrentConfigAddress();
-            tvLine.setText(TextUtils.isEmpty(line) ? "线路" : ("线路 · " + line));
-        } catch (Throwable t) {
-            tvLine.setText("线路");
-        }
-    }
-
     private void observeData() {
         sourceViewModel.sortResult.observe(getViewLifecycleOwner(), new Observer<AbsSortXml>() {
             @Override
@@ -282,8 +287,9 @@ public class MobileHomeFragment extends Fragment {
             public void onChanged(AbsXml absXml) {
                 loading = false;
                 swipeRefresh.setRefreshing(false);
+                final boolean firstPage = page == 1;
                 if (absXml != null && absXml.movie != null && absXml.movie.videoList != null && !absXml.movie.videoList.isEmpty()) {
-                    if (page == 1) {
+                    if (firstPage) {
                         videoList.clear();
                     }
                     videoList.addAll(absXml.movie.videoList);
@@ -292,9 +298,9 @@ public class MobileHomeFragment extends Fragment {
                     noMore = maxPage > 0 && page > maxPage;
                     showContent();
                     videoAdapter.setData(videoList);
-                    if (page == 1) loadHotRecommend();
+                    if (firstPage) loadHotRecommend();
                 } else {
-                    if (page == 1) {
+                    if (firstPage) {
                         videoList.clear();
                         videoAdapter.setData(videoList);
                         showStatus("暂无内容，下拉可重试");
@@ -382,10 +388,11 @@ public class MobileHomeFragment extends Fragment {
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onRefreshEvent(RefreshEvent event) {
         if (event == null) return;
-        if (event.type == RefreshEvent.TYPE_API_URL_CHANGE
-                || event.type == RefreshEvent.TYPE_HOME_SOURCE_CHANGE
-                || event.type == RefreshEvent.TYPE_REFRESH) {
+        if (event.type == RefreshEvent.TYPE_REFRESH) {
             reloadFromConfig();
+        } else if (event.type == RefreshEvent.TYPE_API_URL_CHANGE
+                || event.type == RefreshEvent.TYPE_HOME_SOURCE_CHANGE) {
+            checkConfigAndReload();
         }
     }
 
@@ -426,7 +433,6 @@ public class MobileHomeFragment extends Fragment {
         SourceBean home = ApiConfig.get().getHomeSourceBean();
         String name = home == null || home.getName() == null ? "" : home.getName();
         tvSource.setText(TextUtils.isEmpty(name) ? "未设置站点" : name);
-        updateLineLabel();
     }
 
     private void selectSort(int index) {
@@ -439,42 +445,12 @@ public class MobileHomeFragment extends Fragment {
         noMore = false;
         videoList.clear();
         videoAdapter.setData(videoList);
-        // 「主页」(my0) 展示推荐位，走历史/站点推荐，不发起普通列表请求
-        if (target.id != null && target.id.equals("my0")) {
-            loading = false;
-            loadHomePage();
-            return;
-        }
+        if (rvHot != null) rvHot.setVisibility(View.GONE);
+        if (tvHotTitle != null) tvHotTitle.setVisibility(View.GONE);
+        // 所有分类（含「主页」my0）统一请求列表数据，避免首次进入/切换接口后空白，只能下拉才加载。
         loading = true;
         showStatus("加载中…");
         sourceViewModel.getList(currentSort, page);
-    }
-
-    /** 主页 Tab：用推荐位内容填充网格。 */
-    private void loadHomePage() {
-        int mode = Hawk.get(HawkConfig.HOME_REC, HawkConfig.DEFAULT_HOME_REC);
-        List<Movie.Video> videos = new ArrayList<>();
-        if (mode == 2) {
-            List<VodInfo> records = RoomDataManger.getAllVodRecord(40);
-            if (records != null) {
-                for (VodInfo info : records) {
-                    Movie.Video v = new Movie.Video();
-                    v.name = info.name; v.id = info.id; v.pic = info.pic; v.sourceKey = info.sourceKey;
-                    videos.add(v);
-                }
-            }
-        } else {
-            videos.addAll(hotAdapter == null ? new ArrayList<Movie.Video>() : hotAdapter.getData());
-        }
-        if (videos.isEmpty()) {
-            showStatus("暂无推荐内容，可切换到其他分类或下拉刷新");
-            return;
-        }
-        showContent();
-        videoList.clear();
-        videoList.addAll(videos);
-        videoAdapter.setData(videoList);
-        noMore = true;
     }
 
     private void refreshCurrentSort() {
@@ -609,6 +585,255 @@ public class MobileHomeFragment extends Fragment {
         videoAdapter.setData(videoList);
         homeSourceKey = null;
         loadSort();
+    }
+
+    /* ---------------- 分类筛选面板（排序 / 地区等） ---------------- */
+
+    /** 右下角悬浮按钮：弹出当前分类的影片筛选面板，而不是切换搜索源。 */
+    private void showFilterDialog() {
+        if (currentSort == null) {
+            MobileUi.toast(getContext(), "请先选择影片分类");
+            return;
+        }
+        final List<MovieSort.SortFilter> filters = currentSort.filters;
+        if (filters == null || filters.isEmpty()) {
+            MobileUi.toast(getContext(), "当前分类暂无筛选条件");
+            return;
+        }
+        final Context ctx = requireContext();
+        final Map<String, String> pending = new LinkedHashMap<>();
+        if (currentSort.filterSelect != null) pending.putAll(currentSort.filterSelect);
+
+        final List<List<TextView>> chipViews = new ArrayList<>();
+        final List<List<String>> chipValues = new ArrayList<>();
+
+        LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color(ctx, R.color.mobile_surface));
+        int radius = dp(ctx, 18);
+        bg.setCornerRadii(new float[]{radius, radius, radius, radius, 0, 0, 0, 0});
+        root.setBackground(bg);
+        root.setPadding(dp(ctx, 16), dp(ctx, 14), dp(ctx, 16), dp(ctx, 12));
+
+        // 标题栏：筛选影片 + 重置
+        LinearLayout header = new LinearLayout(ctx);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(ctx);
+        title.setText("筛选影片");
+        title.setTextColor(color(ctx, R.color.mobile_text_primary));
+        title.setTextSize(16);
+        title.setTypeface(null, Typeface.BOLD);
+        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView reset = new TextView(ctx);
+        reset.setText("重置");
+        reset.setTextColor(color(ctx, R.color.mobile_primary));
+        reset.setTextSize(14);
+        reset.setPadding(dp(ctx, 10), dp(ctx, 4), dp(ctx, 4), dp(ctx, 4));
+        header.addView(reset);
+        root.addView(header);
+
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout groups = new LinearLayout(ctx);
+        groups.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(groups);
+
+        for (int i = 0; i < filters.size(); i++) {
+            MovieSort.SortFilter filter = filters.get(i);
+            TextView groupName = new TextView(ctx);
+            groupName.setText(filter.name == null ? "" : filter.name);
+            groupName.setTextColor(color(ctx, R.color.mobile_text_primary));
+            groupName.setTextSize(14);
+            groupName.setTypeface(null, Typeface.BOLD);
+            LinearLayout.LayoutParams gp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            gp.topMargin = dp(ctx, i == 0 ? 10 : 14);
+            gp.bottomMargin = dp(ctx, 8);
+            groups.addView(groupName, gp);
+
+            HorizontalScrollView hsv = new HorizontalScrollView(ctx);
+            hsv.setHorizontalScrollBarEnabled(false);
+            LinearLayout row = new LinearLayout(ctx);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            hsv.addView(row, new HorizontalScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            final List<TextView> views = new ArrayList<>();
+            final List<String> values = new ArrayList<>();
+            if (filter.values != null) {
+                for (Map.Entry<String, String> entry : filter.values.entrySet()) {
+                    final String display = entry.getKey();
+                    final String value = entry.getValue();
+                    final TextView chip = new TextView(ctx);
+                    chip.setText(display == null ? "" : display);
+                    chip.setTextSize(13);
+                    chip.setGravity(Gravity.CENTER);
+                    chip.setPadding(dp(ctx, 12), dp(ctx, 7), dp(ctx, 12), dp(ctx, 7));
+                    LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    cp.rightMargin = dp(ctx, 8);
+                    row.addView(chip, cp);
+                    views.add(chip);
+                    values.add(value);
+                }
+            }
+            chipViews.add(views);
+            chipValues.add(values);
+            groups.addView(hsv, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+
+        final Runnable refreshChips = new Runnable() {
+            @Override
+            public void run() {
+                for (int i = 0; i < filters.size(); i++) {
+                    String selected = pending.get(filters.get(i).key);
+                    List<TextView> views = chipViews.get(i);
+                    List<String> values = chipValues.get(i);
+                    for (int j = 0; j < views.size(); j++) {
+                        boolean active = selected != null && selected.equals(values.get(j));
+                        styleFilterChip(views.get(j), active);
+                    }
+                }
+            }
+        };
+
+        for (int i = 0; i < filters.size(); i++) {
+            final String key = filters.get(i).key;
+            final List<TextView> views = chipViews.get(i);
+            final List<String> values = chipValues.get(i);
+            for (int j = 0; j < views.size(); j++) {
+                final int pos = j;
+                views.get(j).setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        String value = values.get(pos);
+                        String cur = pending.get(key);
+                        if (cur != null && cur.equals(value)) {
+                            pending.remove(key);
+                        } else {
+                            pending.put(key, value);
+                        }
+                        refreshChips.run();
+                    }
+                });
+            }
+        }
+        refreshChips.run();
+
+        reset.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                pending.clear();
+                refreshChips.run();
+            }
+        });
+
+        int maxH = (int) (ctx.getResources().getDisplayMetrics().heightPixels * 0.56f);
+        int scrollH = Math.min(filters.size() * dp(ctx, 88), maxH);
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(dp(ctx, 88), scrollH)));
+
+        // 底部按钮：取消 / 确定
+        LinearLayout actions = new LinearLayout(ctx);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        actions.setPadding(0, dp(ctx, 10), 0, 0);
+        TextView cancel = new TextView(ctx);
+        cancel.setText("取消");
+        cancel.setTextColor(color(ctx, R.color.mobile_text_secondary));
+        cancel.setTextSize(14);
+        cancel.setPadding(dp(ctx, 12), dp(ctx, 8), dp(ctx, 12), dp(ctx, 8));
+        actions.addView(cancel);
+        TextView ok = new TextView(ctx);
+        ok.setText("确定");
+        ok.setTextColor(Color.WHITE);
+        ok.setTextSize(14);
+        ok.setTypeface(null, Typeface.BOLD);
+        ok.setPadding(dp(ctx, 22), dp(ctx, 8), dp(ctx, 22), dp(ctx, 8));
+        GradientDrawable okBg = new GradientDrawable();
+        okBg.setColor(color(ctx, R.color.mobile_primary));
+        okBg.setCornerRadius(dp(ctx, 18));
+        ok.setBackground(okBg);
+        LinearLayout.LayoutParams okp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        okp.leftMargin = dp(ctx, 8);
+        actions.addView(ok, okp);
+        root.addView(actions);
+
+        final Dialog dialog = new Dialog(ctx);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(root);
+        dialog.setCanceledOnTouchOutside(true);
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                dialog.dismiss();
+            }
+        });
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (currentSort.filterSelect == null) {
+                    currentSort.filterSelect = new java.util.HashMap<>();
+                }
+                currentSort.filterSelect.clear();
+                currentSort.filterSelect.putAll(pending);
+                dialog.dismiss();
+                applyFilterAndReload();
+            }
+        });
+        dialog.show();
+        try {
+            Window window = dialog.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.setGravity(Gravity.BOTTOM);
+                WindowManager.LayoutParams lp = window.getAttributes();
+                lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+                lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
+                window.setAttributes(lp);
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setDimAmount(0.45f);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void applyFilterAndReload() {
+        if (currentSort == null) return;
+        page = 1;
+        maxPage = 1;
+        noMore = false;
+        loading = true;
+        showStatus("加载中…");
+        sourceViewModel.getList(currentSort, page);
+    }
+
+    private void styleFilterChip(TextView chip, boolean active) {
+        Context ctx = chip.getContext();
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(ctx, 16));
+        if (active) {
+            d.setColor(color(ctx, R.color.mobile_primary));
+            chip.setTextColor(Color.WHITE);
+            chip.setTypeface(null, Typeface.BOLD);
+        } else {
+            d.setColor(color(ctx, R.color.mobile_chip_bg));
+            chip.setTextColor(color(ctx, R.color.mobile_text_primary));
+            chip.setTypeface(null, Typeface.NORMAL);
+        }
+        chip.setBackground(d);
+    }
+
+    private static int color(Context ctx, int resId) {
+        return ContextCompat.getColor(ctx, resId);
+    }
+
+    private int dp(Context ctx, int value) {
+        return MobileUi.dp(ctx, value);
     }
 
     private void showStatus(String text) {

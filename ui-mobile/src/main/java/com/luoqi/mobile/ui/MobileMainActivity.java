@@ -107,6 +107,11 @@ public class MobileMainActivity extends BaseMobileActivity {
         }
     }
 
+    /** 供设置页在切换接口 / 线路 / 首页数据源后自动切回首页。 */
+    public void selectHomeTab() {
+        selectTab(TAB_HOME);
+    }
+
     private void selectTab(int tab) {
         if (tab < 0 || tab >= TAB_COUNT) return;
         if (tab == currentTab) return;

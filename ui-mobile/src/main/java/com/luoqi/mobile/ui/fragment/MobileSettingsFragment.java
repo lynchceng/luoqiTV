@@ -35,6 +35,7 @@ import com.github.tvbox.osc.util.SubtitleHelper;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
 import com.luoqi.mobile.R;
 import com.luoqi.mobile.ui.MobileLocalFileActivity;
+import com.luoqi.mobile.ui.MobileMainActivity;
 import com.luoqi.mobile.util.MobileBackupHelper;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileResetHelper;
@@ -298,6 +299,17 @@ public class MobileSettingsFragment extends Fragment {
         }
     }
 
+    /**
+     * 切换接口 / 线路 / 首页数据源后：通知首页重新加载，并自动切回首页 Tab，
+     * 避免用户停留在设置页手动返回后看到旧数据或空页面。
+     */
+    private void backToHomeAndRefresh(int eventType, Object obj) {
+        EventBus.getDefault().post(new RefreshEvent(eventType, obj));
+        if (getActivity() instanceof MobileMainActivity) {
+            ((MobileMainActivity) getActivity()).selectHomeTab();
+        }
+    }
+
     /* ---------------- 接口与网络 ---------------- */
 
     private void buildNetworkGroup() {
@@ -319,9 +331,9 @@ public class MobileSettingsFragment extends Fragment {
                         HistoryHelper.setApiHistory(text);
                         SourceViewModel.clearRuntimeCache();
                         MobileConfig.reset();
-                        EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_API_URL_CHANGE, text));
                         MobileSettingRow.setValue(apiUrlRef[0], text);
                         MobileUi.toast(getContext(), old.equals(text) ? "接口地址已更新" : "接口已切换，正在重新加载");
+                        backToHomeAndRefresh(RefreshEvent.TYPE_API_URL_CHANGE, text);
                     }
                 });
             }
@@ -421,9 +433,9 @@ public class MobileSettingsFragment extends Fragment {
                             Hawk.put(HawkConfig.API_URL, url);
                             SourceViewModel.clearRuntimeCache();
                             MobileConfig.reset();
-                            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_API_URL_CHANGE, url));
                             buildSettings();
                             MobileUi.toast(getContext(), "接口已切换，正在重新加载");
+                            backToHomeAndRefresh(RefreshEvent.TYPE_API_URL_CHANGE, url);
                         } else {
                             HistoryHelper.removeApiHistoryByUrl(url);
                             MobileUi.toast(getContext(), "已删除该记录");
@@ -453,9 +465,9 @@ public class MobileSettingsFragment extends Fragment {
             public void onChoice(int which) {
                 ApiConfig.get().setSourceBean(sites.get(which));
                 SourceViewModel.clearRuntimeCache();
-                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_HOME_SOURCE_CHANGE, ""));
                 buildSettings();
                 MobileUi.toast(getContext(), "首页数据源已切换");
+                backToHomeAndRefresh(RefreshEvent.TYPE_HOME_SOURCE_CHANGE, "");
             }
         });
     }
@@ -539,7 +551,7 @@ public class MobileSettingsFragment extends Fragment {
             HistoryHelper.setApiHistory(api);
             SourceViewModel.clearRuntimeCache();
             MobileConfig.reset();
-            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_API_URL_CHANGE, api));
+            backToHomeAndRefresh(RefreshEvent.TYPE_API_URL_CHANGE, api);
         }
         buildSettings();
         MobileUi.toast(getContext(), "本地配置已应用，即将重新加载");
