@@ -66,6 +66,8 @@ public class MobileSettingsFragment extends Fragment {
 
     private static final int VIEW_MODULES = 0;
     private static final int VIEW_DETAIL = 1;
+    private static final String STATE_VIEW = "mobile_settings_view";
+    private static final String STATE_MODULE = "mobile_settings_module";
 
     // 与 TV 端设置页分组保持一致：数据源与线路 / 播放与画质 / 字幕与弹幕 / 通用设置
     private static final int MODULE_DATA = 1;
@@ -86,6 +88,10 @@ public class MobileSettingsFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         container = view.findViewById(R.id.settings_container);
+        if (savedInstanceState != null) {
+            settingsView = savedInstanceState.getInt(STATE_VIEW, VIEW_MODULES);
+            currentModule = savedInstanceState.getInt(STATE_MODULE, MODULE_DATA);
+        }
         view.setFocusableInTouchMode(true);
         view.requestFocus();
         view.setOnKeyListener(new View.OnKeyListener() {
@@ -100,6 +106,13 @@ public class MobileSettingsFragment extends Fragment {
             }
         });
         buildSettings();
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_VIEW, settingsView);
+        outState.putInt(STATE_MODULE, currentModule);
     }
 
     private void buildSettings() {
@@ -306,6 +319,7 @@ public class MobileSettingsFragment extends Fragment {
                         HistoryHelper.setApiHistory(text);
                         SourceViewModel.clearRuntimeCache();
                         MobileConfig.reset();
+                        EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_API_URL_CHANGE, text));
                         MobileSettingRow.setValue(apiUrlRef[0], text);
                         MobileUi.toast(getContext(), old.equals(text) ? "接口地址已更新" : "接口已切换，正在重新加载");
                     }
@@ -407,6 +421,7 @@ public class MobileSettingsFragment extends Fragment {
                             Hawk.put(HawkConfig.API_URL, url);
                             SourceViewModel.clearRuntimeCache();
                             MobileConfig.reset();
+                            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_API_URL_CHANGE, url));
                             buildSettings();
                             MobileUi.toast(getContext(), "接口已切换，正在重新加载");
                         } else {
@@ -437,6 +452,7 @@ public class MobileSettingsFragment extends Fragment {
             @Override
             public void onChoice(int which) {
                 ApiConfig.get().setSourceBean(sites.get(which));
+                SourceViewModel.clearRuntimeCache();
                 EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_HOME_SOURCE_CHANGE, ""));
                 buildSettings();
                 MobileUi.toast(getContext(), "首页数据源已切换");
@@ -523,6 +539,7 @@ public class MobileSettingsFragment extends Fragment {
             HistoryHelper.setApiHistory(api);
             SourceViewModel.clearRuntimeCache();
             MobileConfig.reset();
+            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_API_URL_CHANGE, api));
         }
         buildSettings();
         MobileUi.toast(getContext(), "本地配置已应用，即将重新加载");
@@ -786,6 +803,7 @@ public class MobileSettingsFragment extends Fragment {
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.HOME_REC, which);
                         MobileSettingRow.setValue(homeRecRef[0], names.get(which));
+                        EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_REFRESH));
                     }
                 });
             }
@@ -796,6 +814,7 @@ public class MobileSettingsFragment extends Fragment {
             @Override
             public void run() {
                 Hawk.put(HawkConfig.HOME_REC_STYLE, !hawk(HawkConfig.HOME_REC_STYLE, HawkConfig.DEFAULT_HOME_REC_STYLE));
+                EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_REFRESH));
             }
         }));
 
@@ -1408,15 +1427,11 @@ public class MobileSettingsFragment extends Fragment {
             public void onChoice(int which) {
                 int target = styles[which];
                 if (target == MobileTheme.get()) return;
+                // switchStyle 会持久化并调用 AppCompatDelegate.setDefaultNightMode，
+                // 当前所有已启动的 Activity 会被系统按新配置自动重建，无需杀进程重启。
                 MobileTheme.switchStyle(target);
                 MobileSettingRow.setValue(row, MobileTheme.name());
-                MobileUi.toast(getContext(), "已切换为" + MobileTheme.name() + "，正在重新加载");
-                MobileUi.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (isAdded()) MobileUi.restartApp(requireContext());
-                    }
-                });
+                MobileUi.toast(getContext(), "已切换为" + MobileTheme.name());
             }
         });
     }

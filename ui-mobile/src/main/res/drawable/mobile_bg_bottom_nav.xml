@@ -1,17 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 顶部 1dp 分隔线 -->
     <item android:gravity="top">
         <shape android:shape="rectangle">
             <size android:height="1dp" />
             <solid android:color="@color/mobile_card_border" />
         </shape>
     </item>
+    <!-- 背景跟随深浅主题：浅色为白色，深色为深灰黑 -->
     <item>
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:startColor="@color/mobile_bg"
-                android:endColor="#FF111116" />
+            <solid android:color="@color/mobile_nav_bg" />
         </shape>
     </item>
 </layer-list>

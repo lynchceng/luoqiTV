@@ -26,8 +26,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
-import androidx.appcompat.widget.AppCompatCheckBox;
-import androidx.appcompat.widget.AppCompatRadioButton;
 
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.luoqi.mobile.R;
@@ -130,15 +128,15 @@ public final class MobileUi {
     private static LinearLayout dialogRoot(Context context, String title) {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(context, 20), dp(context, 18), dp(context, 20), dp(context, 6));
+        root.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 4));
 
         if (!TextUtils.isEmpty(title)) {
             TextView tv = new TextView(context);
             tv.setText(title);
             tv.setTextColor(context.getResources().getColor(R.color.mobile_text_primary));
-            tv.setTextSize(17);
+            tv.setTextSize(16);
             tv.setTypeface(null, android.graphics.Typeface.BOLD);
-            tv.setPadding(0, 0, 0, dp(context, 12));
+            tv.setPadding(0, 0, 0, dp(context, 10));
             root.addView(tv);
         }
         return root;
@@ -149,7 +147,7 @@ public final class MobileUi {
         LinearLayout bar = new LinearLayout(context);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        bar.setPadding(0, dp(context, 8), 0, 2);
+        bar.setPadding(0, dp(context, 6), 0, 0);
 
         TextView cancel = dialogButton(context, "取消");
         cancel.setOnClickListener(new View.OnClickListener() {
@@ -165,7 +163,7 @@ public final class MobileUi {
             ok.setTypeface(null, android.graphics.Typeface.BOLD);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.leftMargin = dp(context, 22);
+            lp.leftMargin = dp(context, 14);
             ok.setLayoutParams(lp);
             ok.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -183,8 +181,8 @@ public final class MobileUi {
         TextView tv = new TextView(context);
         tv.setText(text);
         tv.setTextColor(context.getResources().getColor(R.color.mobile_primary));
-        tv.setTextSize(15);
-        tv.setPadding(dp(context, 10), dp(context, 8), dp(context, 10), dp(context, 8));
+        tv.setTextSize(14);
+        tv.setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6));
         // setBackgroundResource 只接受 drawable 资源 id，直接传 android.R.attr.* 会在
         // 弹窗 inflate 时抛 Resources$NotFoundException 导致点击设置项闪退。
         // 先通过当前主题把 attr 解析成真实资源 id，解析不到则退化为纯色按压背景。
@@ -218,7 +216,7 @@ public final class MobileUi {
             try {
                 Window window = dialog.getWindow();
                 if (window != null) {
-                    int margin = dp(context, 16);
+                    int margin = dp(context, 10);
                     int width = context.getResources().getDisplayMetrics().widthPixels - margin * 2;
                     window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
                 }
@@ -247,13 +245,32 @@ public final class MobileUi {
 
     private static GradientDrawable itemBackground(Context context, boolean selected) {
         GradientDrawable d = new GradientDrawable();
-        d.setCornerRadius(dp(context, 10));
+        d.setCornerRadius(dp(context, 8));
         if (selected) {
             d.setColor(context.getResources().getColor(R.color.mobile_primary_soft));
             d.setStroke(dp(context, 1), context.getResources().getColor(R.color.mobile_primary));
         } else {
             d.setColor(context.getResources().getColor(R.color.mobile_surface));
             d.setStroke(dp(context, 1), context.getResources().getColor(R.color.mobile_card_border));
+        }
+        return d;
+    }
+
+    /** 紧凑型单选/多选指示器背景（16dp，避免原生 RadioButton 体积过大挤占文字空间）。 */
+    private static GradientDrawable indicatorBackground(Context context, boolean active, boolean circle) {
+        GradientDrawable d = new GradientDrawable();
+        if (circle) {
+            d.setShape(GradientDrawable.OVAL);
+        } else {
+            d.setCornerRadius(dp(context, 4));
+        }
+        int primary = context.getResources().getColor(R.color.mobile_primary);
+        if (active) {
+            d.setColor(primary);
+            d.setStroke(dp(context, 1), primary);
+        } else {
+            d.setColor(Color.TRANSPARENT);
+            d.setStroke(dp(context, 1), context.getResources().getColor(R.color.mobile_text_hint));
         }
         return d;
     }
@@ -281,7 +298,7 @@ public final class MobileUi {
             this.holder = holder;
             this.singleCallback = singleCallback;
             this.multiCallback = multiCallback;
-            this.itemHeightDp = multi ? 52 : 56;
+            this.itemHeightDp = 44;
             this.itemHeightPx = dp(context, itemHeightDp);
         }
 
@@ -319,43 +336,38 @@ public final class MobileUi {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setMinimumHeight(itemHeightPx);
-            row.setPadding(dp(context, 8), dp(context, 6), dp(context, 6), dp(context, 6));
+            row.setPadding(dp(context, 8), dp(context, 4), dp(context, 4), dp(context, 4));
             row.setLayoutParams(new AbsListView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, itemHeightPx));
 
             boolean active = multi ? checked[position] : selected == position;
             row.setBackgroundDrawable(itemBackground(context, active));
 
-            View indicator;
-            if (multi) {
-                AppCompatCheckBox cb = new AppCompatCheckBox(context);
-                cb.setChecked(checked[position]);
-                cb.setClickable(false);
-                cb.setFocusable(false);
-                indicator = cb;
-            } else {
-                AppCompatRadioButton rb = new AppCompatRadioButton(context);
-                rb.setChecked(selected == position);
-                rb.setClickable(false);
-                rb.setFocusable(false);
-                indicator = rb;
-            }
-            indicator.setPadding(0, 0, 0, 0);
-            indicator.setMinimumWidth(0);
+            // 使用自绘的 18dp 紧凑指示器替代原生 RadioButton/CheckBox，
+            // 避免原生控件图标过大、挤占文字显示空间。
+            TextView indicator = new TextView(context);
+            indicator.setGravity(Gravity.CENTER);
+            indicator.setTextSize(9);
+            indicator.setTypeface(null, android.graphics.Typeface.BOLD);
+            indicator.setTextColor(Color.WHITE);
+            indicator.setBackgroundDrawable(indicatorBackground(context, active, !multi));
+            indicator.setText(multi ? (active ? "✓" : "") : (active ? "●" : ""));
             indicator.setLayoutParams(new LinearLayout.LayoutParams(
-                    dp(context, 30), ViewGroup.LayoutParams.WRAP_CONTENT));
+                    dp(context, 16), dp(context, 16)));
             row.addView(indicator);
 
             String[] parts = splitText(data.get(position));
             LinearLayout texts = new LinearLayout(context);
             texts.setOrientation(LinearLayout.VERTICAL);
-            texts.setLayoutParams(new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            tp.leftMargin = dp(context, 6);
+            texts.setLayoutParams(tp);
 
             TextView main = new TextView(context);
             main.setText(parts[0]);
             main.setTextColor(context.getResources().getColor(R.color.mobile_text_primary));
-            main.setTextSize(14);
+            main.setTextSize(13);
             main.setMaxLines(1);
             main.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(main);
@@ -364,7 +376,7 @@ public final class MobileUi {
                 TextView sub = new TextView(context);
                 sub.setText(parts[1]);
                 sub.setTextColor(context.getResources().getColor(R.color.mobile_text_secondary));
-                sub.setTextSize(11);
+                sub.setTextSize(10);
                 sub.setMaxLines(1);
                 sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
                 texts.addView(sub);
@@ -393,15 +405,15 @@ public final class MobileUi {
         GridView grid = new GridView(context);
         grid.setNumColumns(2);
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
-        grid.setHorizontalSpacing(dp(context, 8));
-        grid.setVerticalSpacing(dp(context, 6));
+        grid.setHorizontalSpacing(dp(context, 6));
+        grid.setVerticalSpacing(dp(context, 5));
         grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
         grid.setCacheColorHint(Color.TRANSPARENT);
         grid.setAdapter(adapter);
 
         int rows = (count + 1) / 2;
-        int wanted = dp(context, rows * adapter.itemHeightDp + 10);
-        int max = (int) (context.getResources().getDisplayMetrics().heightPixels * 0.62f);
+        int wanted = dp(context, rows * adapter.itemHeightDp + Math.max(0, rows - 1) * 5 + 6);
+        int max = (int) (context.getResources().getDisplayMetrics().heightPixels * 0.58f);
         grid.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.min(wanted, max)));
         return grid;

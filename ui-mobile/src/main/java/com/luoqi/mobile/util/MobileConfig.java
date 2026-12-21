@@ -38,6 +38,10 @@ public final class MobileConfig {
         return configDone && jarDone;
     }
 
+    public static synchronized boolean isLoading() {
+        return loading;
+    }
+
     public static synchronized void ensure(Activity activity, Callback callback) {
         if (callback == null) return;
         if (configDone && jarDone) {

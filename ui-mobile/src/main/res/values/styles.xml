@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 手机端主题：AppCompat DayNight，配色由 MobileTheme 控制（默认浅色） -->
-    <style name="MobileTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <!-- 手机端主题：AppCompat DayNight，配色由 MobileTheme 控制（默认浅色）。
+         公共属性抽到 MobileTheme.Base，避免 values-v23 / values-night-v23 覆盖时丢失属性。 -->
+    <style name="MobileTheme.Base" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="colorPrimary">@color/mobile_primary</item>
         <item name="colorPrimaryDark">@color/mobile_bg</item>
         <item name="colorAccent">@color/mobile_primary</item>
@@ -11,6 +12,8 @@
         <item name="android:textColorPrimary">@color/mobile_text_primary</item>
         <item name="android:colorBackground">@color/mobile_bg</item>
     </style>
+
+    <style name="MobileTheme" parent="MobileTheme.Base" />
 
     <!-- 手机端播放页/直播页主题：播放器始终黑底，不随配色风格变化 -->
     <style name="MobileTheme.Player" parent="Theme.AppCompat.NoActionBar">

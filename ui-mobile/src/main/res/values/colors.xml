@@ -18,6 +18,7 @@
     <color name="mobile_divider">#FFECECF0</color>
     <color name="mobile_chip_bg">#FFF0F1F5</color>
     <color name="mobile_nav_unselected">#FF9A9AA2</color>
+    <color name="mobile_nav_bg">#FFFFFFFF</color>
 
     <color name="mobile_white">#FFFFFFFF</color>
     <color name="mobile_black">#FF000000</color>

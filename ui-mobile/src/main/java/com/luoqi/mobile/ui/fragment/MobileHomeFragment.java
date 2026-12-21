@@ -31,6 +31,7 @@ import com.github.tvbox.osc.bean.MovieSort;
 import com.github.tvbox.osc.bean.SourceBean;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.cache.RoomDataManger;
+import com.github.tvbox.osc.event.RefreshEvent;
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.HistoryHelper;
@@ -44,6 +45,9 @@ import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
 
+import org.greenrobot.eventbus.EventBus;
+import org.greenrobot.eventbus.Subscribe;
+import org.greenrobot.eventbus.ThreadMode;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -88,6 +92,17 @@ public class MobileHomeFragment extends Fragment {
         sourceViewModel = new ViewModelProvider(this).get(SourceViewModel.class);
         initViews(view);
         observeData();
+        if (!EventBus.getDefault().isRegistered(this)) {
+            EventBus.getDefault().register(this);
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (EventBus.getDefault().isRegistered(this)) {
+            EventBus.getDefault().unregister(this);
+        }
+        super.onDestroyView();
     }
 
     private void initViews(View view) {
@@ -307,13 +322,70 @@ public class MobileHomeFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (getView() == null) return;
+        checkConfigAndReload();
+    }
+
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        // 底部 Tab 用 hide/show 切换 Fragment，不会触发 onResume，
+        // 因此切回首页时需要在这里检查接口地址 / 首页数据源是否变化。
+        if (!hidden) {
+            checkConfigAndReload();
+        }
+    }
+
+    /** 接口地址、首页数据源或配置就绪状态变化时自动重新加载，无需手动下拉刷新。 */
+    private void checkConfigAndReload() {
+        if (getView() == null || !isAdded()) return;
         String apiUrl = Hawk.get(HawkConfig.API_URL, "");
-        if (loadedApiUrl == null || !loadedApiUrl.equals(apiUrl) || !MobileConfig.isReady()) {
-            loadedApiUrl = apiUrl;
-            ensureConfigAndLoad();
-        } else if (sortList.isEmpty() && currentSort == null && !loading) {
+        String sourceKey = safeHomeKey();
+        boolean apiChanged = loadedApiUrl == null || !loadedApiUrl.equals(apiUrl);
+        boolean sourceChanged = homeSourceKey != null && !TextUtils.equals(homeSourceKey, sourceKey);
+        boolean waitingConfig = !MobileConfig.isReady() && !MobileConfig.isLoading();
+        if (apiChanged || sourceChanged || waitingConfig) {
+            reloadFromConfig();
+        } else if (MobileConfig.isReady() && sortList.isEmpty() && currentSort == null && !loading) {
             loadSort();
+        }
+    }
+
+    private String safeHomeKey() {
+        try {
+            SourceBean home = ApiConfig.get().getHomeSourceBean();
+            return home == null ? "" : (home.getKey() == null ? "" : home.getKey());
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 清空当前首页数据并重新拉取配置与分类，用于接口/数据源/线路切换后自动刷新。 */
+    private void reloadFromConfig() {
+        if (getView() == null || !isAdded()) return;
+        loadedApiUrl = Hawk.get(HawkConfig.API_URL, "");
+        homeSourceKey = null;
+        configWaiting = false;
+        sortList.clear();
+        currentSort = null;
+        videoList.clear();
+        page = 1;
+        maxPage = 1;
+        noMore = false;
+        loading = false;
+        if (sortAdapter != null) sortAdapter.setData(new ArrayList<String>());
+        if (videoAdapter != null) videoAdapter.setData(videoList);
+        if (swipeRefresh != null) swipeRefresh.setRefreshing(false);
+        ensureConfigAndLoad();
+    }
+
+    /** 设置页切换接口 / 线路 / 首页数据源 / 推荐方式后，实时刷新首页。 */
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onRefreshEvent(RefreshEvent event) {
+        if (event == null) return;
+        if (event.type == RefreshEvent.TYPE_API_URL_CHANGE
+                || event.type == RefreshEvent.TYPE_HOME_SOURCE_CHANGE
+                || event.type == RefreshEvent.TYPE_REFRESH) {
+            reloadFromConfig();
         }
     }
 
@@ -406,6 +478,14 @@ public class MobileHomeFragment extends Fragment {
     }
 
     private void refreshCurrentSort() {
+        String apiUrl = Hawk.get(HawkConfig.API_URL, "");
+        String sourceKey = safeHomeKey();
+        boolean apiChanged = loadedApiUrl == null || !loadedApiUrl.equals(apiUrl);
+        boolean sourceChanged = homeSourceKey != null && !TextUtils.equals(homeSourceKey, sourceKey);
+        if (apiChanged || sourceChanged || (!MobileConfig.isReady() && !MobileConfig.isLoading())) {
+            reloadFromConfig();
+            return;
+        }
         if (currentSort == null) {
             swipeRefresh.setRefreshing(false);
             if (homeSourceKey != null) {
@@ -494,7 +574,7 @@ public class MobileHomeFragment extends Fragment {
                 view.setBackgroundResource(selected
                         ? R.drawable.mobile_bg_chip_selected : R.drawable.mobile_bg_card);
                 view.setTextColor(ContextCompat.getColor(view.getContext(),
-                        selected ? R.color.mobile_primary : R.color.mobile_text_primary));
+                        selected ? R.color.mobile_white : R.color.mobile_text_primary));
                 view.setSelected(selected);
                 return view;
             }

@@ -1,5 +1,6 @@
 package com.luoqi.mobile.ui;
 
+import android.content.Context;
 import android.os.Bundle;
 
 import androidx.annotation.Nullable;
@@ -10,17 +11,20 @@ import com.luoqi.mobile.util.MobileTheme;
 
 /**
  * 手机端 Activity 基类：注册到 core 的 AppManager，供 Spider 取当前 Activity / 屏幕方向、远程接口取播放信息使用。
- * 同时在进程首次创建手机端页面时应用全局配色风格（浅色/深色）。
+ * 并在 attachBaseContext 阶段（早于 AppCompat 主题与资源解析）应用全局配色风格（浅色/深色），
+ * 避免首次进入时 Activity 主题与控件资源取到不同的深浅色，出现深浅混串。
  */
 public class BaseMobileActivity extends AppCompatActivity {
-    private static boolean sThemeApplied = false;
+    @Override
+    protected void attachBaseContext(Context newBase) {
+        // 必须在 super.attachBaseContext 之前设置默认夜间模式，
+        // 这样 AppCompat 在 attachBaseContext2 中会按正确的 uiMode 包装资源上下文。
+        MobileTheme.apply();
+        super.attachBaseContext(newBase);
+    }
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
-        if (!sThemeApplied) {
-            sThemeApplied = true;
-            MobileTheme.apply();
-        }
         super.onCreate(savedInstanceState);
         AppManager.getInstance().addActivity(this);
     }
