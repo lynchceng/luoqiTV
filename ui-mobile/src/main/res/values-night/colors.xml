@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 手机端深色主题（黑色系，DayNight night 限定符） -->
+    <color name="mobile_primary">#FF4C8DFF</color>
+    <color name="mobile_primary_dark">#FF2563EB</color>
+    <color name="mobile_primary_soft">#1A4C8DFF</color>
+    <color name="mobile_accent">#FFFFB547</color>
+
+    <color name="mobile_bg">#FF0A0A0D</color>
+    <color name="mobile_card">#FF17171C</color>
+    <color name="mobile_surface">#FF1E1E24</color>
+    <color name="mobile_surface_high">#FF292930</color>
+    <color name="mobile_card_border">#FF303038</color>
+
+    <color name="mobile_text_primary">#FFF5F5F7</color>
+    <color name="mobile_text_secondary">#FFA6A6AE</color>
+    <color name="mobile_text_hint">#FF74747D</color>
+    <color name="mobile_divider">#FF26262D</color>
+    <color name="mobile_chip_bg">#FF232329</color>
+    <color name="mobile_nav_unselected">#FF8A8A93</color>
+
+    <color name="mobile_white">#FFFFFFFF</color>
+    <color name="mobile_black">#FF000000</color>
+    <color name="mobile_player_bg">#FF000000</color>
+    <color name="mobile_panel_bg">#FF101014</color>
+    <color name="mobile_panel_text">#FFE8E8EC</color>
+    <color name="mobile_panel_sub">#FF90909A</color>
+    <color name="mobile_overlay_bg">#B3000000</color>
+    <color name="mobile_overlay_pill">#C4000000</color>
+
+    <color name="mobile_poster_bg">#FF202027</color>
+    <color name="mobile_live_group_bg">#FF131317</color>
+    <color name="mobile_channel_bg">#FF202027</color>
+    <color name="mobile_selected_bg">#FF2C2C34</color>
+    <color name="mobile_fab">#FF4C8DFF</color>
+    <color name="mobile_danger">#FFFF6B6B</color>
+    <color name="mobile_success">#FF4ADE80</color>
+
+    <!-- 设置页深色卡片风格 -->
+    <color name="setting_bg">#FF0A0A0D</color>
+    <color name="setting_card">#FF1C1C1E</color>
+    <color name="setting_text_primary">#FFF5F5F7</color>
+    <color name="setting_text_secondary">#FFA6A6AE</color>
+    <color name="setting_group_title">#FF8E8E93</color>
+    <color name="setting_divider">#FF2C2C34</color>
+    <color name="setting_arrow">#FF74747D</color>
+    <color name="setting_switch_on">#FF4C8DFF</color>
+    <color name="setting_switch_off">#FF39393D</color>
+    <color name="setting_thumb">#FFFFFFFF</color>
+</resources>

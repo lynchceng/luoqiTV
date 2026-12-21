@@ -50,7 +50,9 @@ public class EpgAdapter extends RecyclerView.Adapter<EpgAdapter.VH> {
         long now = System.currentTimeMillis();
         boolean playing = startMs > 0 && endMs > 0 && now >= startMs && now <= endMs;
         boolean past = endMs > 0 && now > endMs;
-        holder.title.setTextColor(playing ? 0xFFFFB74D : 0xFFE5E5E7);
+        holder.title.setTextColor(playing
+                ? holder.itemView.getResources().getColor(R.color.mobile_accent)
+                : holder.itemView.getResources().getColor(R.color.mobile_text_primary));
         holder.action.setText(playing ? "正在播放" : (past ? "回看" : "预约"));
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override

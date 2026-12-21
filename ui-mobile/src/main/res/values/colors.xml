@@ -1,42 +1,42 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 手机端深色主题配色（统一设计系统） -->
-    <color name="mobile_primary">#FF4C8DFF</color>
-    <color name="mobile_primary_dark">#FF2563EB</color>
-    <color name="mobile_primary_soft">#1A4C8DFF</color>
-    <color name="mobile_accent">#FFFFB547</color>
+    <!-- 手机端浅色主题（默认，白色系）；深色版本见 values-night/colors.xml -->
+    <color name="mobile_primary">#FF2563EB</color>
+    <color name="mobile_primary_dark">#FF1D4ED8</color>
+    <color name="mobile_primary_soft">#E8F0FF</color>
+    <color name="mobile_accent">#FFFF8A1F</color>
 
-    <color name="mobile_bg">#FF0A0A0D</color>
-    <color name="mobile_card">#FF17171C</color>
-    <color name="mobile_surface">#FF1E1E24</color>
-    <color name="mobile_surface_high">#FF292930</color>
-    <color name="mobile_card_border">#FF303038</color>
+    <color name="mobile_bg">#FFF5F6F8</color>
+    <color name="mobile_card">#FFFFFFFF</color>
+    <color name="mobile_surface">#FFFFFFFF</color>
+    <color name="mobile_surface_high">#FFEFF1F5</color>
+    <color name="mobile_card_border">#FFE6E8EE</color>
 
-    <color name="mobile_text_primary">#FFF5F5F7</color>
-    <color name="mobile_text_secondary">#FFA6A6AE</color>
-    <color name="mobile_text_hint">#FF74747D</color>
-    <color name="mobile_divider">#FF26262D</color>
-    <color name="mobile_chip_bg">#FF232329</color>
-    <color name="mobile_nav_unselected">#FF8A8A93</color>
+    <color name="mobile_text_primary">#FF1C1C1E</color>
+    <color name="mobile_text_secondary">#FF6B6B73</color>
+    <color name="mobile_text_hint">#FF9A9AA2</color>
+    <color name="mobile_divider">#FFECECF0</color>
+    <color name="mobile_chip_bg">#FFF0F1F5</color>
+    <color name="mobile_nav_unselected">#FF9A9AA2</color>
 
     <color name="mobile_white">#FFFFFFFF</color>
     <color name="mobile_black">#FF000000</color>
     <color name="mobile_player_bg">#FF000000</color>
-    <color name="mobile_panel_bg">#FF101014</color>
-    <color name="mobile_panel_text">#FFE8E8EC</color>
-    <color name="mobile_panel_sub">#FF90909A</color>
+    <color name="mobile_panel_bg">#FFFFFFFF</color>
+    <color name="mobile_panel_text">#FF1C1C1E</color>
+    <color name="mobile_panel_sub">#FF6B6B73</color>
     <color name="mobile_overlay_bg">#B3000000</color>
     <color name="mobile_overlay_pill">#C4000000</color>
 
-    <color name="mobile_poster_bg">#FF202027</color>
-    <color name="mobile_live_group_bg">#FF131317</color>
-    <color name="mobile_channel_bg">#FF202027</color>
-    <color name="mobile_selected_bg">#FF2C2C34</color>
-    <color name="mobile_fab">#FF4C8DFF</color>
-    <color name="mobile_danger">#FFFF6B6B</color>
-    <color name="mobile_success">#FF4ADE80</color>
+    <color name="mobile_poster_bg">#FFE8EAF0</color>
+    <color name="mobile_live_group_bg">#FFF0F1F5</color>
+    <color name="mobile_channel_bg">#FFFFFFFF</color>
+    <color name="mobile_selected_bg">#FFE4ECFF</color>
+    <color name="mobile_fab">#FF2563EB</color>
+    <color name="mobile_danger">#FFE5484D</color>
+    <color name="mobile_success">#FF2FA36B</color>
 
-    <!-- 设置页专用浅色卡片风格（参考 iOS 设置页，独立于主深色主题） -->
+    <!-- 设置页浅色卡片风格 -->
     <color name="setting_bg">#FFF2F2F7</color>
     <color name="setting_card">#FFFFFFFF</color>
     <color name="setting_text_primary">#FF1C1C1E</color>

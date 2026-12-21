@@ -1,7 +1,6 @@
 package com.luoqi.mobile.ui.fragment;
 
 import android.app.Activity;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -40,6 +39,7 @@ import com.luoqi.mobile.util.MobileBackupHelper;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileResetHelper;
 import com.luoqi.mobile.util.MobileSettingRow;
+import com.luoqi.mobile.util.MobileTheme;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
 
@@ -148,11 +148,11 @@ public class MobileSettingsFragment extends Fragment {
         TextView title = new TextView(requireContext());
         title.setText("设置");
         title.setTextColor(requireContext().getResources().getColor(R.color.setting_text_primary));
-        title.setTextSize(28);
+        title.setTextSize(22);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setGravity(android.view.Gravity.CENTER);
         int pad = MobileUi.dp(requireContext(), 6);
-        title.setPadding(pad, MobileUi.dp(requireContext(), 12), pad, MobileUi.dp(requireContext(), 20));
+        title.setPadding(pad, MobileUi.dp(requireContext(), 8), pad, MobileUi.dp(requireContext(), 14));
         return title;
     }
 
@@ -1283,6 +1283,17 @@ public class MobileSettingsFragment extends Fragment {
     /* ---------------- 通用设置 ---------------- */
 
     private void buildGeneralGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "外观"));
+
+        final View[] themeRef = new View[1];
+        themeRef[0] = MobileSettingRow.row(requireContext(), "配色风格", MobileTheme.name(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showThemeStyleDialog(themeRef[0]);
+            }
+        });
+        container.addView(themeRef[0]);
+
         container.addView(MobileSettingRow.group(requireContext(), "数据与维护"));
 
         container.addView(MobileSettingRow.row(requireContext(), "数据备份与恢复", "", new View.OnClickListener() {
@@ -1380,6 +1391,32 @@ public class MobileSettingsFragment extends Fragment {
                                 }
                             });
                 }
+            }
+        });
+    }
+
+    /* ---------------- 配色风格 ---------------- */
+
+    private void showThemeStyleDialog(final View row) {
+        final int[] styles = {MobileTheme.LIGHT, MobileTheme.DARK};
+        List<String> labels = new ArrayList<>();
+        labels.add("浅色（白色系）");
+        labels.add("深色（黑色系）");
+        int checked = MobileTheme.isLight() ? 0 : 1;
+        MobileUi.singleChoice(requireContext(), "配色风格", labels, checked, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                int target = styles[which];
+                if (target == MobileTheme.get()) return;
+                MobileTheme.switchStyle(target);
+                MobileSettingRow.setValue(row, MobileTheme.name());
+                MobileUi.toast(getContext(), "已切换为" + MobileTheme.name() + "，正在重新加载");
+                MobileUi.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isAdded()) MobileUi.restartApp(requireContext());
+                    }
+                });
             }
         });
     }

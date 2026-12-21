@@ -16,6 +16,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 
 import com.github.tvbox.osc.util.DefaultConfig;
+import com.luoqi.mobile.R;
 
 import java.util.List;
 
@@ -106,8 +107,8 @@ public final class MobileUi {
         if (value != null) edit.setText(value);
         edit.setSelection(edit.getText() == null ? 0 : edit.getText().length());
         edit.setInputType(numeric ? InputType.TYPE_CLASS_NUMBER : InputType.TYPE_CLASS_TEXT);
-        edit.setTextColor(0xFFFFFFFF);
-        edit.setHintTextColor(0xFF6B6B70);
+        edit.setTextColor(context.getResources().getColor(R.color.mobile_text_primary));
+        edit.setHintTextColor(context.getResources().getColor(R.color.mobile_text_hint));
         int pad = dp(context, 16);
         FrameLayout box = new FrameLayout(context);
         box.setPadding(pad, dp(context, 8), pad, 0);

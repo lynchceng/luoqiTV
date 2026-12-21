@@ -28,10 +28,10 @@ public final class MobileSettingRow {
         TextView view = new TextView(context);
         view.setText(title);
         view.setTextColor(context.getResources().getColor(R.color.setting_group_title));
-        view.setTextSize(13);
+        view.setTextSize(12);
         view.setTypeface(null, Typeface.BOLD);
         int pad = MobileUi.dp(context, 4);
-        view.setPadding(MobileUi.dp(context, 14), MobileUi.dp(context, 18), pad, MobileUi.dp(context, 8));
+        view.setPadding(MobileUi.dp(context, 14), MobileUi.dp(context, 12), pad, MobileUi.dp(context, 5));
         return view;
     }
 
@@ -43,14 +43,14 @@ public final class MobileSettingRow {
         TextView label = new TextView(context);
         label.setText(title);
         label.setTextColor(context.getResources().getColor(R.color.setting_text_primary));
-        label.setTextSize(16);
+        label.setTextSize(14);
         row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         if (!TextUtils.isEmpty(value)) {
             TextView valueView = new TextView(context);
             valueView.setText(value);
             valueView.setTextColor(context.getResources().getColor(R.color.setting_text_secondary));
-            valueView.setTextSize(14);
+            valueView.setTextSize(13);
             valueView.setMaxLines(1);
             valueView.setEllipsize(TextUtils.TruncateAt.END);
             valueView.setGravity(Gravity.END);
@@ -90,7 +90,7 @@ public final class MobileSettingRow {
         TextView label = new TextView(context);
         label.setText(title);
         label.setTextColor(context.getResources().getColor(R.color.setting_text_primary));
-        label.setTextSize(16);
+        label.setTextSize(14);
         row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         final Switch sw = new Switch(context);
@@ -124,9 +124,9 @@ public final class MobileSettingRow {
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setMinimumHeight(MobileUi.dp(context, 56));
-        header.setPadding(MobileUi.dp(context, 6), MobileUi.dp(context, 10),
-                MobileUi.dp(context, 6), MobileUi.dp(context, 10));
+        header.setMinimumHeight(MobileUi.dp(context, 48));
+        header.setPadding(MobileUi.dp(context, 6), MobileUi.dp(context, 6),
+                MobileUi.dp(context, 6), MobileUi.dp(context, 6));
 
         ImageView backView = new ImageView(context);
         backView.setImageResource(R.drawable.ic_mobile_back);
@@ -141,7 +141,7 @@ public final class MobileSettingRow {
         TextView titleView = new TextView(context);
         titleView.setText(title);
         titleView.setTextColor(context.getResources().getColor(R.color.setting_text_primary));
-        titleView.setTextSize(18);
+        titleView.setTextSize(16);
         titleView.setTypeface(null, Typeface.BOLD);
         titleView.setGravity(Gravity.CENTER);
         titleView.setLayoutParams(new LinearLayout.LayoutParams(0,
@@ -159,9 +159,9 @@ public final class MobileSettingRow {
     public static View moduleCard(Context context, String title, String desc,
                                   View.OnClickListener listener) {
         LinearLayout card = baseRow(context);
-        int pad = MobileUi.dp(context, 16);
-        card.setPadding(pad, MobileUi.dp(context, 14), pad, MobileUi.dp(context, 14));
-        card.setMinimumHeight(MobileUi.dp(context, 58));
+        int pad = MobileUi.dp(context, 14);
+        card.setPadding(pad, MobileUi.dp(context, 10), pad, MobileUi.dp(context, 10));
+        card.setMinimumHeight(MobileUi.dp(context, 50));
 
         LinearLayout texts = new LinearLayout(context);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -171,7 +171,7 @@ public final class MobileSettingRow {
         TextView titleView = new TextView(context);
         titleView.setText(title);
         titleView.setTextColor(context.getResources().getColor(R.color.setting_text_primary));
-        titleView.setTextSize(16);
+        titleView.setTextSize(15);
         texts.addView(titleView);
 
         if (!TextUtils.isEmpty(desc)) {
@@ -200,12 +200,12 @@ public final class MobileSettingRow {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setBackgroundResource(R.drawable.setting_bg_card);
-        int pad = MobileUi.dp(context, 14);
-        row.setPadding(pad, MobileUi.dp(context, 14), pad, MobileUi.dp(context, 14));
-        row.setMinimumHeight(MobileUi.dp(context, 52));
+        int pad = MobileUi.dp(context, 13);
+        row.setPadding(pad, MobileUi.dp(context, 9), pad, MobileUi.dp(context, 9));
+        row.setMinimumHeight(MobileUi.dp(context, 40));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = MobileUi.dp(context, 8);
+        params.bottomMargin = MobileUi.dp(context, 5);
         row.setLayoutParams(params);
         return row;
     }

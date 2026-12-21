@@ -64,7 +64,7 @@ public class MobileLocalFileActivity extends BaseMobileActivity {
 
         TextView path = new TextView(this);
         path.setText(dir.getAbsolutePath());
-        path.setTextColor(0xFFA0A0A6);
+        path.setTextColor(getResources().getColor(R.color.mobile_text_secondary));
         path.setTextSize(12);
         path.setPadding(MobileUi.dp(this, 4), MobileUi.dp(this, 6), MobileUi.dp(this, 4), MobileUi.dp(this, 10));
         fileContainer.addView(path);
@@ -87,7 +87,7 @@ public class MobileLocalFileActivity extends BaseMobileActivity {
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("此目录为空");
-            empty.setTextColor(0xFF6B6B70);
+            empty.setTextColor(getResources().getColor(R.color.mobile_text_hint));
             empty.setTextSize(13);
             empty.setPadding(MobileUi.dp(this, 4), MobileUi.dp(this, 12), MobileUi.dp(this, 4), MobileUi.dp(this, 12));
             fileContainer.addView(empty);
@@ -99,7 +99,9 @@ public class MobileLocalFileActivity extends BaseMobileActivity {
         TextView row = new TextView(this);
         String label = (parent != null && item.equals(parent)) ? "..  返回上级" : (item.isDirectory() ? "[目录] " : "") + item.getName();
         row.setText(label);
-        row.setTextColor(item.isDirectory() ? 0xFFFFB74D : 0xFFFFFFFF);
+        row.setTextColor(item.isDirectory()
+                ? getResources().getColor(R.color.mobile_accent)
+                : getResources().getColor(R.color.mobile_text_primary));
         row.setTextSize(14);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(MobileUi.dp(this, 12), MobileUi.dp(this, 12), MobileUi.dp(this, 12), MobileUi.dp(this, 12));

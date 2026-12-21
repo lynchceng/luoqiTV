@@ -96,7 +96,7 @@ public class MobileTransferActivity extends BaseMobileActivity {
         if (files == null || files.length == 0) {
             TextView empty = new TextView(this);
             empty.setText("暂无文件，可通过上方网页上传");
-            empty.setTextColor(0xFFA0A0A6);
+            empty.setTextColor(getResources().getColor(R.color.mobile_text_secondary));
             empty.setTextSize(13);
             empty.setPadding(MobileUi.dp(this, 4), MobileUi.dp(this, 12), MobileUi.dp(this, 4), MobileUi.dp(this, 12));
             fileContainer.addView(empty);
@@ -117,7 +117,7 @@ public class MobileTransferActivity extends BaseMobileActivity {
 
         TextView name = new TextView(this);
         name.setText(file.getName() + "  " + readable(file.length()));
-        name.setTextColor(0xFFFFFFFF);
+        name.setTextColor(getResources().getColor(R.color.mobile_text_primary));
         name.setTextSize(13);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
@@ -131,7 +131,7 @@ public class MobileTransferActivity extends BaseMobileActivity {
 
         TextView delete = new TextView(this);
         delete.setText("删除");
-        delete.setTextColor(0xFFFF6B6B);
+        delete.setTextColor(getResources().getColor(R.color.mobile_danger));
         delete.setTextSize(13);
         delete.setPadding(MobileUi.dp(this, 10), 0, 0, 0);
         delete.setOnClickListener(new View.OnClickListener() {
