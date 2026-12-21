@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -184,27 +185,51 @@ public final class MobileUi {
         tv.setTextColor(context.getResources().getColor(R.color.mobile_primary));
         tv.setTextSize(15);
         tv.setPadding(dp(context, 10), dp(context, 8), dp(context, 10), dp(context, 8));
-        tv.setBackgroundResource(android.R.attr.selectableItemBackground);
+        // setBackgroundResource 只接受 drawable 资源 id，直接传 android.R.attr.* 会在
+        // 弹窗 inflate 时抛 Resources$NotFoundException 导致点击设置项闪退。
+        // 先通过当前主题把 attr 解析成真实资源 id，解析不到则退化为纯色按压背景。
+        TypedValue out = new TypedValue();
+        boolean resolved = false;
+        try {
+            resolved = context.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out, true)
+                    && out.resourceId != 0;
+        } catch (Throwable ignored) {
+        }
+        if (resolved) {
+            try {
+                tv.setBackgroundResource(out.resourceId);
+            } catch (Throwable ignored) {
+                tv.setBackgroundColor(Color.TRANSPARENT);
+            }
+        } else {
+            tv.setBackgroundColor(Color.TRANSPARENT);
+        }
         return tv;
     }
 
     /** 显示弹窗并约束宽度为「屏宽 - 32dp」，防止内容/按钮被裁切。 */
     private static AlertDialog showDialog(Context context, View content) {
-        AlertDialog dialog = new AlertDialog.Builder(context)
-                .setView(content, 0, 0, 0, 0)
-                .create();
-        dialog.setCanceledOnTouchOutside(true);
-        dialog.show();
         try {
-            Window window = dialog.getWindow();
-            if (window != null) {
-                int margin = dp(context, 16);
-                int width = context.getResources().getDisplayMetrics().widthPixels - margin * 2;
-                window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+            AlertDialog dialog = new AlertDialog.Builder(context)
+                    .setView(content, 0, 0, 0, 0)
+                    .create();
+            dialog.setCanceledOnTouchOutside(true);
+            dialog.show();
+            try {
+                Window window = dialog.getWindow();
+                if (window != null) {
+                    int margin = dp(context, 16);
+                    int width = context.getResources().getDisplayMetrics().widthPixels - margin * 2;
+                    window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+                }
+            } catch (Throwable ignored) {
             }
-        } catch (Throwable ignored) {
+            return dialog;
+        } catch (Throwable t) {
+            // 极端场景（Activity 已结束/窗口令牌失效等）下不允许把整个 App 带崩。
+            toast(context, "无法弹出设置窗口，请重试");
+            return null;
         }
-        return dialog;
     }
 
     /* ==================== 选择项视图 ==================== */
@@ -277,6 +302,19 @@ public final class MobileUi {
 
         @Override
         public View getView(final int position, View convertView, ViewGroup parent) {
+            try {
+                return buildChoiceRow(position);
+            } catch (Throwable t) {
+                TextView fallback = new TextView(context);
+                fallback.setText("选项加载失败");
+                fallback.setTextColor(context.getResources().getColor(R.color.mobile_text_secondary));
+                fallback.setTextSize(14);
+                fallback.setPadding(dp(context, 12), dp(context, 14), dp(context, 12), dp(context, 14));
+                return fallback;
+            }
+        }
+
+        private View buildChoiceRow(final int position) {
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
