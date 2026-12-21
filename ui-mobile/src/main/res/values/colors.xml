@@ -35,4 +35,16 @@
     <color name="mobile_fab">#FF4C8DFF</color>
     <color name="mobile_danger">#FFFF6B6B</color>
     <color name="mobile_success">#FF4ADE80</color>
+
+    <!-- 设置页专用浅色卡片风格（参考 iOS 设置页，独立于主深色主题） -->
+    <color name="setting_bg">#FFF2F2F7</color>
+    <color name="setting_card">#FFFFFFFF</color>
+    <color name="setting_text_primary">#FF1C1C1E</color>
+    <color name="setting_text_secondary">#FF8E8E93</color>
+    <color name="setting_group_title">#FF8E8E93</color>
+    <color name="setting_divider">#FFE5E5EA</color>
+    <color name="setting_arrow">#FFC7C7CC</color>
+    <color name="setting_switch_on">#FFFF9500</color>
+    <color name="setting_switch_off">#FFE5E5EA</color>
+    <color name="setting_thumb">#FFFFFFFF</color>
 </resources>

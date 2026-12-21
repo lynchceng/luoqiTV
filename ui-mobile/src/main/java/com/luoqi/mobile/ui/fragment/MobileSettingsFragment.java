@@ -36,8 +36,6 @@ import com.github.tvbox.osc.util.SubtitleHelper;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
 import com.luoqi.mobile.R;
 import com.luoqi.mobile.ui.MobileLocalFileActivity;
-import com.luoqi.mobile.ui.MobilePushActivity;
-import com.luoqi.mobile.ui.MobileTransferActivity;
 import com.luoqi.mobile.util.MobileBackupHelper;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileResetHelper;
@@ -69,15 +67,14 @@ public class MobileSettingsFragment extends Fragment {
     private static final int VIEW_MODULES = 0;
     private static final int VIEW_DETAIL = 1;
 
-    private static final int MODULE_BASIC = 1;
-    private static final int MODULE_LIVE = 2;
-    private static final int MODULE_PLAYER = 3;
-    private static final int MODULE_HOME_SEARCH = 4;
-    private static final int MODULE_TOOLS = 5;
-    private static final int MODULE_ABOUT = 6;
+    // 与 TV 端设置页分组保持一致：数据源与线路 / 播放与画质 / 字幕与弹幕 / 通用设置
+    private static final int MODULE_DATA = 1;
+    private static final int MODULE_PLAYER = 2;
+    private static final int MODULE_DANMU = 3;
+    private static final int MODULE_GENERAL = 4;
 
     private int settingsView = VIEW_MODULES;
-    private int currentModule = MODULE_BASIC;
+    private int currentModule = MODULE_DATA;
 
     @Nullable
     @Override
@@ -117,69 +114,46 @@ public class MobileSettingsFragment extends Fragment {
 
     private void buildModuleList() {
         container.addView(rootHeader());
-        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_settings,
-                "基础设置", "接口地址、默认解析、安全 DNS", new View.OnClickListener() {
+        container.addView(MobileSettingRow.moduleCard(requireContext(), "数据源与线路",
+                "点播/直播接口、线路、首页与搜索", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        showModule(MODULE_BASIC);
+                        showModule(MODULE_DATA);
                     }
                 }));
-        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_live,
-                "直播设置", "直播源、EPG、播放器与直播偏好", new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showModule(MODULE_LIVE);
-                    }
-                }));
-        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_play,
-                "播放设置", "点播播放器、弹幕、字幕", new View.OnClickListener() {
+        container.addView(MobileSettingRow.moduleCard(requireContext(), "播放与画质",
+                "播放器、解码、画面比例与直播偏好", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         showModule(MODULE_PLAYER);
                     }
                 }));
-        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_search,
-                "首页与搜索", "推荐位、默认启动、搜索与历史", new View.OnClickListener() {
+        container.addView(MobileSettingRow.moduleCard(requireContext(), "字幕与弹幕",
+                "弹幕、字幕、安全 DNS", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        showModule(MODULE_HOME_SEARCH);
+                        showModule(MODULE_DANMU);
                     }
                 }));
-        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_filter,
-                "工具与数据", "推送、传输、备份、缓存、恢复出厂", new View.OnClickListener() {
+        container.addView(MobileSettingRow.moduleCard(requireContext(), "通用设置",
+                "历史、缓存、备份、恢复出厂与调试", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        showModule(MODULE_TOOLS);
-                    }
-                }));
-        container.addView(MobileSettingRow.moduleCard(requireContext(), R.drawable.ic_mobile_collect,
-                "关于", "调试模式与版本信息", new View.OnClickListener() {
-                    @Override
-                    public void onClick(View v) {
-                        showModule(MODULE_ABOUT);
+                        showModule(MODULE_GENERAL);
                     }
                 }));
     }
 
     private View rootHeader() {
-        LinearLayout header = new LinearLayout(requireContext());
-        header.setOrientation(LinearLayout.VERTICAL);
-        int pad = MobileUi.dp(requireContext(), 4);
-        header.setPadding(pad, pad, pad, MobileUi.dp(requireContext(), 14));
-
         TextView title = new TextView(requireContext());
         title.setText("设置");
-        title.setTextColor(requireContext().getResources().getColor(R.color.mobile_text_primary));
-        title.setTextSize(22);
+        title.setTextColor(requireContext().getResources().getColor(R.color.setting_text_primary));
+        title.setTextSize(28);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
-        header.addView(title);
-
-        TextView subtitle = new TextView(requireContext());
-        subtitle.setText("选择功能模块进行详细配置");
-        subtitle.setTextColor(requireContext().getResources().getColor(R.color.mobile_text_hint));
-        subtitle.setTextSize(12);
-        header.addView(subtitle);
-        return header;
+        title.setGravity(android.view.Gravity.CENTER);
+        int pad = MobileUi.dp(requireContext(), 6);
+        title.setPadding(pad, MobileUi.dp(requireContext(), 12), pad, MobileUi.dp(requireContext(), 20));
+        return title;
     }
 
     private void showModule(int module) {
@@ -195,35 +169,22 @@ public class MobileSettingsFragment extends Fragment {
 
     private void buildModuleDetail(int module) {
         String title;
-        String subtitle;
         switch (module) {
-            case MODULE_LIVE:
-                title = "直播设置";
-                subtitle = "直播源、EPG 与直播播放偏好";
-                break;
             case MODULE_PLAYER:
-                title = "播放设置";
-                subtitle = "点播播放器、弹幕与字幕";
+                title = "播放与画质";
                 break;
-            case MODULE_HOME_SEARCH:
-                title = "首页与搜索";
-                subtitle = "推荐位、启动行为、搜索与历史";
+            case MODULE_DANMU:
+                title = "字幕与弹幕";
                 break;
-            case MODULE_TOOLS:
-                title = "工具与数据";
-                subtitle = "推送、传输、备份与缓存";
+            case MODULE_GENERAL:
+                title = "通用设置";
                 break;
-            case MODULE_ABOUT:
-                title = "关于";
-                subtitle = "调试模式与版本信息";
-                break;
-            case MODULE_BASIC:
+            case MODULE_DATA:
             default:
-                title = "基础设置";
-                subtitle = "接口地址、解析与网络";
+                title = "数据源与线路";
                 break;
         }
-        container.addView(MobileSettingRow.header(requireContext(), title, subtitle,
+        container.addView(MobileSettingRow.header(requireContext(), title,
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
@@ -232,11 +193,11 @@ public class MobileSettingsFragment extends Fragment {
                 }));
 
         switch (module) {
-            case MODULE_LIVE:
+            case MODULE_PLAYER:
                 safeBuild(new Runnable() {
                     @Override
                     public void run() {
-                        buildLiveGroup();
+                        buildPlayerGroup();
                     }
                 });
                 safeBuild(new Runnable() {
@@ -246,13 +207,7 @@ public class MobileSettingsFragment extends Fragment {
                     }
                 });
                 break;
-            case MODULE_PLAYER:
-                safeBuild(new Runnable() {
-                    @Override
-                    public void run() {
-                        buildPlayerGroup();
-                    }
-                });
+            case MODULE_DANMU:
                 safeBuild(new Runnable() {
                     @Override
                     public void run() {
@@ -266,7 +221,28 @@ public class MobileSettingsFragment extends Fragment {
                     }
                 });
                 break;
-            case MODULE_HOME_SEARCH:
+            case MODULE_GENERAL:
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildGeneralGroup();
+                    }
+                });
+                break;
+            case MODULE_DATA:
+            default:
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildNetworkGroup();
+                    }
+                });
+                safeBuild(new Runnable() {
+                    @Override
+                    public void run() {
+                        buildLiveGroup();
+                    }
+                });
                 safeBuild(new Runnable() {
                     @Override
                     public void run() {
@@ -277,31 +253,6 @@ public class MobileSettingsFragment extends Fragment {
                     @Override
                     public void run() {
                         buildHistorySearchGroup();
-                    }
-                });
-                break;
-            case MODULE_TOOLS:
-                safeBuild(new Runnable() {
-                    @Override
-                    public void run() {
-                        buildToolsGroup();
-                    }
-                });
-                break;
-            case MODULE_ABOUT:
-                safeBuild(new Runnable() {
-                    @Override
-                    public void run() {
-                        buildAboutGroup();
-                    }
-                });
-                break;
-            case MODULE_BASIC:
-            default:
-                safeBuild(new Runnable() {
-                    @Override
-                    public void run() {
-                        buildNetworkGroup();
                     }
                 });
                 break;
@@ -1329,24 +1280,10 @@ public class MobileSettingsFragment extends Fragment {
         return index >= 0 && index < names.size() ? names.get(index) : names.get(1);
     }
 
-    /* ---------------- 工具 ---------------- */
+    /* ---------------- 通用设置 ---------------- */
 
-    private void buildToolsGroup() {
-        container.addView(MobileSettingRow.group(requireContext(), "工具"));
-
-        container.addView(MobileSettingRow.row(requireContext(), "推送配置", "二维码 / 推送地址", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(requireContext(), MobilePushActivity.class));
-            }
-        }));
-
-        container.addView(MobileSettingRow.row(requireContext(), "文件传输", "网页上传文件到设备", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                startActivity(new Intent(requireContext(), MobileTransferActivity.class));
-            }
-        }));
+    private void buildGeneralGroup() {
+        container.addView(MobileSettingRow.group(requireContext(), "数据与维护"));
 
         container.addView(MobileSettingRow.row(requireContext(), "数据备份与恢复", "", new View.OnClickListener() {
             @Override
@@ -1400,6 +1337,18 @@ public class MobileSettingsFragment extends Fragment {
                         });
             }
         }));
+
+        container.addView(MobileSettingRow.group(requireContext(), "其他"));
+
+        container.addView(toggleRow("调试模式", hawk(HawkConfig.DEBUG_OPEN, false), new Runnable() {
+            @Override
+            public void run() {
+                Hawk.put(HawkConfig.DEBUG_OPEN, !hawk(HawkConfig.DEBUG_OPEN, false));
+            }
+        }));
+
+        container.addView(MobileSettingRow.row(requireContext(), "当前版本",
+                DefaultConfig.getAppVersionName(requireContext()), null));
     }
 
     private void showBackupDialog() {
@@ -1435,35 +1384,9 @@ public class MobileSettingsFragment extends Fragment {
         });
     }
 
-    /* ---------------- 关于 ---------------- */
-
-    private void buildAboutGroup() {
-        container.addView(MobileSettingRow.group(requireContext(), "关于"));
-
-        container.addView(toggleRow("调试模式", hawk(HawkConfig.DEBUG_OPEN, false), new Runnable() {
-            @Override
-            public void run() {
-                Hawk.put(HawkConfig.DEBUG_OPEN, !hawk(HawkConfig.DEBUG_OPEN, false));
-            }
-        }));
-
-        container.addView(MobileSettingRow.row(requireContext(), "当前版本",
-                DefaultConfig.getAppVersionName(requireContext()), null));
-        container.addView(MobileSettingRow.row(requireContext(), "关于洛奇TV", "基于 TVBox 开源项目二开", null));
-    }
-
     /* ---------------- 通用开关行 ---------------- */
 
     private View toggleRow(String title, boolean checked, final Runnable onToggle) {
-        final View[] rowRef = new View[1];
-        rowRef[0] = MobileSettingRow.row(requireContext(), title, checked ? "开启" : "关闭", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                boolean wasOn = "开启".equals(((TextView) rowRef[0].getTag()).getText().toString());
-                onToggle.run();
-                MobileSettingRow.setValue(rowRef[0], wasOn ? "关闭" : "开启");
-            }
-        });
-        return rowRef[0];
+        return MobileSettingRow.switchRow(requireContext(), title, checked, onToggle);
     }
 }

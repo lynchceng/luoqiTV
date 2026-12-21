@@ -2,7 +2,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/mobile_bg"
+    android:background="@color/setting_bg"
     android:fillViewport="true">
 
     <!-- 设置行全部由 MobileSettingsFragment 代码生成，避免重复布局与遗漏 -->
