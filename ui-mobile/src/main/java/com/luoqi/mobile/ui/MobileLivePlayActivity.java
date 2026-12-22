@@ -51,6 +51,7 @@ import xyz.doikki.videoplayer.player.VideoView;
 public class MobileLivePlayActivity extends BaseMobileActivity {
     private static final String EXTRA_GROUP_INDEX = "group_index";
     private static final String EXTRA_CHANNEL_INDEX = "channel_index";
+    private static final String EXTRA_LANDSCAPE = "start_landscape";
 
     private MyVideoView videoView;
     private TextView tvChannelName;
@@ -113,15 +114,25 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     };
 
     public static Intent createIntent(Context context, int groupIndex, int channelIndex) {
+        return createIntent(context, groupIndex, channelIndex, false);
+    }
+
+    public static Intent createIntent(Context context, int groupIndex, int channelIndex, boolean landscape) {
         Intent intent = new Intent(context, MobileLivePlayActivity.class);
         intent.putExtra(EXTRA_GROUP_INDEX, groupIndex);
         intent.putExtra(EXTRA_CHANNEL_INDEX, channelIndex);
+        if (landscape) intent.putExtra(EXTRA_LANDSCAPE, true);
         return intent;
     }
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        boolean startLandscape = getIntent() != null && getIntent().getBooleanExtra(EXTRA_LANDSCAPE, false);
+        if (startLandscape) {
+            // 从直播页播放器全屏入口进入：直接请求横屏全屏，避免先竖屏再点一次全屏
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        }
         setContentView(R.layout.activity_mobile_live_play);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -228,9 +239,12 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             @Override
             public void onClick(View v) {
                 boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-                setRequestedOrientation(landscape
-                        ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                        : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                if (landscape) {
+                    // 退出全屏：回到直播页（带内嵌预览播放器）
+                    finish();
+                } else {
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                }
             }
         });
         updateFullscreenText();
@@ -544,7 +558,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     private void updateFullscreenText() {
         if (tvFullscreen == null) return;
         boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        tvFullscreen.setText(landscape ? "竖屏" : "全屏");
+        tvFullscreen.setText(landscape ? "退出全屏" : "全屏");
     }
 
     private void hideSystemUi() {

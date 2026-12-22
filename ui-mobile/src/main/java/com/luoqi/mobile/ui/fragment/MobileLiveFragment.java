@@ -208,7 +208,7 @@ public class MobileLiveFragment extends Fragment {
         }
         int channel = selectedChannel;
         if (channel < 0 || channel >= list.size()) channel = 0;
-        startActivity(MobileLivePlayActivity.createIntent(requireContext(), selectedGroup, channel));
+        startActivity(MobileLivePlayActivity.createIntent(requireContext(), selectedGroup, channel, true));
     }
 
     @Override
