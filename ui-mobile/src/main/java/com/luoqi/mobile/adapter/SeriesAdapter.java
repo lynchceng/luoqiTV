@@ -16,7 +16,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 剧集网格适配器（详情页 / 播放页选集共用），深色胶囊风格。
+ * 剧集网格适配器（详情页 / 播放页选集共用）。
+ * dark=true 时固定使用深色样式（播放页底部选集面板始终为深色）。
  */
 public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
     public interface OnItemClickListener {
@@ -24,10 +25,12 @@ public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
     }
 
     private final List<VodInfo.VodSeries> data = new ArrayList<>();
+    private final boolean dark;
     private int selectedIndex = -1;
     private OnItemClickListener listener;
 
     public SeriesAdapter(boolean dark) {
+        this.dark = dark;
     }
 
     public void setOnItemClickListener(OnItemClickListener listener) {
@@ -59,9 +62,18 @@ public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
         VodInfo.VodSeries series = data.get(position);
         boolean selected = position == selectedIndex;
         holder.tv.setText(series.name == null ? "" : series.name);
-        holder.tv.setBackgroundResource(selected ? R.drawable.mobile_bg_chip_selected : R.drawable.mobile_bg_chip_dark);
-        holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
-                selected ? R.color.mobile_white : R.color.mobile_panel_text));
+        if (dark) {
+            holder.tv.setBackgroundResource(selected
+                    ? R.drawable.mobile_bg_episode_dark_selected
+                    : R.drawable.mobile_bg_episode_dark);
+            holder.tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
+        } else {
+            holder.tv.setBackgroundResource(selected
+                    ? R.drawable.mobile_bg_episode_selected
+                    : R.drawable.mobile_bg_episode);
+            holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
+                    selected ? R.color.mobile_detail_gold : R.color.mobile_detail_text_primary));
+        }
         holder.tv.getPaint().setFakeBoldText(selected);
         holder.tv.setOnClickListener(new View.OnClickListener() {
             @Override

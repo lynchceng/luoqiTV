@@ -51,6 +51,7 @@ import com.luoqi.mobile.adapter.ChipAdapter;
 import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileDanmuController;
 import com.luoqi.mobile.util.MobileParseHelper;
+import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
 import com.luoqi.mobile.util.MobileSubtitleHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
@@ -72,25 +73,32 @@ import xyz.doikki.videoplayer.player.VideoView;
  * 手机端播放页：竖屏时上视频下选集，横屏自动全屏；支持进度记忆、历史记录、倍速与自动下一集。
  */
 public class MobilePlayActivity extends BaseMobileActivity {
-    private static final String[] SPEED_LABELS = {"1.0x", "1.25x", "1.5x", "2.0x"};
-    private static final float[] SPEED_VALUES = {1.0f, 1.25f, 1.5f, 2.0f};
-
     private MyVideoView videoView;
     private FrameLayout playerContainer;
     private LinearLayout panelEpisodes;
     private LinearLayout playerTop;
     private LinearLayout playerBottom;
+    private View playerBottomBar;
+    private View playerSideRight;
     private ImageView ivPlayPause;
+    private ImageView ivBottomPlay;
+    private ImageView ivFullscreen;
+    private ImageView ivPlayerSearch;
+    private ImageView ivPlayerScale;
+    private ImageView ivPlayerCast;
+    private ImageView ivPlayerTimer;
+    private ImageView ivPlayerAudio;
+    private ImageView ivPlayerBattery;
+    private TextView tvPlayerTimer;
+    private TextView tvPlayerClock;
+    private TextView btnPlayer;
     private SeekBar sbProgress;
     private TextView tvCurTime;
     private TextView tvTotalTime;
-    private TextView tvFullscreen;
     private TextView tvPlayerTitle;
     private TextView tvResolution;
-    private TextView tvSpeed;
     private TextView tvTip;
     private View playerFunctions;
-    private View playerMoreFunctions;
     private ImageView ivPrev;
     private ImageView ivNext;
     private ImageView ivLock;
@@ -106,12 +114,39 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private String progressKey;
     private long durationMs = 0;
     private boolean userSeeking = false;
-    private int speedIndex = 0;
     private boolean released = false;
+    private long sleepRemainMs = 0;
     private String currentPlayUrl = "";
     private HashMap<String, String> currentHeaders;
     private MediaInfoBridge.Provider mediaProvider;
     private final Handler handler = new Handler(Looper.getMainLooper());
+
+    private final Runnable sleepTicker = new Runnable() {
+        @Override
+        public void run() {
+            sleepRemainMs -= 1000L;
+            if (sleepRemainMs <= 0) {
+                sleepRemainMs = 0;
+                updateSleepTimerText();
+                if (videoView != null && videoView.isPlaying()) {
+                    videoView.pause();
+                }
+                updatePlayIcon(false);
+                MobileUi.toast(MobilePlayActivity.this, "定时关闭已到，已暂停播放");
+                return;
+            }
+            updateSleepTimerText();
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    private final Runnable clockTicker = new Runnable() {
+        @Override
+        public void run() {
+            updateClock();
+            handler.postDelayed(this, 30000);
+        }
+    };
 
     // 扩展能力：弹幕 / 字幕 / 解析 / 投屏 / 清晰度 / 音轨
     private DanmakuView danmuView;
@@ -228,31 +263,48 @@ public class MobilePlayActivity extends BaseMobileActivity {
         panelEpisodes = findViewById(R.id.panel_episodes);
         playerTop = findViewById(R.id.player_top);
         playerBottom = findViewById(R.id.player_bottom);
+        playerBottomBar = findViewById(R.id.player_bottom_bar);
+        playerSideRight = findViewById(R.id.player_side_right);
         ivPlayPause = findViewById(R.id.iv_play_pause);
+        ivBottomPlay = findViewById(R.id.iv_bottom_play);
+        ivFullscreen = findViewById(R.id.iv_fullscreen);
+        ivPlayerSearch = findViewById(R.id.iv_player_search);
+        ivPlayerScale = findViewById(R.id.iv_player_scale);
+        ivPlayerCast = findViewById(R.id.iv_player_cast);
+        ivPlayerTimer = findViewById(R.id.iv_player_timer);
+        ivPlayerAudio = findViewById(R.id.iv_player_audio);
+        ivPlayerBattery = findViewById(R.id.iv_player_battery);
+        tvPlayerTimer = findViewById(R.id.tv_player_timer);
+        tvPlayerClock = findViewById(R.id.tv_player_clock);
+        btnPlayer = findViewById(R.id.btn_player);
         sbProgress = findViewById(R.id.sb_progress);
         tvCurTime = findViewById(R.id.tv_cur_time);
         tvTotalTime = findViewById(R.id.tv_total_time);
-        tvFullscreen = findViewById(R.id.tv_fullscreen);
         tvPlayerTitle = findViewById(R.id.tv_player_title);
         tvResolution = findViewById(R.id.tv_player_resolution);
-        tvSpeed = findViewById(R.id.tv_player_speed);
         tvTip = findViewById(R.id.tv_player_tip);
         playerFunctions = findViewById(R.id.player_functions);
-        playerMoreFunctions = findViewById(R.id.player_more_functions);
         ivPrev = findViewById(R.id.iv_prev);
         ivNext = findViewById(R.id.iv_next);
         ivLock = findViewById(R.id.iv_player_lock);
         rvFlags = findViewById(R.id.rv_flags);
         rvSeries = findViewById(R.id.rv_series);
 
-        ((ImageView) findViewById(R.id.iv_back)).setColorFilter(Color.WHITE);
-        ivPlayPause.setColorFilter(Color.WHITE);
-        if (ivPrev != null) ivPrev.setColorFilter(Color.WHITE);
-        if (ivNext != null) ivNext.setColorFilter(Color.WHITE);
-        if (ivLock != null) ivLock.setColorFilter(Color.WHITE);
-        ImageView topCast = findViewById(R.id.iv_top_cast);
-        if (topCast != null) topCast.setColorFilter(Color.WHITE);
+        int[] icons = {R.id.iv_back, R.id.iv_player_search, R.id.iv_player_timer, R.id.iv_player_audio,
+                R.id.iv_player_battery, R.id.iv_player_scale, R.id.iv_player_cast, R.id.iv_player_lock,
+                R.id.iv_prev, R.id.iv_next, R.id.iv_play_pause, R.id.iv_bottom_play, R.id.iv_fullscreen};
+        for (int id : icons) {
+            ImageView icon = findViewById(id);
+            if (icon != null) icon.setColorFilter(Color.WHITE);
+        }
+        updatePlayerButton();
         ivPlayPause.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                togglePlay();
+            }
+        });
+        if (ivBottomPlay != null) ivBottomPlay.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 togglePlay();
@@ -283,33 +335,53 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 applyControlLock();
             }
         });
-        bindClick(R.id.iv_top_cast, new View.OnClickListener() {
+        if (ivPlayerScale != null) ivPlayerScale.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                chooseScale();
+            }
+        });
+        if (ivPlayerCast != null) ivPlayerCast.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showCastMenu();
             }
         });
-        tvFullscreen.setOnClickListener(new View.OnClickListener() {
+        if (ivPlayerSearch != null) ivPlayerSearch.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openSearch();
+            }
+        });
+        if (ivPlayerAudio != null) ivPlayerAudio.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showTrackMenu();
+            }
+        });
+        if (ivPlayerTimer != null) ivPlayerTimer.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSleepTimerMenu();
+            }
+        });
+        if (tvPlayerTimer != null) tvPlayerTimer.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSleepTimerMenu();
+            }
+        });
+        if (ivFullscreen != null) ivFullscreen.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 toggleOrientation();
-            }
-        });
-        tvSpeed.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                speedIndex = (speedIndex + 1) % SPEED_VALUES.length;
-                if (videoView != null) {
-                    videoView.setSpeed(SPEED_VALUES[speedIndex]);
-                }
-                tvSpeed.setText(SPEED_LABELS[speedIndex]);
             }
         });
         videoView.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 if (controlsLocked) return;
-                boolean show = playerBottom.getVisibility() != View.VISIBLE;
+                boolean show = playerBottomBar != null && playerBottomBar.getVisibility() != View.VISIBLE;
                 setControlsVisible(show);
             }
         });
@@ -337,7 +409,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         initExtendedViews();
     }
 
-    /** 绑定播放器内置工具栏与弹幕/字幕视图。 */
+    /** 绑定底部功能栏与弹幕/字幕视图。 */
     private void initExtendedViews() {
         autoSwitchLine = Hawk.get(HawkConfig.AUTO_SWITCH_LINE, true);
         danmuView = findViewById(R.id.danmu_view);
@@ -350,13 +422,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
             subtitleView.setTextSize(SubtitleHelper.getTextSize(this));
         }
 
-        bindClick(R.id.tv_player_more, new View.OnClickListener() {
+        bindClick(R.id.btn_player, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (playerMoreFunctions != null) {
-                    playerMoreFunctions.setVisibility(playerMoreFunctions.getVisibility() == View.VISIBLE
-                            ? View.GONE : View.VISIBLE);
-                }
+                showPlayerSettingsSheet();
             }
         });
         bindClick(R.id.btn_refresh, new View.OnClickListener() {
@@ -386,7 +455,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         bindClick(R.id.btn_settings, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showMoreMenu();
+                showPlayerSettingsSheet();
             }
         });
         bindClick(R.id.btn_episodes, new View.OnClickListener() {
@@ -395,52 +464,179 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 toggleEpisodePanel();
             }
         });
-        bindClick(R.id.btn_parse, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                manualParse();
-            }
-        });
-        bindClick(R.id.btn_quality, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showQualityMenu();
-            }
-        });
-        bindClick(R.id.btn_danmu, new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleDanmu();
-            }
-        });
         bindClick(R.id.btn_subtitle, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 showSubtitleMenu();
             }
         });
-        bindClick(R.id.btn_track, new View.OnClickListener() {
+        handler.removeCallbacks(clockTicker);
+        handler.post(clockTicker);
+    }
+
+    private void updatePlayerButton() {
+        if (btnPlayer != null) {
+            btnPlayer.setText(MobilePlayerSettingsSheet.getPlayerLabel());
+        }
+    }
+
+    private void updateClock() {
+        if (tvPlayerClock == null) return;
+        try {
+            tvPlayerClock.setText(new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                    .format(new java.util.Date()));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void openSearch() {
+        String title = vodInfo == null ? "" : (vodInfo.name == null ? "" : vodInfo.name);
+        startActivity(MobileSearchActivity.createIntent(this, title));
+    }
+
+    /* ==================== 定时关闭 ==================== */
+
+    private void showSleepTimerMenu() {
+        List<String> options = new ArrayList<>();
+        options.add("关闭定时");
+        options.add("15 分钟");
+        options.add("30 分钟");
+        options.add("60 分钟");
+        options.add("90 分钟");
+        int checked = sleepOptionIndex();
+        MobileUi.singleChoice(this, "定时关闭", options, checked, new MobileUi.OnChoice() {
             @Override
-            public void onClick(View v) {
-                showTrackMenu();
+            public void onChoice(int which) {
+                int minutes;
+                switch (which) {
+                    case 1: minutes = 15; break;
+                    case 2: minutes = 30; break;
+                    case 3: minutes = 60; break;
+                    case 4: minutes = 90; break;
+                    default: minutes = 0; break;
+                }
+                setSleepTimer(minutes * 60L * 1000L);
+                MobileUi.toast(MobilePlayActivity.this, minutes <= 0 ? "已关闭定时" : ("将在 " + minutes + " 分钟后暂停播放"));
             }
         });
-        bindClick(R.id.btn_cast, new View.OnClickListener() {
+    }
+
+    private int sleepOptionIndex() {
+        long minutes = sleepRemainMs / 60000L;
+        if (minutes <= 0) return 0;
+        if (minutes <= 15) return 1;
+        if (minutes <= 30) return 2;
+        if (minutes <= 60) return 3;
+        return 4;
+    }
+
+    private void setSleepTimer(long ms) {
+        handler.removeCallbacks(sleepTicker);
+        sleepRemainMs = Math.max(0, ms);
+        updateSleepTimerText();
+        if (sleepRemainMs > 0) handler.postDelayed(sleepTicker, 1000);
+    }
+
+    private void updateSleepTimerText() {
+        if (tvPlayerTimer == null) return;
+        if (sleepRemainMs <= 0) {
+            tvPlayerTimer.setText("00:00");
+            return;
+        }
+        long totalSec = (sleepRemainMs + 999) / 1000;
+        long h = totalSec / 3600;
+        long m = (totalSec % 3600) / 60;
+        long s = totalSec % 60;
+        if (h > 0) {
+            tvPlayerTimer.setText(String.format("%d:%02d:%02d", h, m, s));
+        } else {
+            tvPlayerTimer.setText(String.format("%02d:%02d", m, s));
+        }
+    }
+
+    /* ==================== 播放设置 ==================== */
+
+    private void showPlayerSettingsSheet() {
+        MobilePlayerSettingsSheet.show(this, true, true, new MobilePlayerSettingsSheet.Listener() {
             @Override
-            public void onClick(View v) {
-                showCastMenu();
+            public void onPlayerChanged(int option) {
+                MobilePlayerSettingsSheet.applyPlayerOption(option);
+                MobilePlayerSettingsSheet.syncVodPlayerCfg(vodInfo);
+                updatePlayerButton();
+                MobileUi.toast(MobilePlayActivity.this, "播放器：" + MobilePlayerSettingsSheet.getPlayerLabel());
+                if (vodInfo != null) playEpisode(vodInfo.playIndex);
             }
-        });
-        bindClick(R.id.btn_prev, new View.OnClickListener() {
+
             @Override
-            public void onClick(View v) {
-                playRelativeEpisode(-1);
+            public void onScaleChanged(int scale) {
+                MobilePlayerSettingsSheet.setScale(scale);
+                MobilePlayerSettingsSheet.syncVodPlayerCfg(vodInfo);
+                if (videoView != null) {
+                    try {
+                        videoView.setScreenScaleType(scale);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                MobileUi.toast(MobilePlayActivity.this, "画面缩放：" + PlayerHelper.getScaleName(scale));
             }
-        });
-        bindClick(R.id.btn_next, new View.OnClickListener() {
+
             @Override
-            public void onClick(View v) {
-                playRelativeEpisode(1);
+            public void onSpeedChanged(float speed) {
+                MobilePlayerSettingsSheet.setSpeed(speed);
+                if (videoView != null) {
+                    try {
+                        videoView.setSpeed(speed);
+                    } catch (Throwable ignored) {
+                    }
+                }
+                MobileUi.toast(MobilePlayActivity.this, "倍速播放：" + speed + "x");
+            }
+
+            @Override
+            public void onAction(int action) {
+                switch (action) {
+                    case MobilePlayerSettingsSheet.ACTION_INTRO:
+                        seekRelative(0, true);
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_OUTRO:
+                        seekRelative(Math.max(0, durationMs - 120000), true);
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_REPLAY:
+                        seekRelative(0, true);
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_REFRESH:
+                        restartPlayback();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_DANMU:
+                        toggleDanmu();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_SUBTITLE:
+                        showSubtitleMenu();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_TRACK:
+                        showTrackMenu();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_PARSE:
+                        manualParse();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_QUALITY:
+                        showQualityMenu();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_CAST:
+                        showCastMenu();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_EXTERNAL:
+                        openExternalPlayer();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_PREV:
+                        playRelativeEpisode(-1);
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_NEXT:
+                        playRelativeEpisode(1);
+                        break;
+                    default:
+                        break;
+                }
             }
         });
     }
@@ -451,12 +647,14 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     private void setControlsVisible(boolean visible) {
-        if (playerTop != null) playerTop.setVisibility(visible ? View.VISIBLE : View.GONE);
-        if (playerBottom != null) playerBottom.setVisibility(visible ? View.VISIBLE : View.GONE);
-        if (playerFunctions != null) playerFunctions.setVisibility(visible ? View.VISIBLE : View.GONE);
+        int v = visible ? View.VISIBLE : View.GONE;
+        if (playerTop != null) playerTop.setVisibility(v);
+        if (playerBottomBar != null) playerBottomBar.setVisibility(v);
+        if (playerBottom != null) playerBottom.setVisibility(v);
+        if (playerFunctions != null) playerFunctions.setVisibility(v);
+        if (playerSideRight != null) playerSideRight.setVisibility(v);
         View center = findViewById(R.id.player_center);
-        if (center != null) center.setVisibility(visible ? View.VISIBLE : View.GONE);
-        if (!visible && playerMoreFunctions != null) playerMoreFunctions.setVisibility(View.GONE);
+        if (center != null) center.setVisibility(v);
     }
 
     private void applyControlLock() {
@@ -497,8 +695,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     case VideoView.STATE_PLAYING:
                         tvTip.setVisibility(View.GONE);
                         updatePlayIcon(true);
-                        if (speedIndex != 0) {
-                            videoView.setSpeed(SPEED_VALUES[speedIndex]);
+                        try {
+                            videoView.setSpeed(MobilePlayerSettingsSheet.getSpeed());
+                        } catch (Throwable ignored) {
                         }
                         retryCount = 0;
                         if (danmuController != null) danmuController.startIfReady();
@@ -543,7 +742,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     private void initEpisodes() {
-        flagAdapter = new ChipAdapter(ChipAdapter.STYLE_CHIP);
+        flagAdapter = new ChipAdapter(ChipAdapter.STYLE_PLAYER_CHIP);
         rvFlags.setLayoutManager(new LinearLayoutManager(this, RecyclerView.HORIZONTAL, false));
         rvFlags.setAdapter(flagAdapter);
         flagAdapter.setOnItemClickListener(new ChipAdapter.OnItemClickListener() {
@@ -631,7 +830,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         progressKey = sourceKey + vodInfo.id + vodInfo.playFlag + vodInfo.playIndex + vs.name;
         vodInfo.playNote = vs.name;
         String name = vodInfo.name == null ? "" : vodInfo.name;
-        tvPlayerTitle.setText(name + "  " + vs.name);
+        tvPlayerTitle.setText(buildEpisodeTitle(name, vs.name));
         refreshSeries();
         PlayerHelper.updateCfg(videoView, buildPlayerCfg());
         if (videoView != null) {
@@ -861,9 +1060,18 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     private void updatePlayIcon(boolean playing) {
-        if (ivPlayPause != null) {
-            ivPlayPause.setImageResource(playing ? R.drawable.ic_mobile_pause : R.drawable.ic_mobile_play);
+        int res = playing ? R.drawable.ic_mobile_pause : R.drawable.ic_mobile_play;
+        if (ivPlayPause != null) ivPlayPause.setImageResource(res);
+        if (ivBottomPlay != null) ivBottomPlay.setImageResource(res);
+    }
+
+    private String buildEpisodeTitle(String name, String ep) {
+        String base = name == null ? "" : name;
+        if (TextUtils.isEmpty(ep)) return base;
+        if (ep.startsWith("第") || ep.startsWith("EP") || ep.startsWith("ep")) {
+            return base + ep;
         }
+        return base + " " + ep;
     }
 
     private void togglePlay() {
@@ -919,7 +1127,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (tvResolution != null) {
             int[] size = videoView.getVideoSize();
             if (size != null && size.length >= 2 && size[0] > 0 && size[1] > 0) {
-                tvResolution.setText("[" + size[0] + "x" + size[1] + "]");
+                tvResolution.setText("[" + size[0] + "X" + size[1] + "]");
             }
         }
     }
@@ -940,10 +1148,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
         playerContainer.setLayoutParams(lp);
         panelEpisodes.setVisibility(View.GONE);
         if (landscape) {
-            if (tvFullscreen != null) tvFullscreen.setText("退出全屏");
+            if (ivFullscreen != null) ivFullscreen.setImageResource(R.drawable.ic_mobile_fullscreen_exit);
             hideSystemUi();
         } else {
-            if (tvFullscreen != null) tvFullscreen.setText("全屏");
+            if (ivFullscreen != null) ivFullscreen.setImageResource(R.drawable.ic_mobile_fullscreen);
             showSystemUi();
         }
     }
@@ -994,6 +1202,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(progressRunnable);
+        handler.removeCallbacks(clockTicker);
+        handler.removeCallbacks(sleepTicker);
         saveProgress();
         saveHistory();
         if (videoView != null && videoView.isPlaying()) {
@@ -1008,6 +1218,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
         super.onResume();
         handler.removeCallbacks(progressRunnable);
         handler.post(progressRunnable);
+        handler.removeCallbacks(clockTicker);
+        handler.post(clockTicker);
+        if (sleepRemainMs > 0) {
+            handler.removeCallbacks(sleepTicker);
+            handler.postDelayed(sleepTicker, 1000);
+        }
         updatePlayIcon(videoView != null && videoView.isPlaying());
         if (danmuView != null) danmuView.resume();
         if (subtitleView != null) subtitleView.resume();
@@ -1422,11 +1638,17 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private void chooseScale() {
         final List<String> names = new ArrayList<>();
         for (int i = 0; i <= 5; i++) names.add(PlayerHelper.getScaleName(i));
-        MobileUi.singleChoice(this, "画面比例", names, Hawk.get(HawkConfig.PLAY_SCALE, 0), new MobileUi.OnChoice() {
+        MobileUi.singleChoice(this, "画面比例", names, MobilePlayerSettingsSheet.getScale(), new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
-                Hawk.put(HawkConfig.PLAY_SCALE, which);
-                PlayerHelper.updateCfg(videoView, buildPlayerCfg());
+                MobilePlayerSettingsSheet.setScale(which);
+                MobilePlayerSettingsSheet.syncVodPlayerCfg(vodInfo);
+                if (videoView != null) {
+                    try {
+                        videoView.setScreenScaleType(which);
+                    } catch (Throwable ignored) {
+                    }
+                }
                 MobileUi.toast(MobilePlayActivity.this, "画面比例：" + names.get(which));
             }
         });

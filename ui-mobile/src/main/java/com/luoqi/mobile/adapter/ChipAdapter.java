@@ -17,11 +17,15 @@ import java.util.List;
 /**
  * 通用标签适配器：
  * STYLE_TEXT 纯文字 Tab（首页分类，选中白色加粗、未选中灰色，无背景）；
- * STYLE_CHIP 胶囊按钮（播放线路、详情/播放页选集，选中蓝色、未选中深灰）。
+ * STYLE_CHIP 胶囊按钮（选中蓝色、未选中深灰）；
+ * STYLE_DETAIL_CHIP 详情页/播放页线路标签（选中金色文字、未选中浅底）。
  */
 public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.VH> {
     public static final int STYLE_TEXT = 0;
     public static final int STYLE_CHIP = 1;
+    public static final int STYLE_DETAIL_CHIP = 2;
+    /** 播放页线路标签：固定深色（播放页底部面板始终为深色）。 */
+    public static final int STYLE_PLAYER_CHIP = 3;
 
     public interface OnItemClickListener {
         void onItemClick(int position);
@@ -81,6 +85,23 @@ public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.VH> {
             holder.tv.setTextSize(selected ? 16 : 15);
             holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
                     selected ? R.color.mobile_text_primary : R.color.mobile_text_secondary));
+        } else if (style == STYLE_DETAIL_CHIP) {
+            holder.tv.setBackgroundResource(selected
+                    ? R.drawable.mobile_bg_detail_chip_selected
+                    : R.drawable.mobile_bg_detail_chip);
+            int pad = (int) (14 * density);
+            holder.tv.setPadding(pad, 0, pad, 0);
+            holder.tv.setTextSize(13);
+            holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
+                    selected ? R.color.mobile_detail_gold : R.color.mobile_detail_text_primary));
+        } else if (style == STYLE_PLAYER_CHIP) {
+            holder.tv.setBackgroundResource(selected
+                    ? R.drawable.mobile_bg_episode_dark_selected
+                    : R.drawable.mobile_bg_episode_dark);
+            int pad = (int) (14 * density);
+            holder.tv.setPadding(pad, 0, pad, 0);
+            holder.tv.setTextSize(13);
+            holder.tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
         } else {
             holder.tv.setBackgroundResource(selected
                     ? R.drawable.mobile_bg_chip_selected

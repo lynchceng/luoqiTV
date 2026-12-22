@@ -540,6 +540,53 @@ public final class MobileUi {
         holder.dialog = showDialog(context, root);
     }
 
+    /** 纯提示弹窗（仅关闭按钮）。 */
+    public static void info(Context context, String title, String msg) {
+        if (context == null) return;
+        DialogHolder holder = new DialogHolder();
+        LinearLayout root = dialogRoot(context, title);
+        TextView message = new TextView(context);
+        message.setText(msg == null ? "" : msg);
+        message.setTextColor(context.getResources().getColor(R.color.mobile_text_secondary));
+        message.setTextSize(14);
+        message.setLineSpacing(dp(context, 2), 1f);
+        message.setPadding(0, 0, 0, dp(context, 4));
+        root.addView(message);
+        root.addView(buttonBar(context, holder, "关闭", new Runnable() {
+            @Override
+            public void run() {
+            }
+        }));
+        holder.dialog = showDialog(context, root);
+    }
+
+    /** 底部弹层（圆角顶部面板，贴合屏幕底部，用于快搜/播放设置/选集面板）。 */
+    public static AlertDialog bottomSheet(Context context, View content) {
+        if (context == null || content == null) return null;
+        try {
+            Context dialogContext = new ContextThemeWrapper(context, R.style.MobileTheme_Dialog);
+            AlertDialog dialog = new AlertDialog.Builder(dialogContext)
+                    .setView(content, 0, 0, 0, 0)
+                    .create();
+            dialog.setCanceledOnTouchOutside(true);
+            dialog.show();
+            try {
+                Window window = dialog.getWindow();
+                if (window != null) {
+                    window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                    window.setGravity(Gravity.BOTTOM);
+                    int width = context.getResources().getDisplayMetrics().widthPixels;
+                    window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+                }
+            } catch (Throwable ignored) {
+            }
+            return dialog;
+        } catch (Throwable t) {
+            toast(context, "无法弹出窗口，请重试");
+            return null;
+        }
+    }
+
     /** 重启应用。 */
     public static void restartApp(Context context) {
         if (context == null) return;

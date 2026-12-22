@@ -37,6 +37,28 @@
     <color name="mobile_danger">#FFFF6B6B</color>
     <color name="mobile_success">#FF4ADE80</color>
 
+    <!-- 影片详情页（深色参考图风格：暗红棕渐变 + 金色点缀） -->
+    <color name="mobile_detail_bg_top">#FF3B1714</color>
+    <color name="mobile_detail_bg_bottom">#FF0A0A0D</color>
+    <color name="mobile_detail_text_primary">#FFF5F5F7</color>
+    <color name="mobile_detail_text_sub">#FFBDB0AE</color>
+    <color name="mobile_detail_gold">#FFF5C451</color>
+    <color name="mobile_detail_gold_pill_start">#FFF7D47A</color>
+    <color name="mobile_detail_gold_pill_end">#FFE7B34A</color>
+    <color name="mobile_detail_gold_pill_text">#FF2A1D00</color>
+    <color name="mobile_detail_chip_bg">#FF2A2A31</color>
+    <color name="mobile_detail_chip_selected_bg">#FF3B2F1C</color>
+    <color name="mobile_episode_bg">#FF23232A</color>
+    <color name="mobile_episode_selected_bg">#FF3B2F1C</color>
+
+    <!-- 底部弹层（快搜 / 播放设置 / 选集面板） -->
+    <color name="mobile_sheet_bg">#FF1C1C22</color>
+    <color name="mobile_sheet_item_bg">#FF27272F</color>
+    <color name="mobile_sheet_option_bg">#FF2B303A</color>
+    <color name="mobile_sheet_handle">#FF4A4A55</color>
+    <color name="mobile_sheet_text_primary">#FFF5F5F7</color>
+    <color name="mobile_sheet_text_sub">#FFA6A6AE</color>
+
     <!-- 设置页深色卡片风格 -->
     <color name="setting_bg">#FF0A0A0D</color>
     <color name="setting_card">#FF1C1C1E</color>
