@@ -16,6 +16,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -30,12 +31,12 @@ import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.HistoryHelper;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
 import com.luoqi.mobile.R;
+import com.luoqi.mobile.adapter.SearchVideoAdapter;
 import com.luoqi.mobile.adapter.SourceFilterAdapter;
-import com.luoqi.mobile.adapter.VideoGridAdapter;
-import com.luoqi.mobile.adapter.WordAdapter;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileSearchHelper;
 import com.luoqi.mobile.util.MobileUi;
+import com.luoqi.mobile.widget.MobileFlowLayout;
 import com.lzy.okgo.OkGo;
 import com.orhanobut.hawk.Hawk;
 
@@ -74,7 +75,11 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private static final long SEARCH_SITE_TIMEOUT_MS = 15000L;
 
     private EditText etSearch;
-    private RecyclerView rvHistory;
+    private MobileFlowLayout historyFlow;
+    private MobileFlowLayout hotFlow;
+    private MobileFlowLayout hotCardFlow;
+    private TextView tvHotCardTip;
+    private TextView tvHotSection;
     private RecyclerView rvResults;
     private RecyclerView rvSources;
     private TextView tvStatus;
@@ -85,8 +90,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private View sourcePanel;
 
     private SourceViewModel sourceViewModel;
-    private WordAdapter wordAdapter;
-    private VideoGridAdapter resultAdapter;
+    private SearchVideoAdapter resultAdapter;
     private SourceFilterAdapter sourceFilterAdapter;
 
     private final List<SourceBean> sources = new ArrayList<>();
@@ -111,9 +115,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private boolean configReady = false;
     private String pendingWord;
     private boolean destroyed = false;
-    private RecyclerView rvHotWords;
-    private WordAdapter hotWordAdapter;
-    private TextView btnViewMode;
+    private ImageView btnViewMode;
     private TextView btnFastSearch;
     private boolean thumbView;
     private boolean fastSearch;
@@ -162,9 +164,13 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private void initViews() {
         ImageView ivBack = findViewById(R.id.iv_back);
         etSearch = findViewById(R.id.et_search);
-        TextView tvDoSearch = findViewById(R.id.tv_do_search);
+        ImageView ivDoSearch = findViewById(R.id.iv_do_search);
         tvSection = findViewById(R.id.tv_section);
-        rvHistory = findViewById(R.id.rv_history);
+        historyFlow = findViewById(R.id.flow_history);
+        hotFlow = findViewById(R.id.flow_hot_words);
+        hotCardFlow = findViewById(R.id.flow_hot_card);
+        tvHotCardTip = findViewById(R.id.tv_hot_card_tip);
+        tvHotSection = findViewById(R.id.tv_hot_section);
         rvResults = findViewById(R.id.rv_results);
         rvSources = findViewById(R.id.rv_sources);
         tvStatus = findViewById(R.id.tv_status);
@@ -173,13 +179,21 @@ public class MobileSearchActivity extends BaseMobileActivity {
         resultView = findViewById(R.id.result_view);
         sourcePanel = findViewById(R.id.source_panel);
 
+        int iconColor = ContextCompat.getColor(this, R.color.mobile_text_primary);
+        ivBack.setColorFilter(iconColor);
+        ImageView viewModeIcon = findViewById(R.id.btn_view_mode);
+        if (viewModeIcon != null) viewModeIcon.setColorFilter(iconColor);
+        ImageView sourceSelectIcon = findViewById(R.id.btn_source_select);
+        if (sourceSelectIcon != null) sourceSelectIcon.setColorFilter(iconColor);
+        if (ivDoSearch != null) ivDoSearch.setColorFilter(iconColor);
+
         ivBack.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 finish();
             }
         });
-        tvDoSearch.setOnClickListener(new View.OnClickListener() {
+        ivDoSearch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 requestSearch(etSearch.getText().toString());
@@ -197,20 +211,10 @@ public class MobileSearchActivity extends BaseMobileActivity {
             }
         });
 
-        wordAdapter = new WordAdapter();
-        rvHistory.setLayoutManager(new GridLayoutManager(this, 3));
-        rvHistory.setAdapter(wordAdapter);
-        wordAdapter.setOnItemClickListener(new WordAdapter.OnItemClickListener() {
-            @Override
-            public void onItemClick(String word) {
-                requestSearch(word);
-            }
-        });
-
-        resultAdapter = new VideoGridAdapter();
+        resultAdapter = new SearchVideoAdapter();
         rvResults.setLayoutManager(new GridLayoutManager(this, 2));
         rvResults.setAdapter(resultAdapter);
-        resultAdapter.setOnItemClickListener(new VideoGridAdapter.OnItemClickListener() {
+        resultAdapter.setOnItemClickListener(new SearchVideoAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(Movie.Video video) {
                 if (video == null) return;
@@ -228,21 +232,10 @@ public class MobileSearchActivity extends BaseMobileActivity {
             }
         });
 
-        tvSection.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (historyView.getVisibility() != View.VISIBLE) return;
-                ArrayList<String> history = Hawk.get(HawkConfig.SEARCH_HISTORY, new ArrayList<String>());
-                if (history == null || history.isEmpty()) return;
-                HistoryHelper.clearSearchHistory();
-                loadHistory();
-                MobileUi.toast(MobileSearchActivity.this, "已清空搜索历史");
-            }
-        });
         initToolbar();
     }
 
-    /** 搜索页工具栏：搜索源选择、视图切换、聚合搜索、清空历史、热门词。 */
+    /** 搜索页工具栏：搜索源选择、视图切换、模糊开关、清空历史。 */
     private void initToolbar() {
         thumbView = Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 1;
         fastSearch = Hawk.get(HawkConfig.FAST_SEARCH_MODE, true);
@@ -272,7 +265,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
                 fastSearch = !fastSearch;
                 Hawk.put(HawkConfig.FAST_SEARCH_MODE, fastSearch);
                 updateToolLabels();
-                MobileUi.toast(MobileSearchActivity.this, fastSearch ? "已开启聚合搜索" : "已关闭聚合搜索");
+                MobileUi.toast(MobileSearchActivity.this, fastSearch ? "已开启模糊搜索" : "已关闭模糊搜索");
             }
         });
         bindClick(R.id.tv_clear_history, new View.OnClickListener() {
@@ -283,20 +276,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
                 MobileUi.toast(MobileSearchActivity.this, "搜索历史已清空");
             }
         });
-
-        rvHotWords = findViewById(R.id.rv_hot_words);
-        if (rvHotWords != null) {
-            hotWordAdapter = new WordAdapter();
-            rvHotWords.setLayoutManager(new GridLayoutManager(this, 3));
-            rvHotWords.setAdapter(hotWordAdapter);
-            hotWordAdapter.setOnItemClickListener(new WordAdapter.OnItemClickListener() {
-                @Override
-                public void onItemClick(String word) {
-                    requestSearch(word);
-                }
-            });
-            loadHotWords();
-        }
+        loadHotWords();
     }
 
     private void bindClick(int id, View.OnClickListener l) {
@@ -311,14 +291,54 @@ public class MobileSearchActivity extends BaseMobileActivity {
     }
 
     private void updateToolLabels() {
-        if (btnViewMode != null) btnViewMode.setText(thumbView ? R.string.mobile_list_view : R.string.mobile_thumb_view);
-        if (btnFastSearch != null) btnFastSearch.setText(fastSearch ? R.string.mobile_fast_search : R.string.mobile_normal_search);
+        if (btnViewMode != null) {
+            btnViewMode.setImageResource(thumbView ? R.drawable.ic_mobile_grid : R.drawable.ic_mobile_list);
+            btnViewMode.setContentDescription(thumbView ? "切换为列表" : "切换为网格");
+        }
+        if (btnFastSearch != null) {
+            btnFastSearch.setText(fastSearch ? "模糊" : "精确");
+            btnFastSearch.setTextColor(ContextCompat.getColor(this,
+                    fastSearch ? R.color.mobile_primary : R.color.mobile_text_secondary));
+        }
     }
 
-    /** 热门词：优先接口下发 hotWords，否则用最近搜索历史。 */
+    /** 热门词：当前用最近搜索历史展示，无历史时隐藏。 */
     private void loadHotWords() {
         ArrayList<String> history = Hawk.get(HawkConfig.SEARCH_HISTORY, new ArrayList<String>());
-        if (hotWordAdapter != null) hotWordAdapter.setData(history == null ? new ArrayList<String>() : history);
+        List<String> words = history == null ? new ArrayList<String>() : history;
+        fillFlow(hotFlow, words);
+        boolean empty = words.isEmpty();
+        if (tvHotSection != null) tvHotSection.setVisibility(empty ? View.GONE : View.VISIBLE);
+        if (hotFlow != null) hotFlow.setVisibility(empty ? View.GONE : View.VISIBLE);
+    }
+
+    /** 流式词条：用于搜索历史 / 热门词 / 最近热搜卡片。 */
+    private void fillFlow(MobileFlowLayout flow, List<String> words) {
+        if (flow == null) return;
+        flow.removeAllViews();
+        if (words == null || words.isEmpty()) return;
+        int padH = MobileUi.dp(this, 10);
+        int padV = MobileUi.dp(this, 6);
+        int maxWidth = getResources().getDisplayMetrics().widthPixels - MobileUi.dp(this, 80);
+        for (final String word : words) {
+            if (TextUtils.isEmpty(word)) continue;
+            TextView tv = new TextView(this);
+            tv.setText(word);
+            tv.setTextSize(12);
+            tv.setTextColor(ContextCompat.getColor(this, R.color.mobile_text_primary));
+            tv.setBackgroundResource(R.drawable.mobile_bg_chip_word);
+            tv.setPadding(padH, padV, padH, padV);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setMaxWidth(maxWidth);
+            tv.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    requestSearch(word);
+                }
+            });
+            flow.addView(tv);
+        }
     }
 
     /** 搜索源勾选：使用 MobileSearchHelper 的按接口分组存储格式。 */
@@ -358,8 +378,22 @@ public class MobileSearchActivity extends BaseMobileActivity {
         if (history.size() > MAX_HISTORY_SHOW) {
             show = new ArrayList<>(history.subList(0, MAX_HISTORY_SHOW));
         }
-        wordAdapter.setData(show);
-        tvSection.setText(history.isEmpty() ? "搜索历史（暂无）" : "搜索历史（点击清空）");
+        fillFlow(historyFlow, show);
+        fillHotCard(history);
+        loadHotWords();
+    }
+
+    /** 最近热搜卡片：有历史时展示最近 4 个词，否则展示引导提示。 */
+    private void fillHotCard(List<String> history) {
+        if (hotCardFlow == null) return;
+        hotCardFlow.removeAllViews();
+        if (history != null && !history.isEmpty()) {
+            if (tvHotCardTip != null) tvHotCardTip.setText("最近搜索");
+            List<String> words = new ArrayList<>(history.subList(0, Math.min(4, history.size())));
+            fillFlow(hotCardFlow, words);
+        } else if (tvHotCardTip != null) {
+            tvHotCardTip.setText("输入片名、演员或导演开始搜索");
+        }
     }
 
     private void requestSearch(String word) {
