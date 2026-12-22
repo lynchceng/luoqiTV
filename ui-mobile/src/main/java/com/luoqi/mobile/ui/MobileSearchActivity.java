@@ -67,6 +67,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private TextView tvResultCount;
     private View historyView;
     private View resultView;
+    private View sourcePanel;
 
     private SourceViewModel sourceViewModel;
     private WordAdapter wordAdapter;
@@ -74,6 +75,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private SourceFilterAdapter sourceFilterAdapter;
 
     private final List<SourceBean> sources = new ArrayList<>();
+    /** 左侧筛选栏仅展示有搜索结果的源。 */
+    private final List<SourceBean> visibleSources = new ArrayList<>();
     private final List<Movie.Video> results = new ArrayList<>();
     private final Map<String, List<Movie.Video>> sourceResults = new HashMap<>();
     private final Set<String> seenIds = new HashSet<>();
@@ -155,6 +158,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         tvResultCount = findViewById(R.id.tv_result_count);
         historyView = findViewById(R.id.history_view);
         resultView = findViewById(R.id.result_view);
+        sourcePanel = findViewById(R.id.source_panel);
 
         ivBack.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -394,12 +398,9 @@ public class MobileSearchActivity extends BaseMobileActivity {
             sources.add(bean);
         }
         showResultView();
-        List<String> filterNames = new ArrayList<>();
-        filterNames.add("全部显示");
-        for (SourceBean bean : sources) {
-            filterNames.add(TextUtils.isEmpty(bean.getName()) ? bean.getKey() : bean.getName());
-        }
-        sourceFilterAdapter.setData(filterNames, 0);
+        visibleSources.clear();
+        sourceFilterAdapter.setData(new ArrayList<String>(), 0);
+        if (sourcePanel != null) sourcePanel.setVisibility(View.GONE);
 
         if (sources.isEmpty()) {
             totalSources = 0;
@@ -452,6 +453,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         }
         sourceResults.put(key, sourceList);
         if (pendingCount > 0) pendingCount--;
+        rebuildSourceFilter();
         updateResultCount();
         if (pendingCount <= 0) {
             finishSearch();
@@ -460,11 +462,46 @@ public class MobileSearchActivity extends BaseMobileActivity {
         }
     }
 
+    /** 重建左侧筛选栏：只保留有搜索结果的源，无结果时隐藏左栏。 */
+    private void rebuildSourceFilter() {
+        visibleSources.clear();
+        for (SourceBean bean : sources) {
+            List<Movie.Video> list = sourceResults.get(bean.getKey());
+            if (list != null && !list.isEmpty()) {
+                visibleSources.add(bean);
+            }
+        }
+        if (visibleSources.isEmpty()) {
+            sourceFilterAdapter.setData(new ArrayList<String>(), 0);
+            if (sourcePanel != null) sourcePanel.setVisibility(View.GONE);
+            return;
+        }
+        if (sourcePanel != null) sourcePanel.setVisibility(View.VISIBLE);
+        boolean showAll = visibleSources.size() > 1;
+        List<String> filterNames = new ArrayList<>();
+        if (showAll) filterNames.add("全部显示");
+        for (SourceBean bean : visibleSources) {
+            filterNames.add(TextUtils.isEmpty(bean.getName()) ? bean.getKey() : bean.getName());
+        }
+        int selected = 0;
+        if (selectedSourceKey != null) {
+            for (int i = 0; i < visibleSources.size(); i++) {
+                if (TextUtils.equals(selectedSourceKey, visibleSources.get(i).getKey())) {
+                    selected = (showAll ? 1 : 0) + i;
+                    break;
+                }
+            }
+        }
+        sourceFilterAdapter.setData(filterNames, selected);
+    }
+
     private void selectSource(int position) {
-        if (position == 0) {
+        boolean showAll = visibleSources.size() > 1;
+        int offset = showAll ? 1 : 0;
+        if (showAll && position == 0) {
             selectedSourceKey = null;
-        } else if (position - 1 < sources.size()) {
-            selectedSourceKey = sources.get(position - 1).getKey();
+        } else if (position - offset >= 0 && position - offset < visibleSources.size()) {
+            selectedSourceKey = visibleSources.get(position - offset).getKey();
         } else {
             return;
         }

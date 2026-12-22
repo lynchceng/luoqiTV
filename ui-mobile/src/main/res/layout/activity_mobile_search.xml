@@ -183,6 +183,7 @@
             android:visibility="gone">
 
             <LinearLayout
+                android:id="@+id/source_panel"
                 android:layout_width="132dp"
                 android:layout_height="match_parent"
                 android:background="@color/mobile_live_group_bg"
