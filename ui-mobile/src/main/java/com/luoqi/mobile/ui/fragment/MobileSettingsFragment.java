@@ -38,6 +38,7 @@ import com.luoqi.mobile.ui.MobileLocalFileActivity;
 import com.luoqi.mobile.ui.MobileMainActivity;
 import com.luoqi.mobile.util.MobileBackupHelper;
 import com.luoqi.mobile.util.MobileConfig;
+import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileResetHelper;
 import com.luoqi.mobile.util.MobileSettingRow;
 import com.luoqi.mobile.util.MobileTheme;
@@ -298,12 +299,30 @@ public class MobileSettingsFragment extends Fragment {
     }
 
     /**
-     * Hawk 读取兜底：老版本遗留配置类型不一致时返回默认值，避免设置页闪退。
+     * Hawk 读取兜底：老版本遗留配置/接口解析写入类型不一致时（例如 LIVE_PLAY_TYPE 被存成 String），
+     * 按默认值类型做安全转换，避免调用处强转抛 ClassCastException 导致设置项加载失败。
      */
+    @SuppressWarnings("unchecked")
     private <T> T hawk(String key, T def) {
         try {
-            T value = Hawk.get(key, def);
-            return value == null ? def : value;
+            Object value = Hawk.get(key, def);
+            if (value == null) return def;
+            if (def instanceof Integer) {
+                return (T) Integer.valueOf(MobilePrefs.getInt(key, (Integer) def));
+            }
+            if (def instanceof Long) {
+                return (T) Long.valueOf(MobilePrefs.getLong(key, (Long) def));
+            }
+            if (def instanceof Float) {
+                return (T) Float.valueOf(MobilePrefs.getFloat(key, (Float) def));
+            }
+            if (def instanceof Boolean) {
+                return (T) Boolean.valueOf(MobilePrefs.getBool(key, (Boolean) def));
+            }
+            if (def instanceof String) {
+                return (T) String.valueOf(value);
+            }
+            return (T) value;
         } catch (Throwable t) {
             return def;
         }

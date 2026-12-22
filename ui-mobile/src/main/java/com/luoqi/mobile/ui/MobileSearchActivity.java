@@ -34,6 +34,7 @@ import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.SearchVideoAdapter;
 import com.luoqi.mobile.adapter.SourceFilterAdapter;
 import com.luoqi.mobile.util.MobileConfig;
+import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSearchHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.luoqi.mobile.widget.MobileFlowLayout;
@@ -237,8 +238,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
     /** 搜索页工具栏：搜索源选择、视图切换、模糊开关、清空历史。 */
     private void initToolbar() {
-        thumbView = Hawk.get(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 1;
-        fastSearch = Hawk.get(HawkConfig.FAST_SEARCH_MODE, true);
+        thumbView = MobilePrefs.getInt(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 1;
+        fastSearch = MobilePrefs.getBool(HawkConfig.FAST_SEARCH_MODE, true);
         applyViewMode();
         btnViewMode = findViewById(R.id.btn_view_mode);
         btnFastSearch = findViewById(R.id.btn_fast_search);
@@ -286,6 +287,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
     private void applyViewMode() {
         if (rvResults == null) return;
+        if (resultAdapter != null) resultAdapter.setListMode(!thumbView);
         rvResults.setLayoutManager(new GridLayoutManager(this, thumbView ? 2 : 1));
         if (resultAdapter != null) resultAdapter.setData(new ArrayList<Movie.Video>(results));
     }

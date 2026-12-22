@@ -137,9 +137,18 @@
                     <SeekBar
                         android:id="@+id/sb_preview_progress"
                         android:layout_width="0dp"
-                        android:layout_height="wrap_content"
+                        android:layout_height="28dp"
                         android:layout_weight="1"
-                        android:progressDrawable="@drawable/mobile_player_progress" />
+                        android:maxHeight="2dp"
+                        android:minHeight="2dp"
+                        android:paddingLeft="0dp"
+                        android:paddingTop="0dp"
+                        android:paddingRight="0dp"
+                        android:paddingBottom="0dp"
+                        android:progressDrawable="@drawable/mobile_player_progress"
+                        android:splitTrack="false"
+                        android:thumb="@drawable/mobile_player_thumb"
+                        android:thumbOffset="0dp" />
 
                     <TextView
                         android:id="@+id/tv_preview_total"

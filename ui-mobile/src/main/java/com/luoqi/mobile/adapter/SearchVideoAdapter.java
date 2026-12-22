@@ -21,19 +21,34 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 手机端搜索结果海报卡片（参考影视类 App 搜索页）：
- * 竖版圆角海报 + 左上角「源名/更新集数」标签 + 底部渐变遮罩上的片名。
+ * 手机端搜索结果适配器，支持两种展示模式：
+ * - 缩略图（网格）：竖版圆角海报卡片，2 列；
+ * - 文字列表：紧凑横排（小海报 + 片名 + 来源），1 列，参考搜索-文字列表设计稿。
  */
-public class SearchVideoAdapter extends RecyclerView.Adapter<SearchVideoAdapter.VH> {
+public class SearchVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     public interface OnItemClickListener {
         void onItemClick(Movie.Video video);
     }
 
+    private static final int TYPE_GRID = 0;
+    private static final int TYPE_LIST = 1;
+
     private final List<Movie.Video> data = new ArrayList<>();
     private OnItemClickListener listener;
+    private boolean listMode;
 
     public void setOnItemClickListener(OnItemClickListener listener) {
         this.listener = listener;
+    }
+
+    public void setListMode(boolean listMode) {
+        if (this.listMode == listMode) return;
+        this.listMode = listMode;
+        notifyDataSetChanged();
+    }
+
+    public boolean isListMode() {
+        return listMode;
     }
 
     public void setData(List<Movie.Video> list) {
@@ -46,46 +61,71 @@ public class SearchVideoAdapter extends RecyclerView.Adapter<SearchVideoAdapter.
         return data;
     }
 
+    @Override
+    public int getItemViewType(int position) {
+        return listMode ? TYPE_LIST : TYPE_GRID;
+    }
+
     @NonNull
     @Override
-    public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_mobile_search_video, parent, false);
-        return new VH(view);
+    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        LayoutInflater inflater = LayoutInflater.from(parent.getContext());
+        if (viewType == TYPE_LIST) {
+            return new ListVH(inflater.inflate(R.layout.item_mobile_search_text, parent, false));
+        }
+        return new GridVH(inflater.inflate(R.layout.item_mobile_search_video, parent, false));
     }
 
     @Override
-    public void onBindViewHolder(@NonNull VH holder, final int position) {
+    public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, final int position) {
         final Movie.Video video = data.get(position);
         if (video == null) return;
-        holder.tvName.setText(video.name == null ? "" : video.name);
-
-        String sourceName = "";
-        try {
-            SourceBean bean = ApiConfig.get().getSource(video.sourceKey);
-            if (bean != null && !TextUtils.isEmpty(bean.getName())) {
-                sourceName = bean.getName();
-            }
-        } catch (Throwable ignored) {
-        }
+        String sourceName = resolveSourceName(video.sourceKey);
         String note = video.note == null ? "" : video.note.trim();
-        String label;
-        if (!TextUtils.isEmpty(sourceName) && !TextUtils.isEmpty(note)) {
-            label = sourceName + " " + note;
-        } else if (!TextUtils.isEmpty(sourceName)) {
-            label = sourceName;
-        } else {
-            label = note;
-        }
-        if (TextUtils.isEmpty(label)) {
-            holder.tvSource.setVisibility(View.GONE);
-        } else {
-            holder.tvSource.setVisibility(View.VISIBLE);
-            holder.tvSource.setText(label);
-        }
-
         String title = video.name == null ? "" : video.name;
-        int radius = MobileUi.dp(holder.itemView.getContext(), 8);
-        ImgUtil.load(MobileUi.safeUrl(video.pic), holder.ivPic, radius, 0, 0, title, ImageView.ScaleType.CENTER_CROP);
+
+        if (holder instanceof ListVH) {
+            ListVH vh = (ListVH) holder;
+            vh.tvName.setText(title);
+            String label;
+            if (!TextUtils.isEmpty(sourceName) && !TextUtils.isEmpty(note)) {
+                label = sourceName + " | " + note;
+            } else if (!TextUtils.isEmpty(sourceName)) {
+                label = sourceName;
+            } else {
+                label = note;
+            }
+            vh.tvSource.setText(label);
+            vh.tvSource.setVisibility(TextUtils.isEmpty(label) ? View.GONE : View.VISIBLE);
+            String badgeText = !TextUtils.isEmpty(sourceName) ? sourceName : title;
+            if (TextUtils.isEmpty(badgeText)) {
+                vh.tvBadge.setVisibility(View.GONE);
+            } else {
+                vh.tvBadge.setVisibility(View.VISIBLE);
+                vh.tvBadge.setText(badgeText.substring(0, 1));
+            }
+            int radius = MobileUi.dp(vh.itemView.getContext(), 6);
+            ImgUtil.load(MobileUi.safeUrl(video.pic), vh.ivPic, radius, 0, 0, title, ImageView.ScaleType.CENTER_CROP);
+        } else {
+            GridVH vh = (GridVH) holder;
+            vh.tvName.setText(title);
+            String label;
+            if (!TextUtils.isEmpty(sourceName) && !TextUtils.isEmpty(note)) {
+                label = sourceName + " " + note;
+            } else if (!TextUtils.isEmpty(sourceName)) {
+                label = sourceName;
+            } else {
+                label = note;
+            }
+            if (TextUtils.isEmpty(label)) {
+                vh.tvSource.setVisibility(View.GONE);
+            } else {
+                vh.tvSource.setVisibility(View.VISIBLE);
+                vh.tvSource.setText(label);
+            }
+            int radius = MobileUi.dp(vh.itemView.getContext(), 8);
+            ImgUtil.load(MobileUi.safeUrl(video.pic), vh.ivPic, radius, 0, 0, title, ImageView.ScaleType.CENTER_CROP);
+        }
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -94,19 +134,45 @@ public class SearchVideoAdapter extends RecyclerView.Adapter<SearchVideoAdapter.
         });
     }
 
+    private String resolveSourceName(String sourceKey) {
+        try {
+            SourceBean bean = ApiConfig.get().getSource(sourceKey);
+            if (bean != null && !TextUtils.isEmpty(bean.getName())) {
+                return bean.getName();
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
     @Override
     public int getItemCount() {
         return data.size();
     }
 
-    static class VH extends RecyclerView.ViewHolder {
+    static class GridVH extends RecyclerView.ViewHolder {
         ImageView ivPic;
         TextView tvSource;
         TextView tvName;
 
-        VH(@NonNull View itemView) {
+        GridVH(@NonNull View itemView) {
             super(itemView);
             ivPic = itemView.findViewById(R.id.iv_pic);
+            tvSource = itemView.findViewById(R.id.tv_source);
+            tvName = itemView.findViewById(R.id.tv_name);
+        }
+    }
+
+    static class ListVH extends RecyclerView.ViewHolder {
+        ImageView ivPic;
+        TextView tvBadge;
+        TextView tvSource;
+        TextView tvName;
+
+        ListVH(@NonNull View itemView) {
+            super(itemView);
+            ivPic = itemView.findViewById(R.id.iv_pic);
+            tvBadge = itemView.findViewById(R.id.tv_badge);
             tvSource = itemView.findViewById(R.id.tv_source);
             tvName = itemView.findViewById(R.id.tv_name);
         }

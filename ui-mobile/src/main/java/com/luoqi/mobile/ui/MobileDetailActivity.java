@@ -45,6 +45,7 @@ import com.luoqi.mobile.adapter.QuickSearchAdapter;
 import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
+import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSearchHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.lzy.okgo.OkGo;
@@ -271,7 +272,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
         findViewById(R.id.iv_preview_fullscreen).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                playCurrent();
+                // 详情页点击全屏：直接进入横屏全屏播放，无需在播放页再点一次全屏
+                playCurrent(true);
             }
         });
         ivPreviewSearch.setOnClickListener(new View.OnClickListener() {
@@ -743,10 +745,10 @@ public class MobileDetailActivity extends BaseMobileActivity {
                     cfg.put(key, saved.get(key));
                 }
             }
-            if (!cfg.has("pl")) cfg.put("pl", Hawk.get(HawkConfig.PLAY_TYPE, 2));
-            if (!cfg.has("pr")) cfg.put("pr", Hawk.get(HawkConfig.PLAY_RENDER, 0));
+            if (!cfg.has("pl")) cfg.put("pl", MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2));
+            if (!cfg.has("pr")) cfg.put("pr", MobilePrefs.getInt(HawkConfig.PLAY_RENDER, 0));
             if (!cfg.has("ijk")) cfg.put("ijk", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"));
-            if (!cfg.has("sc")) cfg.put("sc", Hawk.get(HawkConfig.PLAY_SCALE, 0));
+            if (!cfg.has("sc")) cfg.put("sc", MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0));
         } catch (Throwable ignored) {
         }
         return cfg;
@@ -953,6 +955,10 @@ public class MobileDetailActivity extends BaseMobileActivity {
     }
 
     private void playCurrent() {
+        playCurrent(false);
+    }
+
+    private void playCurrent(boolean fullscreen) {
         if (vodInfo == null || vodInfo.seriesMap == null || TextUtils.isEmpty(vodInfo.playFlag)) return;
         List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
         if (series == null || series.isEmpty() || vodInfo.playIndex < 0 || vodInfo.playIndex >= series.size()) return;
@@ -960,7 +966,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         MobilePlayerSettingsSheet.syncVodPlayerCfg(vodInfo);
         App.getInstance().setVodInfo(vodInfo);
         RoomDataManger.insertVodRecord(sourceKey, vodInfo);
-        startActivity(MobilePlayActivity.createIntent(this));
+        startActivity(MobilePlayActivity.createIntent(this, fullscreen));
     }
 
     private void changeSource() {

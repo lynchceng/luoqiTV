@@ -164,17 +164,35 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 左侧锁屏 -->
-        <ImageView
-            android:id="@+id/iv_player_lock"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+        <!-- 左侧：弹幕开关 / 锁屏 -->
+        <LinearLayout
+            android:id="@+id/player_side_left"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_gravity="center_vertical|start"
             android:layout_marginLeft="12dp"
-            android:background="@drawable/mobile_bg_circle"
-            android:contentDescription="锁定"
-            android:padding="9dp"
-            android:src="@drawable/ic_mobile_lock" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/iv_player_danmu"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/mobile_bg_circle"
+                android:contentDescription="弹幕开关"
+                android:padding="9dp"
+                android:src="@drawable/ic_mobile_danmu" />
+
+            <ImageView
+                android:id="@+id/iv_player_lock"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/mobile_bg_circle"
+                android:contentDescription="锁定"
+                android:padding="9dp"
+                android:src="@drawable/ic_mobile_lock" />
+        </LinearLayout>
 
         <!-- 右侧：画面缩放 / 投屏 -->
         <LinearLayout
@@ -284,9 +302,18 @@
                 <SeekBar
                     android:id="@+id/sb_progress"
                     android:layout_width="0dp"
-                    android:layout_height="wrap_content"
+                    android:layout_height="28dp"
                     android:layout_weight="1"
-                    android:progressDrawable="@drawable/mobile_player_progress" />
+                    android:maxHeight="2dp"
+                    android:minHeight="2dp"
+                    android:paddingLeft="0dp"
+                    android:paddingTop="0dp"
+                    android:paddingRight="0dp"
+                    android:paddingBottom="0dp"
+                    android:progressDrawable="@drawable/mobile_player_progress"
+                    android:splitTrack="false"
+                    android:thumb="@drawable/mobile_player_thumb"
+                    android:thumbOffset="0dp" />
 
                 <TextView
                     android:id="@+id/tv_total_time"

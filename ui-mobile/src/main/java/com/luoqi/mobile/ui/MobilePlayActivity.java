@@ -38,6 +38,7 @@ import com.github.tvbox.osc.dlna.CastVideo;
 import com.github.tvbox.osc.dlna.DLNACastManager;
 import com.github.tvbox.osc.player.MyVideoView;
 import com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView;
+import com.github.tvbox.osc.util.DanmuHelper;
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.MD5;
@@ -52,6 +53,7 @@ import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileDanmuController;
 import com.luoqi.mobile.util.MobileParseHelper;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
+import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSubtitleHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
@@ -73,6 +75,7 @@ import xyz.doikki.videoplayer.player.VideoView;
  * 手机端播放页：竖屏时上视频下选集，横屏自动全屏；支持进度记忆、历史记录、倍速与自动下一集。
  */
 public class MobilePlayActivity extends BaseMobileActivity {
+    private static final String EXTRA_LANDSCAPE = "start_landscape";
     private MyVideoView videoView;
     private FrameLayout playerContainer;
     private LinearLayout panelEpisodes;
@@ -80,6 +83,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private LinearLayout playerBottom;
     private View playerBottomBar;
     private View playerSideRight;
+    private View playerSideLeft;
     private ImageView ivPlayPause;
     private ImageView ivBottomPlay;
     private ImageView ivFullscreen;
@@ -89,6 +93,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private ImageView ivPlayerTimer;
     private ImageView ivPlayerAudio;
     private ImageView ivPlayerBattery;
+    private ImageView ivPlayerDanmu;
+    private boolean startLandscape;
     private TextView tvPlayerTimer;
     private TextView tvPlayerClock;
     private TextView btnPlayer;
@@ -170,12 +176,23 @@ public class MobilePlayActivity extends BaseMobileActivity {
     };
 
     public static Intent createIntent(Context context) {
-        return new Intent(context, MobilePlayActivity.class);
+        return createIntent(context, false);
+    }
+
+    public static Intent createIntent(Context context, boolean landscape) {
+        Intent intent = new Intent(context, MobilePlayActivity.class);
+        if (landscape) intent.putExtra(EXTRA_LANDSCAPE, true);
+        return intent;
     }
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        startLandscape = getIntent() != null && getIntent().getBooleanExtra(EXTRA_LANDSCAPE, false);
+        if (startLandscape) {
+            // 从详情页全屏入口进入：直接请求横屏全屏，避免先竖屏再点一次全屏
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        }
         setContentView(R.layout.activity_mobile_play);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -265,6 +282,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         playerBottom = findViewById(R.id.player_bottom);
         playerBottomBar = findViewById(R.id.player_bottom_bar);
         playerSideRight = findViewById(R.id.player_side_right);
+        playerSideLeft = findViewById(R.id.player_side_left);
         ivPlayPause = findViewById(R.id.iv_play_pause);
         ivBottomPlay = findViewById(R.id.iv_bottom_play);
         ivFullscreen = findViewById(R.id.iv_fullscreen);
@@ -274,6 +292,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         ivPlayerTimer = findViewById(R.id.iv_player_timer);
         ivPlayerAudio = findViewById(R.id.iv_player_audio);
         ivPlayerBattery = findViewById(R.id.iv_player_battery);
+        ivPlayerDanmu = findViewById(R.id.iv_player_danmu);
         tvPlayerTimer = findViewById(R.id.tv_player_timer);
         tvPlayerClock = findViewById(R.id.tv_player_clock);
         btnPlayer = findViewById(R.id.btn_player);
@@ -292,7 +311,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
 
         int[] icons = {R.id.iv_back, R.id.iv_player_search, R.id.iv_player_timer, R.id.iv_player_audio,
                 R.id.iv_player_battery, R.id.iv_player_scale, R.id.iv_player_cast, R.id.iv_player_lock,
-                R.id.iv_prev, R.id.iv_next, R.id.iv_play_pause, R.id.iv_bottom_play, R.id.iv_fullscreen};
+                R.id.iv_player_danmu, R.id.iv_prev, R.id.iv_next, R.id.iv_play_pause, R.id.iv_bottom_play,
+                R.id.iv_fullscreen};
         for (int id : icons) {
             ImageView icon = findViewById(id);
             if (icon != null) icon.setColorFilter(Color.WHITE);
@@ -333,6 +353,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
             public void onClick(View v) {
                 controlsLocked = !controlsLocked;
                 applyControlLock();
+            }
+        });
+        if (ivPlayerDanmu != null) ivPlayerDanmu.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                toggleDanmu();
             }
         });
         if (ivPlayerScale != null) ivPlayerScale.setOnClickListener(new View.OnClickListener() {
@@ -411,12 +437,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
 
     /** 绑定底部功能栏与弹幕/字幕视图。 */
     private void initExtendedViews() {
-        autoSwitchLine = Hawk.get(HawkConfig.AUTO_SWITCH_LINE, true);
+        autoSwitchLine = MobilePrefs.getBool(HawkConfig.AUTO_SWITCH_LINE, true);
         danmuView = findViewById(R.id.danmu_view);
         subtitleView = findViewById(R.id.subtitle_view);
         if (danmuView != null) {
             danmuController = new MobileDanmuController(videoView, danmuView);
         }
+        updateDanmuIcon();
         if (subtitleView != null) {
             subtitleView.setSubtitleDelay(SubtitleHelper.getTimeDelay());
             subtitleView.setTextSize(SubtitleHelper.getTextSize(this));
@@ -653,6 +680,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (playerBottom != null) playerBottom.setVisibility(v);
         if (playerFunctions != null) playerFunctions.setVisibility(v);
         if (playerSideRight != null) playerSideRight.setVisibility(v);
+        if (ivPlayerDanmu != null) ivPlayerDanmu.setVisibility(v);
         View center = findViewById(R.id.player_center);
         if (center != null) center.setVisibility(v);
     }
@@ -842,6 +870,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         pendingSubtUrl = "";
         pendingSubtKey = "";
         if (danmuController != null) danmuController.reset();
+        updateDanmuIcon();
         if (subtitleView != null) subtitleView.setVisibility(View.GONE);
         sbProgress.setProgress(0);
         tvCurTime.setText("00:00");
@@ -862,10 +891,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     cfg.put(key, saved.get(key));
                 }
             }
-            if (!cfg.has("pl")) cfg.put("pl", Hawk.get(HawkConfig.PLAY_TYPE, 2));
-            if (!cfg.has("pr")) cfg.put("pr", Hawk.get(HawkConfig.PLAY_RENDER, 0));
+            if (!cfg.has("pl")) cfg.put("pl", MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2));
+            if (!cfg.has("pr")) cfg.put("pr", MobilePrefs.getInt(HawkConfig.PLAY_RENDER, 0));
             if (!cfg.has("ijk")) cfg.put("ijk", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"));
-            if (!cfg.has("sc")) cfg.put("sc", Hawk.get(HawkConfig.PLAY_SCALE, 0));
+            if (!cfg.has("sc")) cfg.put("sc", MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0));
         } catch (Throwable ignored) {
         }
         return cfg;
@@ -1133,14 +1162,18 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     private void toggleOrientation() {
-        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE
+                || startLandscape;
+        startLandscape = false;
         setRequestedOrientation(landscape
                 ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
     }
 
     private void applyOrientation() {
-        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        boolean configLandscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        if (configLandscape) startLandscape = false;
+        boolean landscape = configLandscape || startLandscape;
         if (playerContainer == null || panelEpisodes == null) return;
         ViewGroup.LayoutParams lp = playerContainer.getLayoutParams();
         lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -1305,8 +1338,39 @@ public class MobilePlayActivity extends BaseMobileActivity {
             MobileUi.toast(this, "弹幕组件不可用");
             return;
         }
-        boolean on = danmuController.toggle();
+        boolean globalOpen = DanmuHelper.isOpen();
+        boolean closed = danmuController.isClosed();
+        boolean active = globalOpen && !closed;
+        boolean on;
+        if (active) {
+            // 关闭弹幕：仅在本次播放内临时关闭
+            if (!closed) danmuController.toggle();
+            on = false;
+        } else {
+            // 开启弹幕：若全局弹幕开关为关，则一并打开
+            if (!globalOpen) {
+                DanmuHelper.setOpen(true);
+                danmuController.applySettings();
+            }
+            if (closed) {
+                danmuController.toggle();
+            } else {
+                danmuController.reloadForPlayback();
+                danmuController.startIfReady();
+            }
+            on = true;
+        }
+        updateDanmuIcon();
         MobileUi.toast(this, on ? "弹幕已开启" : "弹幕已关闭");
+    }
+
+    /** 同步播放器左侧弹幕快捷图标状态（开启/关闭两种图标）。 */
+    private void updateDanmuIcon() {
+        if (ivPlayerDanmu == null) return;
+        boolean on = DanmuHelper.isOpen() && (danmuController == null || !danmuController.isClosed());
+        ivPlayerDanmu.setImageResource(on ? R.drawable.ic_mobile_danmu : R.drawable.ic_mobile_danmu_off);
+        ivPlayerDanmu.setAlpha(on ? 1f : 0.55f);
+        ivPlayerDanmu.setColorFilter(Color.WHITE);
     }
 
     /** 显示选集面板（横屏全屏时隐藏，竖屏显示）。 */
@@ -1626,7 +1690,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             return;
         }
         try {
-            boolean ok = PlayerHelper.runExternalPlayer(Hawk.get(HawkConfig.PLAY_TYPE, 2), this,
+            boolean ok = PlayerHelper.runExternalPlayer(MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2), this,
                     currentPlayUrl, vodInfo == null ? "" : vodInfo.name, "", currentHeaders,
                     videoView == null ? 0 : videoView.getCurrentPosition());
             if (!ok) MobileUi.toast(this, "未安装对应的外部播放器");

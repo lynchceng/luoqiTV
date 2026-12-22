@@ -79,9 +79,9 @@ public final class MobilePlayerSettingsSheet {
     /* ==================== 配置读写 ==================== */
 
     public static int getPlayerOption() {
-        int type = Hawk.get(HawkConfig.PLAY_TYPE, 2);
+        int type = MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2);
         if (type == 1) {
-            String codec = Hawk.get(HawkConfig.IJK_CODEC, "硬解码");
+            String codec = MobilePrefs.getString(HawkConfig.IJK_CODEC, "硬解码");
             return "软解码".equals(codec) ? 1 : 0;
         }
         return 2;
@@ -107,7 +107,7 @@ public final class MobilePlayerSettingsSheet {
     }
 
     public static int getScale() {
-        return Hawk.get(HawkConfig.PLAY_SCALE, 0);
+        return MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0);
     }
 
     public static void setScale(int scale) {
@@ -116,7 +116,7 @@ public final class MobilePlayerSettingsSheet {
 
     public static float getSpeed() {
         try {
-            float value = Hawk.get(KEY_SPEED, 1.0f);
+            float value = MobilePrefs.getFloat(KEY_SPEED, 1.0f);
             return value <= 0f ? 1.0f : value;
         } catch (Throwable t) {
             return 1.0f;
@@ -140,9 +140,9 @@ public final class MobilePlayerSettingsSheet {
                     cfg.put(key, saved.get(key));
                 }
             }
-            cfg.put("pl", Hawk.get(HawkConfig.PLAY_TYPE, 2));
-            cfg.put("ijk", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"));
-            cfg.put("sc", Hawk.get(HawkConfig.PLAY_SCALE, 0));
+            cfg.put("pl", MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2));
+            cfg.put("ijk", MobilePrefs.getString(HawkConfig.IJK_CODEC, "硬解码"));
+            cfg.put("sc", MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0));
             info.playerCfg = cfg.toString();
         } catch (Throwable ignored) {
         }

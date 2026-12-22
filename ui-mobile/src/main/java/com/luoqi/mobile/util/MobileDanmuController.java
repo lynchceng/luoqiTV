@@ -124,6 +124,11 @@ public class MobileDanmuController {
         startedSeq = current;
     }
 
+    /** 当前是否处于播放器内临时关闭弹幕的状态。 */
+    public boolean isClosed() {
+        return temporarilyClosed;
+    }
+
     public boolean toggle() {
         if (temporarilyClosed) {
             temporarilyClosed = false;
