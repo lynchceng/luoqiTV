@@ -2,6 +2,7 @@ package com.luoqi.mobile.ui.fragment;
 
 import android.content.Context;
 import android.content.DialogInterface;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,14 +24,16 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.github.tvbox.osc.api.ApiConfig;
 import com.github.tvbox.osc.bean.LiveChannelGroup;
 import com.github.tvbox.osc.bean.LiveChannelItem;
+import com.github.tvbox.osc.player.MyVideoView;
 import com.github.tvbox.osc.util.HawkConfig;
+import com.github.tvbox.osc.util.ImgUtil;
+import com.github.tvbox.osc.util.PlayerHelper;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.luoqi.mobile.R;
@@ -38,15 +41,21 @@ import com.luoqi.mobile.adapter.LiveChannelAdapter;
 import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.ui.MobileLivePlayActivity;
 import com.luoqi.mobile.util.MobileLiveHelper;
+import com.luoqi.mobile.util.MobileLiveLogoHelper;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 
+import xyz.doikki.videoplayer.exo.ExoMediaSourceHelper;
+import xyz.doikki.videoplayer.player.VideoView;
+
 /**
- * 手机端直播页：左侧分组、右侧频道网格；直播源加载逻辑对齐 TV 端（含代理直播源二次解析）。
+ * 手机端直播页：顶部内嵌直播预览播放器 + 左侧分组 + 右侧单列频道列表。
+ * 直播源加载逻辑对齐 TV 端（含代理直播源二次解析），台标解析对齐 TV 端。
  */
 public class MobileLiveFragment extends Fragment {
     private RecyclerView rvGroups;
@@ -56,11 +65,22 @@ public class MobileLiveFragment extends Fragment {
     private TextView tvGroupName;
     private TextView tvGroupCount;
 
+    // 顶部预览播放器
+    private MyVideoView previewVideo;
+    private View livePlayerContainer;
+    private ImageView ivLiveLogo;
+    private TextView tvLiveLogoFallback;
+    private TextView tvLiveChannelName;
+    private TextView tvLiveChannelSub;
+    private TextView tvLivePreviewTip;
+
     private LiveGroupAdapter groupAdapter;
     private LiveChannelAdapter channelAdapter;
     private final List<LiveChannelGroup> groups = new ArrayList<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private int selectedGroup = 0;
+    private int selectedChannel = 0;
+    private String logoPattern = "";
     private boolean loading = false;
     private boolean loadedOnce = false;
 
@@ -80,11 +100,35 @@ public class MobileLiveFragment extends Fragment {
         tvGroupName = view.findViewById(R.id.tv_group_name);
         tvGroupCount = view.findViewById(R.id.tv_group_count);
 
+        livePlayerContainer = view.findViewById(R.id.live_player_container);
+        previewVideo = view.findViewById(R.id.live_preview_video);
+        ivLiveLogo = view.findViewById(R.id.iv_live_logo);
+        tvLiveLogoFallback = view.findViewById(R.id.tv_live_logo_fallback);
+        tvLiveChannelName = view.findViewById(R.id.tv_live_channel_name);
+        tvLiveChannelSub = view.findViewById(R.id.tv_live_channel_sub);
+        tvLivePreviewTip = view.findViewById(R.id.tv_live_preview_tip);
+        View fullscreen = view.findViewById(R.id.iv_live_fullscreen);
+        if (fullscreen instanceof ImageView) ((ImageView) fullscreen).setColorFilter(Color.WHITE);
+
         int iconColor = ContextCompat.getColor(requireContext(), R.color.mobile_text_primary);
         View reload = view.findViewById(R.id.tv_live_reload);
         if (reload instanceof ImageView) ((ImageView) reload).setColorFilter(iconColor);
         View liveSettings = view.findViewById(R.id.tv_live_settings);
         if (liveSettings instanceof ImageView) ((ImageView) liveSettings).setColorFilter(iconColor);
+
+        initPreviewPlayer();
+        if (livePlayerContainer != null) livePlayerContainer.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openLivePlayer();
+            }
+        });
+        if (fullscreen != null) fullscreen.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                openLivePlayer();
+            }
+        });
 
         groupAdapter = new LiveGroupAdapter();
         rvGroups.setLayoutManager(new LinearLayoutManager(getContext()));
@@ -104,12 +148,12 @@ public class MobileLiveFragment extends Fragment {
         });
 
         channelAdapter = new LiveChannelAdapter();
-        rvChannels.setLayoutManager(new GridLayoutManager(getContext(), 2));
+        rvChannels.setLayoutManager(new LinearLayoutManager(getContext()));
         rvChannels.setAdapter(channelAdapter);
         channelAdapter.setOnItemClickListener(new LiveChannelAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(int position) {
-                startActivity(MobileLivePlayActivity.createIntent(requireContext(), selectedGroup, position));
+                selectChannel(position);
             }
         });
 
@@ -127,6 +171,46 @@ public class MobileLiveFragment extends Fragment {
         });
     }
 
+    private void initPreviewPlayer() {
+        if (previewVideo == null) return;
+        try {
+            PlayerHelper.updateCfg(previewVideo);
+        } catch (Throwable ignored) {
+        }
+        previewVideo.addOnStateChangeListener(new VideoView.SimpleOnStateChangeListener() {
+            @Override
+            public void onPlayStateChanged(int playState) {
+                switch (playState) {
+                    case VideoView.STATE_PLAYING:
+                    case VideoView.STATE_PREPARED:
+                    case VideoView.STATE_BUFFERED:
+                        hidePreviewTip();
+                        break;
+                    case VideoView.STATE_BUFFERING:
+                        showPreviewTip("缓冲中…");
+                        break;
+                    case VideoView.STATE_ERROR:
+                        showPreviewTip("播放失败，点击进入全屏换源");
+                        break;
+                    default:
+                        break;
+                }
+            }
+        });
+    }
+
+    private void openLivePlayer() {
+        if (!isAdded()) return;
+        List<LiveChannelItem> list = currentChannels();
+        if (list == null || list.isEmpty()) {
+            MobileUi.toast(getContext(), "暂无可播放频道");
+            return;
+        }
+        int channel = selectedChannel;
+        if (channel < 0 || channel >= list.size()) channel = 0;
+        startActivity(MobileLivePlayActivity.createIntent(requireContext(), selectedGroup, channel));
+    }
+
     @Override
     public void onResume() {
         super.onResume();
@@ -134,7 +218,21 @@ public class MobileLiveFragment extends Fragment {
             loadLive(false);
         } else if (ApiConfig.get().shouldReloadLiveConfig() || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
             loadLive(false);
+        } else {
+            resumePreview();
         }
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        pausePreview();
+    }
+
+    @Override
+    public void onDestroyView() {
+        releasePreview();
+        super.onDestroyView();
     }
 
     @Override
@@ -145,7 +243,11 @@ public class MobileLiveFragment extends Fragment {
                 loadLive(false);
             } else if (ApiConfig.get().shouldReloadLiveConfig() || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
                 loadLive(false);
+            } else {
+                resumePreview();
             }
+        } else {
+            pausePreview();
         }
     }
 
@@ -215,7 +317,11 @@ public class MobileLiveFragment extends Fragment {
         groupAdapter.setSelectedIndex(index);
         LiveChannelGroup group = groups.get(index);
         List<LiveChannelItem> channels = group.getLiveChannels();
+        logoPattern = MobileLiveLogoHelper.readLogoPattern();
+        channelAdapter.setLogoPattern(logoPattern);
         channelAdapter.setData(channels);
+        selectedChannel = 0;
+        channelAdapter.setSelectedIndex(selectedChannel);
         if (tvGroupName != null) {
             tvGroupName.setText(TextUtils.isEmpty(group.getGroupName()) ? "直播分组" : group.getGroupName());
         }
@@ -226,6 +332,149 @@ public class MobileLiveFragment extends Fragment {
         if (save) {
             ApiConfig.setLiveGroupIndex(index);
         }
+        playPreview();
+    }
+
+    private void selectChannel(int position) {
+        List<LiveChannelItem> list = currentChannels();
+        if (list == null || position < 0 || position >= list.size()) return;
+        selectedChannel = position;
+        channelAdapter.setSelectedIndex(position);
+        playPreview();
+    }
+
+    private List<LiveChannelItem> currentChannels() {
+        if (selectedGroup < 0 || selectedGroup >= groups.size()) return null;
+        return groups.get(selectedGroup).getLiveChannels();
+    }
+
+    private LiveChannelItem currentChannel() {
+        List<LiveChannelItem> list = currentChannels();
+        if (list == null || list.isEmpty()) return null;
+        if (selectedChannel < 0 || selectedChannel >= list.size()) selectedChannel = 0;
+        return list.get(selectedChannel);
+    }
+
+    private void playPreview() {
+        if (previewVideo == null || !isAdded()) return;
+        LiveChannelItem channel = currentChannel();
+        if (channel == null) return;
+        updatePreviewOverlay(channel);
+        String url = channel.getUrl();
+        if (TextUtils.isEmpty(url)) {
+            showPreviewTip("该频道暂无播放地址");
+            try {
+                previewVideo.release();
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
+        if (isHidden() || !isResumed()) return;
+        showPreviewTip("加载中…");
+        try {
+            previewVideo.release();
+            HashMap<String, String> headers = buildHeaders(channel);
+            if (headers != null && !headers.isEmpty()) {
+                previewVideo.setUrl(url, headers);
+            } else {
+                previewVideo.setUrl(url);
+            }
+            previewVideo.start();
+        } catch (Throwable t) {
+            showPreviewTip("播放失败，点击进入全屏换源");
+        }
+    }
+
+    private void resumePreview() {
+        if (previewVideo == null || !isAdded() || isHidden()) return;
+        LiveChannelItem channel = currentChannel();
+        if (channel == null) return;
+        int state = previewVideo.getCurrentPlayState();
+        if (state == VideoView.STATE_PAUSED) {
+            try {
+                previewVideo.resume();
+            } catch (Throwable ignored) {
+            }
+        } else if (state == VideoView.STATE_IDLE || state == VideoView.STATE_ERROR) {
+            playPreview();
+        }
+    }
+
+    private void pausePreview() {
+        if (previewVideo == null) return;
+        try {
+            if (previewVideo.isPlaying()) previewVideo.pause();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void releasePreview() {
+        if (previewVideo == null) return;
+        try {
+            previewVideo.release();
+        } catch (Throwable ignored) {
+        }
+        previewVideo = null;
+    }
+
+    private HashMap<String, String> buildHeaders(LiveChannelItem channel) {
+        HashMap<String, String> header = new HashMap<>();
+        HashMap<String, String> web = Hawk.get(HawkConfig.LIVE_WEB_HEADER);
+        if (web != null) {
+            header.putAll(web);
+        }
+        if (channel.getHeaders() != null) {
+            header.putAll(channel.getHeaders());
+        }
+        if (!TextUtils.isEmpty(channel.getChannelFormat())) {
+            header.put(ExoMediaSourceHelper.HEADER_FORMAT, channel.getChannelFormat());
+        }
+        return header.isEmpty() ? null : header;
+    }
+
+    private void updatePreviewOverlay(LiveChannelItem channel) {
+        if (channel == null) return;
+        String name = channel.getChannelName() == null ? "" : channel.getChannelName();
+        if (tvLiveChannelName != null) tvLiveChannelName.setText(name);
+        if (tvLiveChannelSub != null) {
+            String groupName = (selectedGroup >= 0 && selectedGroup < groups.size())
+                    ? groups.get(selectedGroup).getGroupName() : "";
+            String source = channel.getSourceName();
+            StringBuilder sub = new StringBuilder();
+            if (!TextUtils.isEmpty(groupName)) sub.append(groupName);
+            if (!TextUtils.isEmpty(source)) {
+                if (sub.length() > 0) sub.append(" · ");
+                sub.append(source);
+            }
+            String subText = sub.toString();
+            tvLiveChannelSub.setText(subText);
+            tvLiveChannelSub.setVisibility(TextUtils.isEmpty(subText) ? View.GONE : View.VISIBLE);
+        }
+        if (ivLiveLogo != null && tvLiveLogoFallback != null) {
+            String logo = MobileLiveLogoHelper.resolveLogo(channel, logoPattern);
+            if (TextUtils.isEmpty(logo)) {
+                ivLiveLogo.setImageDrawable(null);
+                ivLiveLogo.setVisibility(View.INVISIBLE);
+                tvLiveLogoFallback.setVisibility(View.VISIBLE);
+                tvLiveLogoFallback.setText(MobileLiveLogoHelper.fallbackText(channel));
+            } else {
+                tvLiveLogoFallback.setVisibility(View.GONE);
+                ivLiveLogo.setVisibility(View.VISIBLE);
+                int radius = MobileUi.dp(requireContext(), 4);
+                ImgUtil.load(MobileUi.safeUrl(logo), ivLiveLogo, radius, 0, 0, name, ImageView.ScaleType.FIT_CENTER);
+            }
+        }
+    }
+
+    private void showPreviewTip(String text) {
+        if (tvLivePreviewTip == null) return;
+        tvLivePreviewTip.setText(text);
+        tvLivePreviewTip.setVisibility(View.VISIBLE);
+    }
+
+    private void hidePreviewTip() {
+        if (tvLivePreviewTip == null) return;
+        tvLivePreviewTip.setVisibility(View.GONE);
     }
 
     /** 直播设置底部弹层：直播源切换 + 播放偏好（与播放页共用同一批 Hawk 键）。 */

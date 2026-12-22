@@ -2,34 +2,35 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginLeft="5dp"
-    android:layout_marginTop="4dp"
-    android:layout_marginRight="5dp"
-    android:layout_marginBottom="4dp"
+    android:layout_marginLeft="4dp"
+    android:layout_marginTop="3dp"
+    android:layout_marginRight="4dp"
+    android:layout_marginBottom="3dp"
     android:background="@drawable/mobile_bg_channel"
     android:clickable="true"
     android:focusable="true"
-    android:gravity="center"
-    android:orientation="vertical"
-    android:paddingLeft="4dp"
-    android:paddingTop="8dp"
-    android:paddingRight="4dp"
-    android:paddingBottom="6dp">
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingLeft="8dp"
+    android:paddingTop="7dp"
+    android:paddingRight="8dp"
+    android:paddingBottom="7dp">
 
     <FrameLayout
-        android:layout_width="34dp"
-        android:layout_height="34dp">
+        android:layout_width="38dp"
+        android:layout_height="38dp"
+        android:background="@drawable/mobile_bg_logo_box"
+        android:padding="3dp">
 
         <TextView
-            android:id="@+id/tv_avatar"
+            android:id="@+id/tv_fallback"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:background="@drawable/mobile_bg_source_badge"
             android:gravity="center"
             android:includeFontPadding="false"
             android:singleLine="true"
-            android:textColor="@color/mobile_white"
-            android:textSize="14sp"
+            android:textColor="@color/mobile_text_primary"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <ImageView
@@ -37,17 +38,33 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:contentDescription="@string/mobile_app_name"
-            android:scaleType="centerCrop" />
+            android:scaleType="fitCenter" />
     </FrameLayout>
 
-    <TextView
-        android:id="@+id/tv_name"
-        android:layout_width="match_parent"
+    <LinearLayout
+        android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:singleLine="true"
-        android:textColor="@color/mobile_text_primary"
-        android:textSize="12sp" />
+        android:layout_marginLeft="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tv_name"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textColor="@color/mobile_text_primary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/tv_sub"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:singleLine="true"
+            android:textColor="@color/mobile_text_secondary"
+            android:textSize="11sp" />
+    </LinearLayout>
 </LinearLayout>

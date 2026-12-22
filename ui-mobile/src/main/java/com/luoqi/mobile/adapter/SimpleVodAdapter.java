@@ -1,5 +1,6 @@
 package com.luoqi.mobile.adapter;
 
+import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,7 +19,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 历史 / 收藏列表适配器（深色卡片）。
+ * 历史 / 收藏 3 列海报网格适配器：竖向海报 + 底部观看进度 + 片名。
  */
 public class SimpleVodAdapter extends RecyclerView.Adapter<SimpleVodAdapter.VH> {
     public interface Listener {
@@ -51,8 +52,11 @@ public class SimpleVodAdapter extends RecyclerView.Adapter<SimpleVodAdapter.VH> 
     public void onBindViewHolder(@NonNull VH holder, final int position) {
         final SimpleVod item = data.get(position);
         holder.tvName.setText(item.name == null ? "" : item.name);
-        holder.tvSub.setText(item.sub == null ? "" : item.sub);
-        int radius = MobileUi.dp(holder.itemView.getContext(), 6);
+        boolean hasSub = !TextUtils.isEmpty(item.sub);
+        holder.tvSub.setText(hasSub ? item.sub : "");
+        holder.tvSub.setVisibility(hasSub ? View.VISIBLE : View.GONE);
+        holder.viewSubBg.setVisibility(hasSub ? View.VISIBLE : View.GONE);
+        int radius = MobileUi.dp(holder.itemView.getContext(), 8);
         ImgUtil.load(MobileUi.safeUrl(item.pic), holder.ivPic, radius, 0, 0, item.name, ImageView.ScaleType.CENTER_CROP);
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -81,12 +85,14 @@ public class SimpleVodAdapter extends RecyclerView.Adapter<SimpleVodAdapter.VH> 
         ImageView ivPic;
         TextView tvName;
         TextView tvSub;
+        View viewSubBg;
 
         VH(@NonNull View itemView) {
             super(itemView);
             ivPic = itemView.findViewById(R.id.iv_pic);
             tvName = itemView.findViewById(R.id.tv_name);
             tvSub = itemView.findViewById(R.id.tv_sub);
+            viewSubBg = itemView.findViewById(R.id.view_sub_bg);
         }
     }
 }

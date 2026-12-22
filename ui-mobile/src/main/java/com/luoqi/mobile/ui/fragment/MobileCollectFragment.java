@@ -12,7 +12,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.fragment.app.Fragment;
-import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.github.tvbox.osc.api.ApiConfig;
@@ -50,7 +50,7 @@ public class MobileCollectFragment extends Fragment {
         TextView tvClear = view.findViewById(R.id.tv_clear);
 
         adapter = new SimpleVodAdapter();
-        rvList.setLayoutManager(new LinearLayoutManager(getContext()));
+        rvList.setLayoutManager(new GridLayoutManager(getContext(), 3));
         rvList.setAdapter(adapter);
         adapter.setListener(new SimpleVodAdapter.Listener() {
             @Override

@@ -51,65 +51,190 @@
             android:id="@+id/live_content"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:orientation="horizontal">
+            android:orientation="vertical">
 
-            <!-- 左侧分组栏 -->
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/rv_groups"
-                android:layout_width="96dp"
-                android:layout_height="match_parent"
-                android:background="@color/mobile_live_group_bg"
-                android:clipToPadding="false"
-                android:overScrollMode="never"
-                android:paddingTop="4dp"
-                android:paddingBottom="10dp" />
+            <!-- 顶部内嵌直播播放器（16:9，点击进入全屏播放页） -->
+            <com.luoqi.mobile.widget.MobileAspectFrameLayout
+                android:id="@+id/live_player_container"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@color/mobile_black">
 
-            <!-- 右侧：分组标题 + 频道网格 -->
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                <com.github.tvbox.osc.player.MyVideoView
+                    android:id="@+id/live_preview_video"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent" />
 
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="64dp"
+                    android:layout_gravity="top"
+                    android:background="@drawable/mobile_bg_player_top" />
+
+                <!-- 左上角：台标 + 频道名 -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="42dp"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="top"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:paddingLeft="12dp"
+                    android:paddingLeft="10dp"
+                    android:paddingTop="8dp"
                     android:paddingRight="10dp">
 
-                    <TextView
-                        android:id="@+id/tv_group_name"
+                    <FrameLayout
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
+                        android:background="@drawable/mobile_bg_logo_box"
+                        android:padding="3dp">
+
+                        <TextView
+                            android:id="@+id/tv_live_logo_fallback"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:gravity="center"
+                            android:includeFontPadding="false"
+                            android:singleLine="true"
+                            android:textColor="@color/mobile_text_primary"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:id="@+id/iv_live_logo"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@string/mobile_app_name"
+                            android:scaleType="fitCenter" />
+                    </FrameLayout>
+
+                    <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:ellipsize="end"
-                        android:singleLine="true"
-                        android:textColor="@color/mobile_text_primary"
-                        android:textSize="15sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tv_group_count"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
                         android:layout_marginLeft="8dp"
-                        android:singleLine="true"
-                        android:textColor="@color/mobile_text_secondary"
-                        android:textSize="12sp" />
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tv_live_channel_name"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:shadowColor="#99000000"
+                            android:shadowDx="0"
+                            android:shadowDy="1"
+                            android:shadowRadius="3"
+                            android:singleLine="true"
+                            android:textColor="@color/mobile_white"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tv_live_channel_sub"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="1dp"
+                            android:ellipsize="end"
+                            android:shadowColor="#99000000"
+                            android:shadowDx="0"
+                            android:shadowDy="1"
+                            android:shadowRadius="3"
+                            android:singleLine="true"
+                            android:textColor="#CCFFFFFF"
+                            android:textSize="11sp" />
+                    </LinearLayout>
                 </LinearLayout>
 
+                <TextView
+                    android:id="@+id/tv_live_preview_tip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:background="@drawable/mobile_bg_overlay_pill"
+                    android:paddingLeft="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingRight="10dp"
+                    android:paddingBottom="4dp"
+                    android:textColor="@color/mobile_white"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/iv_live_fullscreen"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_gravity="bottom|right"
+                    android:layout_margin="8dp"
+                    android:background="@drawable/mobile_bg_circle"
+                    android:contentDescription="@string/mobile_fullscreen"
+                    android:padding="8dp"
+                    android:src="@drawable/ic_mobile_fullscreen" />
+            </com.luoqi.mobile.widget.MobileAspectFrameLayout>
+
+            <!-- 下方：左侧分组 + 右侧频道列表 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="horizontal">
+
+                <!-- 左侧分组栏 -->
                 <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/rv_channels"
-                    android:layout_width="match_parent"
-                    android:layout_height="0dp"
-                    android:layout_weight="1"
+                    android:id="@+id/rv_groups"
+                    android:layout_width="96dp"
+                    android:layout_height="match_parent"
+                    android:background="@color/mobile_live_group_bg"
                     android:clipToPadding="false"
                     android:overScrollMode="never"
-                    android:paddingLeft="6dp"
-                    android:paddingRight="6dp"
+                    android:paddingTop="4dp"
                     android:paddingBottom="10dp" />
+
+                <!-- 右侧：分组标题 + 单列频道列表 -->
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingLeft="12dp"
+                        android:paddingRight="10dp">
+
+                        <TextView
+                            android:id="@+id/tv_group_name"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:singleLine="true"
+                            android:textColor="@color/mobile_text_primary"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tv_group_count"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="8dp"
+                            android:singleLine="true"
+                            android:textColor="@color/mobile_text_secondary"
+                            android:textSize="12sp" />
+                    </LinearLayout>
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/rv_channels"
+                        android:layout_width="match_parent"
+                        android:layout_height="0dp"
+                        android:layout_weight="1"
+                        android:clipToPadding="false"
+                        android:overScrollMode="never"
+                        android:paddingLeft="6dp"
+                        android:paddingRight="6dp"
+                        android:paddingBottom="10dp" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 

@@ -433,6 +433,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             }
         });
         initExtendedViews();
+        applyControlLock();
     }
 
     /** 绑定底部功能栏与弹幕/字幕视图。 */
@@ -688,9 +689,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private void applyControlLock() {
         setControlsVisible(!controlsLocked);
         if (ivLock != null) {
+            // 未锁定（可操作）显示开锁图标，锁定后显示闭锁图标
             ivLock.setImageResource(controlsLocked
-                    ? R.drawable.ic_mobile_unlock
-                    : R.drawable.ic_mobile_lock);
+                    ? R.drawable.ic_mobile_lock
+                    : R.drawable.ic_mobile_unlock);
         }
     }
 

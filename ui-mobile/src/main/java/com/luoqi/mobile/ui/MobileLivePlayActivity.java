@@ -16,7 +16,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -32,6 +31,7 @@ import com.luoqi.mobile.adapter.EpgAdapter;
 import com.luoqi.mobile.adapter.LiveChannelAdapter;
 import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.util.MobileEpgHelper;
+import com.luoqi.mobile.util.MobileLiveLogoHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
 
@@ -314,16 +314,21 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                     channels = list == null ? new ArrayList<LiveChannelItem>() : list;
                     channelIndex = 0;
                     if (groupAdapter != null) groupAdapter.setSelectedIndex(position);
-                    if (drawerChannelAdapter != null) drawerChannelAdapter.setData(channels);
+                    if (drawerChannelAdapter != null) {
+                        drawerChannelAdapter.setData(channels);
+                        drawerChannelAdapter.setSelectedIndex(0);
+                    }
                 }
             });
         }
         if (rvLiveChannels != null) {
             drawerChannelAdapter = new LiveChannelAdapter();
-            rvLiveChannels.setLayoutManager(new GridLayoutManager(this, 2));
+            rvLiveChannels.setLayoutManager(new LinearLayoutManager(this));
             rvLiveChannels.setAdapter(drawerChannelAdapter);
+            drawerChannelAdapter.setLogoPattern(MobileLiveLogoHelper.readLogoPattern());
             if (groupIndex >= 0 && groupIndex < groups.size()) {
                 drawerChannelAdapter.setData(groups.get(groupIndex).getLiveChannels());
+                drawerChannelAdapter.setSelectedIndex(channelIndex);
             }
             drawerChannelAdapter.setOnItemClickListener(new LiveChannelAdapter.OnItemClickListener() {
                 @Override
@@ -333,6 +338,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                     List<LiveChannelGroup> groups = ApiConfig.get().getChannelGroupList();
                     if (groupIndex >= 0 && groupIndex < groups.size()) {
                         channelIndex = position;
+                        if (drawerChannelAdapter != null) drawerChannelAdapter.setSelectedIndex(position);
                         playChannel();
                     }
                 }
