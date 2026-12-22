@@ -1,45 +1,60 @@
 package com.luoqi.mobile.ui.fragment;
 
+import android.content.Context;
 import android.content.DialogInterface;
+import android.graphics.Typeface;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.github.tvbox.osc.api.ApiConfig;
 import com.github.tvbox.osc.bean.LiveChannelGroup;
 import com.github.tvbox.osc.bean.LiveChannelItem;
+import com.github.tvbox.osc.util.HawkConfig;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.LiveChannelAdapter;
 import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.ui.MobileLivePlayActivity;
+import com.luoqi.mobile.util.MobileLiveHelper;
+import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
-
-import android.os.Handler;
-import android.os.Looper;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 手机端直播页：左侧分组、右侧频道列表；点击频道进入全屏直播播放。
+ * 手机端直播页：左侧分组、右侧频道网格；直播源加载逻辑对齐 TV 端（含代理直播源二次解析）。
  */
 public class MobileLiveFragment extends Fragment {
     private RecyclerView rvGroups;
     private RecyclerView rvChannels;
     private View liveContent;
     private TextView tvStatus;
+    private TextView tvGroupName;
+    private TextView tvGroupCount;
 
     private LiveGroupAdapter groupAdapter;
     private LiveChannelAdapter channelAdapter;
@@ -62,6 +77,14 @@ public class MobileLiveFragment extends Fragment {
         tvStatus = view.findViewById(R.id.tv_status);
         rvGroups = view.findViewById(R.id.rv_groups);
         rvChannels = view.findViewById(R.id.rv_channels);
+        tvGroupName = view.findViewById(R.id.tv_group_name);
+        tvGroupCount = view.findViewById(R.id.tv_group_count);
+
+        int iconColor = ContextCompat.getColor(requireContext(), R.color.mobile_text_primary);
+        View reload = view.findViewById(R.id.tv_live_reload);
+        if (reload instanceof ImageView) ((ImageView) reload).setColorFilter(iconColor);
+        View liveSettings = view.findViewById(R.id.tv_live_settings);
+        if (liveSettings instanceof ImageView) ((ImageView) liveSettings).setColorFilter(iconColor);
 
         groupAdapter = new LiveGroupAdapter();
         rvGroups.setLayoutManager(new LinearLayoutManager(getContext()));
@@ -81,7 +104,7 @@ public class MobileLiveFragment extends Fragment {
         });
 
         channelAdapter = new LiveChannelAdapter();
-        rvChannels.setLayoutManager(new LinearLayoutManager(getContext()));
+        rvChannels.setLayoutManager(new GridLayoutManager(getContext(), 2));
         rvChannels.setAdapter(channelAdapter);
         channelAdapter.setOnItemClickListener(new LiveChannelAdapter.OnItemClickListener() {
             @Override
@@ -90,14 +113,12 @@ public class MobileLiveFragment extends Fragment {
             }
         });
 
-        View reload = view.findViewById(R.id.tv_live_reload);
         if (reload != null) reload.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 loadLive(true);
             }
         });
-        View liveSettings = view.findViewById(R.id.tv_live_settings);
         if (liveSettings != null) liveSettings.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -106,57 +127,12 @@ public class MobileLiveFragment extends Fragment {
         });
     }
 
-    /** 直播偏好设置（与播放页设置项共用同一批 Hawk 键）。 */
-    private void showLiveSettings() {
-        final String[] options = {
-                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_TIME, false) ? "隐藏时间" : "显示时间",
-                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_NET_SPEED, false) ? "隐藏网速" : "显示网速",
-                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_RESOLUTION, false) ? "隐藏分辨率" : "显示分辨率",
-                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_CHANNEL_REVERSE, false) ? "关闭换台反转" : "开启换台反转",
-                Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_CROSS_GROUP, false) ? "关闭跨组换台" : "开启跨组换台"
-        };
-        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
-                .setTitle("直播设置")
-                .setItems(options, new android.content.DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(android.content.DialogInterface dialog, int which) {
-                        switch (which) {
-                            case 0:
-                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_TIME,
-                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_TIME, false));
-                                break;
-                            case 1:
-                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_NET_SPEED,
-                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_NET_SPEED, false));
-                                break;
-                            case 2:
-                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_RESOLUTION,
-                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_SHOW_RESOLUTION, false));
-                                break;
-                            case 3:
-                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_CHANNEL_REVERSE,
-                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_CHANNEL_REVERSE, false));
-                                break;
-                            case 4:
-                                com.orhanobut.hawk.Hawk.put(com.github.tvbox.osc.util.HawkConfig.LIVE_CROSS_GROUP,
-                                        !com.orhanobut.hawk.Hawk.get(com.github.tvbox.osc.util.HawkConfig.LIVE_CROSS_GROUP, false));
-                                break;
-                            default:
-                                break;
-                        }
-                        MobileUi.toast(getContext(), "直播设置已保存");
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
-    }
-
     @Override
     public void onResume() {
         super.onResume();
         if (!loadedOnce) {
             loadLive(false);
-        } else if (ApiConfig.get().shouldReloadLiveConfig()) {
+        } else if (ApiConfig.get().shouldReloadLiveConfig() || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
             loadLive(false);
         }
     }
@@ -167,7 +143,7 @@ public class MobileLiveFragment extends Fragment {
         if (!hidden) {
             if (!loadedOnce) {
                 loadLive(false);
-            } else if (ApiConfig.get().shouldReloadLiveConfig()) {
+            } else if (ApiConfig.get().shouldReloadLiveConfig() || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
                 loadLive(false);
             }
         }
@@ -176,41 +152,40 @@ public class MobileLiveFragment extends Fragment {
     private void loadLive(boolean force) {
         if (loading) return;
         List<LiveChannelGroup> existing = ApiConfig.get().getChannelGroupList();
-        if (!force && !existing.isEmpty() && !ApiConfig.get().shouldReloadLiveConfig()) {
-            bindGroups();
+        if (!force && loadedOnce && MobileLiveHelper.hasUsableGroups(existing)
+                && !ApiConfig.get().shouldReloadLiveConfig()) {
+            bindGroups(existing);
             return;
         }
         loading = true;
-        showStatus("正在加载直播源…");
-        ApiConfig.get().loadLiveConfig(!force, new ApiConfig.LoadConfigCallback() {
+        showStatus(force ? "正在刷新直播源…" : "正在加载直播源…");
+        MobileLiveHelper.load(!force, new MobileLiveHelper.Callback() {
             @Override
-            public void success() {
+            public void onSuccess(final List<LiveChannelGroup> list) {
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
                         loading = false;
                         if (!isAdded() || getView() == null) return;
-                        bindGroups();
+                        bindGroups(list);
                     }
                 });
             }
 
             @Override
-            public void notice(String msg) {
-            }
-
-            @Override
-            public void error(final String msg) {
+            public void onError(final String msg) {
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
                         loading = false;
                         if (!isAdded() || getView() == null) return;
                         List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
-                        if (!list.isEmpty()) {
-                            bindGroups();
+                        if (MobileLiveHelper.hasUsableGroups(list)) {
+                            bindGroups(list);
                         } else {
-                            showStatus("直播源加载失败：" + (TextUtils.isEmpty(msg) ? "未知错误" : msg));
+                            loadedOnce = false;
+                            showStatus("直播源加载失败：" + (TextUtils.isEmpty(msg) ? "未知错误" : msg)
+                                    + "\n请检查设置中的直播接口地址后点击右上角刷新");
                         }
                     }
                 });
@@ -218,9 +193,9 @@ public class MobileLiveFragment extends Fragment {
         });
     }
 
-    private void bindGroups() {
+    private void bindGroups(List<LiveChannelGroup> list) {
         groups.clear();
-        groups.addAll(ApiConfig.get().getChannelGroupList());
+        if (list != null) groups.addAll(list);
         if (groups.isEmpty()) {
             loadedOnce = false;
             showStatus("暂无直播源，请在「设置」中填写直播接口地址");
@@ -241,9 +216,225 @@ public class MobileLiveFragment extends Fragment {
         LiveChannelGroup group = groups.get(index);
         List<LiveChannelItem> channels = group.getLiveChannels();
         channelAdapter.setData(channels);
+        if (tvGroupName != null) {
+            tvGroupName.setText(TextUtils.isEmpty(group.getGroupName()) ? "直播分组" : group.getGroupName());
+        }
+        if (tvGroupCount != null) {
+            int count = channels == null ? 0 : channels.size();
+            tvGroupCount.setText(count + "个频道");
+        }
         if (save) {
             ApiConfig.setLiveGroupIndex(index);
         }
+    }
+
+    /** 直播设置底部弹层：直播源切换 + 播放偏好（与播放页共用同一批 Hawk 键）。 */
+    private void showLiveSettings() {
+        if (getContext() == null) return;
+        final Context ctx = requireContext();
+        LinearLayout root = new LinearLayout(ctx);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundResource(R.drawable.mobile_bg_sheet_top);
+        root.setPadding(0, 0, 0, MobileUi.dp(ctx, 18));
+
+        View handle = new View(ctx);
+        handle.setBackgroundResource(R.drawable.mobile_bg_sheet_handle);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(MobileUi.dp(ctx, 36), MobileUi.dp(ctx, 4));
+        hp.gravity = Gravity.CENTER_HORIZONTAL;
+        hp.topMargin = MobileUi.dp(ctx, 8);
+        root.addView(handle, hp);
+
+        TextView title = new TextView(ctx);
+        title.setText("直播设置");
+        title.setTextColor(color(ctx, R.color.mobile_sheet_text_primary));
+        title.setTextSize(16);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setPadding(MobileUi.dp(ctx, 16), MobileUi.dp(ctx, 12), MobileUi.dp(ctx, 16), MobileUi.dp(ctx, 4));
+        root.addView(title);
+
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout content = new LinearLayout(ctx);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(MobileUi.dp(ctx, 16), 0, MobileUi.dp(ctx, 16), 0);
+        scroll.addView(content);
+
+        // 直播源切换（多源配置）
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        final JsonArray liveSources = readLiveSources();
+        if (liveSources != null && liveSources.size() > 0) {
+            content.addView(sectionTitle(ctx, "直播源"));
+            int current = ApiConfig.getLiveGroupIndex();
+            for (int i = 0; i < liveSources.size(); i++) {
+                String name = "线路" + (i + 1);
+                try {
+                    JsonObject obj = liveSources.get(i).getAsJsonObject();
+                    if (obj.has("name") && !obj.get("name").isJsonNull()) {
+                        name = obj.get("name").getAsString();
+                    }
+                } catch (Throwable ignored) {
+                }
+                final int position = i;
+                LinearLayout row = new LinearLayout(ctx);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setBackgroundResource(R.drawable.mobile_bg_sheet_item);
+                row.setPadding(MobileUi.dp(ctx, 12), MobileUi.dp(ctx, 12), MobileUi.dp(ctx, 12), MobileUi.dp(ctx, 12));
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                rp.topMargin = MobileUi.dp(ctx, 8);
+                row.setLayoutParams(rp);
+
+                TextView nameView = new TextView(ctx);
+                nameView.setText(name);
+                nameView.setTextColor(color(ctx, R.color.mobile_sheet_text_primary));
+                nameView.setTextSize(14);
+                nameView.setSingleLine(true);
+                nameView.setEllipsize(TextUtils.TruncateAt.END);
+                row.addView(nameView, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+                TextView tag = new TextView(ctx);
+                boolean selected = position == current;
+                tag.setText(selected ? "当前" : "切换");
+                tag.setTextColor(color(ctx, selected ? R.color.mobile_primary : R.color.mobile_sheet_text_sub));
+                tag.setTextSize(12);
+                row.addView(tag);
+
+                row.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View v) {
+                        if (dialogRef[0] != null) dialogRef[0].dismiss();
+                        switchLiveSource(position, liveSources);
+                    }
+                });
+                content.addView(row);
+            }
+        }
+
+        content.addView(sectionTitle(ctx, "偏好设置"));
+        addSwitchRow(content, ctx, "显示时间", HawkConfig.LIVE_SHOW_TIME, false);
+        addSwitchRow(content, ctx, "显示网速", HawkConfig.LIVE_SHOW_NET_SPEED, false);
+        addSwitchRow(content, ctx, "显示分辨率", HawkConfig.LIVE_SHOW_RESOLUTION, false);
+        addSwitchRow(content, ctx, "频道换台反转", HawkConfig.LIVE_CHANNEL_REVERSE, false);
+        addSwitchRow(content, ctx, "跨分组换台", HawkConfig.LIVE_CROSS_GROUP, false);
+
+        root.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final AlertDialog dialog = MobileUi.bottomSheet(ctx, root);
+        dialogRef[0] = dialog;
+    }
+
+    private TextView sectionTitle(Context ctx, String text) {
+        TextView tv = new TextView(ctx);
+        tv.setText(text);
+        tv.setTextColor(color(ctx, R.color.mobile_sheet_text_sub));
+        tv.setTextSize(12);
+        tv.setTypeface(null, Typeface.BOLD);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = MobileUi.dp(ctx, 14);
+        lp.bottomMargin = MobileUi.dp(ctx, 2);
+        tv.setLayoutParams(lp);
+        return tv;
+    }
+
+    private void addSwitchRow(LinearLayout parent, Context ctx, String title, final String key, boolean def) {
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackgroundResource(R.drawable.mobile_bg_sheet_item);
+        row.setPadding(MobileUi.dp(ctx, 12), MobileUi.dp(ctx, 8), MobileUi.dp(ctx, 12), MobileUi.dp(ctx, 8));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rp.topMargin = MobileUi.dp(ctx, 8);
+        row.setLayoutParams(rp);
+
+        TextView label = new TextView(ctx);
+        label.setText(title);
+        label.setTextColor(color(ctx, R.color.mobile_sheet_text_primary));
+        label.setTextSize(14);
+        row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        final Switch sw = new Switch(ctx);
+        sw.setChecked(MobilePrefs.getBool(key, def));
+        sw.setThumbResource(R.drawable.setting_switch_thumb);
+        sw.setTrackResource(R.drawable.setting_switch_track);
+        sw.setClickable(false);
+        sw.setFocusable(false);
+        row.addView(sw);
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                boolean next = !sw.isChecked();
+                sw.setChecked(next);
+                Hawk.put(key, next);
+            }
+        });
+        parent.addView(row);
+    }
+
+    private JsonArray readLiveSources() {
+        try {
+            Object value = Hawk.get(HawkConfig.LIVE_GROUP_LIST, new JsonArray());
+            if (value instanceof JsonArray) return (JsonArray) value;
+            if (value instanceof String && !TextUtils.isEmpty((String) value)) {
+                return com.google.gson.JsonParser.parseString((String) value).getAsJsonArray();
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private void switchLiveSource(int position, JsonArray liveSources) {
+        if (liveSources == null || position < 0 || position >= liveSources.size()) return;
+        if (position == ApiConfig.getLiveGroupIndex()) {
+            MobileUi.toast(getContext(), "当前已是该直播源");
+            return;
+        }
+        try {
+            JsonObject obj = liveSources.get(position).getAsJsonObject();
+            ApiConfig.setLiveGroupIndex(position);
+            ApiConfig.get().loadLiveApi(obj);
+            loading = true;
+            loadedOnce = false;
+            showStatus("正在加载直播源…");
+            MobileLiveHelper.resolveLoadedGroups(new MobileLiveHelper.Callback() {
+                @Override
+                public void onSuccess(final List<LiveChannelGroup> list) {
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            loading = false;
+                            if (!isAdded() || getView() == null) return;
+                            bindGroups(list);
+                        }
+                    });
+                }
+
+                @Override
+                public void onError(final String msg) {
+                    mainHandler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            loading = false;
+                            if (!isAdded() || getView() == null) return;
+                            List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
+                            if (MobileLiveHelper.hasUsableGroups(list)) {
+                                bindGroups(list);
+                            } else {
+                                showStatus("直播源加载失败：" + (TextUtils.isEmpty(msg) ? "未知错误" : msg));
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Throwable t) {
+            MobileUi.toast(getContext(), "切换直播源失败");
+        }
+    }
+
+    private int color(Context ctx, int resId) {
+        return ContextCompat.getColor(ctx, resId);
     }
 
     private void showPasswordDialog(final LiveChannelGroup group, final int position, final String password) {

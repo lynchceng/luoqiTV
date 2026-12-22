@@ -28,6 +28,12 @@ public class VideoGridAdapter extends RecyclerView.Adapter<VideoGridAdapter.VH> 
 
     private final List<Movie.Video> data = new ArrayList<>();
     private OnItemClickListener listener;
+    private int fixedWidthDp = 0;
+
+    /** 横向推荐位使用固定卡片宽度，避免 item 的 match_parent 撑满整屏。 */
+    public void setFixedWidthDp(int dp) {
+        this.fixedWidthDp = dp;
+    }
 
     public void setOnItemClickListener(OnItemClickListener listener) {
         this.listener = listener;
@@ -54,6 +60,11 @@ public class VideoGridAdapter extends RecyclerView.Adapter<VideoGridAdapter.VH> 
     @Override
     public VH onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
         View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_mobile_video, parent, false);
+        if (fixedWidthDp > 0) {
+            ViewGroup.LayoutParams lp = view.getLayoutParams();
+            lp.width = MobileUi.dp(parent.getContext(), fixedWidthDp);
+            view.setLayoutParams(lp);
+        }
         return new VH(view);
     }
 

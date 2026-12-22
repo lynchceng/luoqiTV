@@ -16,6 +16,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
+import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -308,14 +309,18 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                 @Override
                 public void onItemClick(int position) {
                     if (position < 0 || position >= groups.size()) return;
+                    groupIndex = position;
                     List<LiveChannelItem> list = groups.get(position).getLiveChannels();
-                    if (drawerChannelAdapter != null) drawerChannelAdapter.setData(list);
+                    channels = list == null ? new ArrayList<LiveChannelItem>() : list;
+                    channelIndex = 0;
+                    if (groupAdapter != null) groupAdapter.setSelectedIndex(position);
+                    if (drawerChannelAdapter != null) drawerChannelAdapter.setData(channels);
                 }
             });
         }
         if (rvLiveChannels != null) {
             drawerChannelAdapter = new LiveChannelAdapter();
-            rvLiveChannels.setLayoutManager(new LinearLayoutManager(this));
+            rvLiveChannels.setLayoutManager(new GridLayoutManager(this, 2));
             rvLiveChannels.setAdapter(drawerChannelAdapter);
             if (groupIndex >= 0 && groupIndex < groups.size()) {
                 drawerChannelAdapter.setData(groups.get(groupIndex).getLiveChannels());

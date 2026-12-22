@@ -80,17 +80,20 @@
                         android:orientation="vertical"
                         android:paddingBottom="12dp">
 
+                        <!-- 单区块标题：主页推荐（站点推荐/观看历史/豆瓣热播）时展示 -->
                         <TextView
-                            android:id="@+id/tv_hot_title"
+                            android:id="@+id/tv_grid_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginLeft="12dp"
-                            android:layout_marginTop="10dp"
-                            android:text="为你推荐"
+                            android:layout_marginLeft="14dp"
+                            android:layout_marginTop="8dp"
+                            android:layout_marginBottom="4dp"
                             android:textColor="@color/mobile_text_primary"
                             android:textSize="15sp"
-                            android:textStyle="bold" />
+                            android:textStyle="bold"
+                            android:visibility="gone" />
 
+                        <!-- 推荐横向列表（首页推荐多行显示=否时使用） -->
                         <androidx.recyclerview.widget.RecyclerView
                             android:id="@+id/rv_hot"
                             android:layout_width="match_parent"
@@ -101,17 +104,7 @@
                             android:paddingRight="6dp"
                             android:visibility="gone" />
 
-                        <TextView
-                            android:id="@+id/tv_grid_title"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginLeft="12dp"
-                            android:layout_marginTop="14dp"
-                            android:text="全部影片"
-                            android:textColor="@color/mobile_text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-
+                        <!-- 影片网格（分类列表 / 推荐多行网格共用，只展示一类数据） -->
                         <androidx.recyclerview.widget.RecyclerView
                             android:id="@+id/rv_grid"
                             android:layout_width="match_parent"
