@@ -15,6 +15,14 @@
 
     <style name="MobileTheme" parent="MobileTheme.Base" />
 
+    <!-- 手机端弹窗主题：浅色弹窗，避免使用默认深色 Dialog 导致黑底黑字/黑屏 -->
+    <style name="MobileTheme.Dialog" parent="Theme.AppCompat.Light.Dialog">
+        <item name="colorPrimary">@color/mobile_primary</item>
+        <item name="colorAccent">@color/mobile_primary</item>
+        <item name="android:textColorPrimary">@color/mobile_text_primary</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
     <!-- 手机端播放页/直播页主题：播放器始终黑底，不随配色风格变化 -->
     <style name="MobileTheme.Player" parent="Theme.AppCompat.NoActionBar">
         <item name="colorPrimary">@color/mobile_primary</item>

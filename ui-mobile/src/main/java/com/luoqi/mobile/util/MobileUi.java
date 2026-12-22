@@ -3,6 +3,7 @@ package com.luoqi.mobile.util;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -12,11 +13,13 @@ import android.os.Looper;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
@@ -129,6 +132,11 @@ public final class MobileUi {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 4));
+        // 弹窗内容自带圆角主题背景，避免系统默认深色窗口背景在浅色模式下出现黑屏/黑底。
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(context.getResources().getColor(R.color.mobile_panel_bg));
+        bg.setCornerRadius(dp(context, 16));
+        root.setBackgroundDrawable(bg);
 
         if (!TextUtils.isEmpty(title)) {
             TextView tv = new TextView(context);
@@ -208,7 +216,9 @@ public final class MobileUi {
     /** 显示弹窗并约束宽度为「屏宽 - 32dp」，防止内容/按钮被裁切。 */
     private static AlertDialog showDialog(Context context, View content) {
         try {
-            AlertDialog dialog = new AlertDialog.Builder(context)
+            // 使用独立的 DayNight 弹窗主题，避免 Activity 主题变化导致弹窗窗口背景变黑。
+            Context dialogContext = new ContextThemeWrapper(context, R.style.MobileTheme_Dialog);
+            AlertDialog dialog = new AlertDialog.Builder(dialogContext)
                     .setView(content, 0, 0, 0, 0)
                     .create();
             dialog.setCanceledOnTouchOutside(true);
@@ -216,6 +226,7 @@ public final class MobileUi {
             try {
                 Window window = dialog.getWindow();
                 if (window != null) {
+                    window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
                     int margin = dp(context, 10);
                     int width = context.getResources().getDisplayMetrics().widthPixels - margin * 2;
                     window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
@@ -447,6 +458,21 @@ public final class MobileUi {
             }
         }));
         holder.dialog = showDialog(context, root);
+        if (holder.dialog != null) {
+            // 输入弹窗关闭时主动收起键盘，避免键盘残留把设置页压缩/遮挡。
+            holder.dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override
+                public void onDismiss(DialogInterface d) {
+                    try {
+                        InputMethodManager imm = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+                        if (imm != null) {
+                            imm.hideSoftInputFromWindow(edit.getWindowToken(), 0);
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        }
     }
 
     /** 单选弹窗（两列网格，点击即选中）。 */

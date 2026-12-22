@@ -119,10 +119,20 @@ public class MobileSettingsFragment extends Fragment {
     private void buildSettings() {
         if (container == null || !isAdded()) return;
         container.removeAllViews();
-        if (settingsView == VIEW_DETAIL) {
-            buildModuleDetail(currentModule);
-        } else {
-            buildModuleList();
+        try {
+            if (settingsView == VIEW_DETAIL) {
+                buildModuleDetail(currentModule);
+            } else {
+                buildModuleList();
+            }
+        } catch (Throwable t) {
+            // 兜底：任何构建异常都不能让设置页只显示半截内容或整页空白。
+            try {
+                container.removeAllViews();
+                container.addView(MobileSettingRow.row(requireContext(), "设置页加载异常",
+                        String.valueOf(t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage()), null));
+            } catch (Throwable ignored) {
+            }
         }
     }
 

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 手机端深色弹窗主题 -->
+    <style name="MobileTheme.Dialog" parent="Theme.AppCompat.Dialog">
+        <item name="colorPrimary">@color/mobile_primary</item>
+        <item name="colorAccent">@color/mobile_primary</item>
+        <item name="android:textColorPrimary">@color/mobile_text_primary</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+</resources>

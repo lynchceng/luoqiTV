@@ -2,6 +2,7 @@ package com.luoqi.mobile.ui;
 
 import android.content.Context;
 import android.content.Intent;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -35,6 +36,7 @@ import com.luoqi.mobile.adapter.WordAdapter;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileSearchHelper;
 import com.luoqi.mobile.util.MobileUi;
+import com.lzy.okgo.OkGo;
 import com.orhanobut.hawk.Hawk;
 
 import org.greenrobot.eventbus.EventBus;
@@ -42,6 +44,7 @@ import org.greenrobot.eventbus.Subscribe;
 import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -49,6 +52,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 手机端搜索页：顶部搜索框 + 搜索历史；搜索时左侧为搜索源筛选列表（全部显示 / 各搜索源），右侧为 2 列结果网格。
@@ -56,7 +65,13 @@ import java.util.concurrent.Executors;
 public class MobileSearchActivity extends BaseMobileActivity {
     private static final String EXTRA_TITLE = "title";
     private static final int MAX_HISTORY_SHOW = 12;
-    private static final long SEARCH_TIMEOUT_MS = 25000L;
+    // 与 TV 端搜索调度保持一致：初始 6 个并发，单源 3 秒让出槽位、15 秒超时，线程池最大 12/18/24。
+    private static final int SEARCH_THREAD_COUNT = 6;
+    private static final int SEARCH_MAX_THREAD_COUNT = Build.VERSION.SDK_INT >= 35 ? 24
+            : Build.VERSION.SDK_INT >= 30 ? 18 : 12;
+    private static final long SEARCH_NEXT_BATCH_MS = 3000L;
+    private static final long SEARCH_PUMP_MS = 2000L;
+    private static final long SEARCH_SITE_TIMEOUT_MS = 15000L;
 
     private EditText etSearch;
     private RecyclerView rvHistory;
@@ -79,11 +94,17 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private final List<SourceBean> visibleSources = new ArrayList<>();
     private final List<Movie.Video> results = new ArrayList<>();
     private final Map<String, List<Movie.Video>> sourceResults = new HashMap<>();
-    private final Set<String> seenIds = new HashSet<>();
     private final Set<String> finishedSources = new HashSet<>();
+    private final Set<String> pendingSearchKeys = Collections.synchronizedSet(new HashSet<String>());
+    private final List<SourceBean> waitingSearchTasks = Collections.synchronizedList(new ArrayList<SourceBean>());
+    private final Set<String> startedSearchKeys = Collections.synchronizedSet(new HashSet<String>());
+    private final Set<String> releasedSearchKeys = Collections.synchronizedSet(new HashSet<String>());
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ExecutorService searchExecutor;
-    private String currentToken = "";
+    private ScheduledExecutorService searchTimeoutExecutor;
+    private final AtomicInteger searchTokenSeq = new AtomicInteger(0);
+    private volatile String currentToken = "";
+    private volatile String currentSearchWord = "";
     private String selectedSourceKey = null;
     private int pendingCount = 0;
     private int totalSources = 0;
@@ -96,14 +117,6 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private TextView btnFastSearch;
     private boolean thumbView;
     private boolean fastSearch;
-
-    private final Runnable timeoutRunnable = new Runnable() {
-        @Override
-        public void run() {
-            pendingCount = 0;
-            finishSearch();
-        }
-    };
 
     public static Intent createIntent(Context context, String title) {
         Intent intent = new Intent(context, MobileSearchActivity.class);
@@ -379,20 +392,36 @@ public class MobileSearchActivity extends BaseMobileActivity {
         etSearch.setSelection(wd.length());
         HistoryHelper.setSearchHistory(wd);
 
-        handler.removeCallbacks(timeoutRunnable);
-        shutdownExecutor();
+        shutdownSearch();
 
         results.clear();
-        seenIds.clear();
         finishedSources.clear();
         sourceResults.clear();
         selectedSourceKey = null;
         resultAdapter.setData(new ArrayList<Movie.Video>());
-        currentToken = String.valueOf(System.currentTimeMillis());
+        currentSearchWord = wd;
+        currentToken = String.valueOf(searchTokenSeq.incrementAndGet());
+
+        synchronized (pendingSearchKeys) {
+            pendingSearchKeys.clear();
+        }
+        synchronized (waitingSearchTasks) {
+            waitingSearchTasks.clear();
+        }
+        startedSearchKeys.clear();
+        releasedSearchKeys.clear();
 
         sources.clear();
         HashMap<String, String> selected = MobileSearchHelper.getSourcesForSearch();
-        for (SourceBean bean : ApiConfig.get().getSearchSourceBeanList()) {
+        // 与 TV 端一致：遍历全部源（首页源置顶），过滤不可搜索与未勾选的源，
+        // 避免缓存列表或顺序差异导致可搜索源数量比 TV 少。
+        List<SourceBean> allSources = new ArrayList<>(ApiConfig.get().getSourceBeanList());
+        SourceBean home = ApiConfig.get().getHomeSourceBean();
+        if (home != null) {
+            allSources.remove(home);
+            allSources.add(0, home);
+        }
+        for (SourceBean bean : allSources) {
             if (bean == null || !bean.isSearchable()) continue;
             if (selected != null && !selected.isEmpty() && !selected.containsKey(bean.getKey())) continue;
             sources.add(bean);
@@ -411,24 +440,18 @@ public class MobileSearchActivity extends BaseMobileActivity {
         }
         totalSources = sources.size();
         pendingCount = totalSources;
+        for (SourceBean bean : sources) {
+            pendingSearchKeys.add(bean.getKey());
+            waitingSearchTasks.add(bean);
+        }
         updateResultCount();
         showStatus("正在搜索…");
 
         final String token = currentToken;
-        searchExecutor = Executors.newFixedThreadPool(Math.min(4, sources.size()));
-        for (final SourceBean bean : sources) {
-            searchExecutor.execute(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        sourceViewModel.getSearch(bean.getKey(), wd, token);
-                    } catch (Throwable th) {
-                        // 单个源异常不影响整体搜索，超时兜底会结束搜索
-                    }
-                }
-            });
-        }
-        handler.postDelayed(timeoutRunnable, SEARCH_TIMEOUT_MS);
+        searchExecutor = createSearchExecutor();
+        searchTimeoutExecutor = Executors.newSingleThreadScheduledExecutor();
+        startNextSearchBatch(token);
+        startSearchPump(token);
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -436,23 +459,23 @@ public class MobileSearchActivity extends BaseMobileActivity {
         if (event == null || event.type != RefreshEvent.TYPE_SEARCH_RESULT) return;
         AbsXml absXml = event.obj instanceof AbsXml ? (AbsXml) event.obj : null;
         if (absXml == null) return;
-        if (TextUtils.isEmpty(currentToken) || !currentToken.equals(absXml.searchToken)) return;
+        if (!isCurrentToken(absXml.searchToken)) return;
         String key = absXml.sourceKey == null ? "" : absXml.sourceKey;
-        if (!finishedSources.add(key)) return;
+        if (!markSearchFinished(key)) return;
+        releaseSearchSlotAndStartNext(key, absXml.searchToken);
         List<Movie.Video> sourceList = new ArrayList<>();
         if (absXml.movie != null && absXml.movie.videoList != null) {
-            for (Movie.Video video : absXml.movie.videoList) {
+            // 与 TV 端一致：单源结果先按相关度排序再追加；不做全局去重，避免 id 为空时误删结果。
+            List<Movie.Video> sorted = MobileSearchHelper.sortSearchResults(absXml.movie.videoList, currentSearchWord);
+            for (Movie.Video video : sorted) {
                 if (video == null) continue;
                 if (video.sourceKey == null) video.sourceKey = key;
-                String id = key + "|" + video.id;
-                if (seenIds.add(id)) {
-                    results.add(video);
-                    sourceList.add(video);
-                }
+                results.add(video);
+                sourceList.add(video);
             }
         }
         sourceResults.put(key, sourceList);
-        if (pendingCount > 0) pendingCount--;
+        pendingCount = pendingSearchKeys.size();
         rebuildSourceFilter();
         updateResultCount();
         if (pendingCount <= 0) {
@@ -460,6 +483,188 @@ public class MobileSearchActivity extends BaseMobileActivity {
         } else {
             refreshDisplayedResults();
         }
+    }
+
+    /* ---------------- 搜索调度（与 TV 端一致的并发/超时策略） ---------------- */
+
+    private ExecutorService createSearchExecutor() {
+        return new ThreadPoolExecutor(0, SEARCH_MAX_THREAD_COUNT, 30L, TimeUnit.SECONDS,
+                new SynchronousQueue<Runnable>());
+    }
+
+    private boolean isCurrentToken(String token) {
+        return !TextUtils.isEmpty(token) && token.equals(currentToken);
+    }
+
+    private boolean isSearchPending(String key, String token) {
+        if (!isCurrentToken(token) || TextUtils.isEmpty(key)) return false;
+        synchronized (pendingSearchKeys) {
+            return pendingSearchKeys.contains(key);
+        }
+    }
+
+    private boolean markSearchFinished(String key) {
+        if (TextUtils.isEmpty(key)) return false;
+        synchronized (pendingSearchKeys) {
+            if (!pendingSearchKeys.remove(key)) return false;
+        }
+        finishedSources.add(key);
+        pendingCount = pendingSearchKeys.size();
+        return true;
+    }
+
+    private boolean releaseSearchSlot(String key, String token) {
+        if (!isCurrentToken(token) || TextUtils.isEmpty(key)) return false;
+        return releasedSearchKeys.add(key);
+    }
+
+    private void releaseSearchSlotAndStartNext(String key, String token) {
+        if (releaseSearchSlot(key, token)) {
+            startNextSearchTask(token);
+        }
+    }
+
+    private int getWaitingSearchCount() {
+        synchronized (waitingSearchTasks) {
+            return waitingSearchTasks.size();
+        }
+    }
+
+    private void startNextSearchBatch(String token) {
+        for (int i = 0; i < SEARCH_THREAD_COUNT; i++) {
+            if (!startNextSearchTask(token)) return;
+        }
+    }
+
+    private boolean startNextSearchTask(String token) {
+        if (!isCurrentToken(token)) return false;
+        SourceBean bean = takeNextSearchTask(token);
+        if (bean == null) return false;
+        if (!submitSearchTask(bean, token, currentSearchWord)) {
+            startedSearchKeys.remove(bean.getKey());
+            synchronized (waitingSearchTasks) {
+                waitingSearchTasks.add(0, bean);
+            }
+            return false;
+        }
+        return true;
+    }
+
+    private SourceBean takeNextSearchTask(String token) {
+        synchronized (waitingSearchTasks) {
+            while (!waitingSearchTasks.isEmpty()) {
+                SourceBean bean = waitingSearchTasks.remove(0);
+                if (bean == null) continue;
+                if (!isSearchPending(bean.getKey(), token) || !startedSearchKeys.add(bean.getKey())) {
+                    continue;
+                }
+                return bean;
+            }
+        }
+        return null;
+    }
+
+    private boolean submitSearchTask(final SourceBean bean, final String token, final String word) {
+        final String key = bean.getKey();
+        if (!isSearchPending(key, token)) return false;
+        if (searchExecutor == null || searchExecutor.isShutdown()) return false;
+        try {
+            searchExecutor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isSearchPending(key, token)) return;
+                    try {
+                        sourceViewModel.getSearch(key, word, token);
+                    } catch (Throwable th) {
+                        handler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!isCurrentToken(token)) return;
+                                if (markSearchFinished(key)) {
+                                    releaseSearchSlotAndStartNext(key, token);
+                                    finishSearchIfDone();
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            return false;
+        }
+        scheduleSearchAdvance(key, token);
+        scheduleSearchTimeout(key, token);
+        return true;
+    }
+
+    private void scheduleSearchAdvance(final String key, final String token) {
+        if (searchTimeoutExecutor == null) return;
+        try {
+            searchTimeoutExecutor.schedule(new Runnable() {
+                @Override
+                public void run() {
+                    handler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!isCurrentToken(token)) return;
+                            if (isSearchPending(key, token) && releaseSearchSlot(key, token)) {
+                                startNextSearchTask(token);
+                            }
+                        }
+                    });
+                }
+            }, SEARCH_NEXT_BATCH_MS, TimeUnit.MILLISECONDS);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void scheduleSearchTimeout(final String key, final String token) {
+        if (searchTimeoutExecutor == null) return;
+        try {
+            searchTimeoutExecutor.schedule(new Runnable() {
+                @Override
+                public void run() {
+                    handler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!isCurrentToken(token)) return;
+                            if (markSearchFinished(key)) {
+                                releaseSearchSlotAndStartNext(key, token);
+                                finishSearchIfDone();
+                            }
+                        }
+                    });
+                }
+            }, SEARCH_SITE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 定时补位：部分源异常/卡住时持续把等待队列中的源补进线程池，避免漏搜。 */
+    private void startSearchPump(final String token) {
+        if (searchTimeoutExecutor == null) return;
+        try {
+            searchTimeoutExecutor.scheduleWithFixedDelay(new Runnable() {
+                @Override
+                public void run() {
+                    handler.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!isCurrentToken(token)) return;
+                            if (getWaitingSearchCount() > 0) {
+                                startNextSearchBatch(token);
+                            }
+                        }
+                    });
+                }
+            }, SEARCH_PUMP_MS, SEARCH_PUMP_MS, TimeUnit.MILLISECONDS);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void finishSearchIfDone() {
+        if (!pendingSearchKeys.isEmpty()) return;
+        finishSearch();
     }
 
     /** 重建左侧筛选栏：只保留有搜索结果的源，无结果时隐藏左栏。 */
@@ -537,7 +742,11 @@ public class MobileSearchActivity extends BaseMobileActivity {
     }
 
     private void finishSearch() {
-        handler.removeCallbacks(timeoutRunnable);
+        shutdownSearchTimeout();
+        try {
+            OkGo.getInstance().cancelTag("search");
+        } catch (Throwable ignored) {
+        }
         shutdownExecutor();
         updateResultCount();
         refreshDisplayedResults();
@@ -549,6 +758,16 @@ public class MobileSearchActivity extends BaseMobileActivity {
         rvResults.setVisibility(View.GONE);
     }
 
+    private void shutdownSearchTimeout() {
+        try {
+            if (searchTimeoutExecutor != null) {
+                searchTimeoutExecutor.shutdownNow();
+                searchTimeoutExecutor = null;
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void shutdownExecutor() {
         try {
             if (searchExecutor != null) {
@@ -557,6 +776,24 @@ public class MobileSearchActivity extends BaseMobileActivity {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    /** 取消当前搜索：停止调度线程、线程池与 OkGo 搜索请求。 */
+    private void shutdownSearch() {
+        shutdownSearchTimeout();
+        shutdownExecutor();
+        try {
+            OkGo.getInstance().cancelTag("search");
+        } catch (Throwable ignored) {
+        }
+        synchronized (pendingSearchKeys) {
+            pendingSearchKeys.clear();
+        }
+        synchronized (waitingSearchTasks) {
+            waitingSearchTasks.clear();
+        }
+        startedSearchKeys.clear();
+        releasedSearchKeys.clear();
     }
 
     private void hideKeyboard() {
@@ -573,7 +810,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
     protected void onDestroy() {
         destroyed = true;
         handler.removeCallbacksAndMessages(null);
-        shutdownExecutor();
+        shutdownSearch();
         try {
             EventBus.getDefault().unregister(this);
         } catch (Throwable ignored) {

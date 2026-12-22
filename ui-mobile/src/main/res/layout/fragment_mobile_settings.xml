@@ -10,6 +10,7 @@
         android:id="@+id/settings_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/setting_bg"
         android:orientation="vertical"
         android:paddingLeft="12dp"
         android:paddingRight="12dp"
