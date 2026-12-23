@@ -275,15 +275,14 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         rvEpgDates = findViewById(R.id.rv_epg_dates);
         rvEpgList = findViewById(R.id.rv_epg_list);
 
-        // 右侧面板宽度自适应：约屏宽 42%，最大 350dp
-        int panelWidth = Math.min(MobileUi.dp(this, 350),
-                (int) (getResources().getDisplayMetrics().widthPixels * 0.42f));
-        for (View panel : new View[]{panelChannels, panelEpg, panelMenu}) {
-            if (panel != null && panel.getLayoutParams() != null) {
-                ViewGroup.LayoutParams lp = panel.getLayoutParams();
-                lp.width = panelWidth;
-                panel.setLayoutParams(lp);
-            }
+        // 面板宽度在布局完成后按真实横屏尺寸计算（onCreate 时方向未切换完成，widthPixels 可能仍是竖屏值）
+        if (panelChannels != null) {
+            panelChannels.post(new Runnable() {
+                @Override
+                public void run() {
+                    applyPanelWidth();
+                }
+            });
         }
 
         // 状态叠加
@@ -420,17 +419,65 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
     }
 
+    /**
+     * 计算右侧半透明面板宽度：取屏幕长边（横屏宽）的 45%，约束在 300~460dp 之间，
+     * 保证左侧分组列 + 右侧频道列都有足够空间，频道名与台标完整显示、不被裁切。
+     * 用 Display 真实尺寸而非 onCreate 阶段可能仍为竖屏的 resources.widthPixels。
+     */
+    private void applyPanelWidth() {
+        if (panelChannels == null) return;
+        int longSide;
+        try {
+            android.util.DisplayMetrics dm = new android.util.DisplayMetrics();
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                getDisplay().getRealMetrics(dm);
+            } else {
+                getWindowManager().getDefaultDisplay().getRealMetrics(dm);
+            }
+            longSide = Math.max(dm.widthPixels, dm.heightPixels);
+        } catch (Throwable t) {
+            longSide = Math.max(getResources().getDisplayMetrics().widthPixels,
+                    getResources().getDisplayMetrics().heightPixels);
+        }
+        int minW = MobileUi.dp(this, 300);
+        int maxW = MobileUi.dp(this, 460);
+        int target = (int) (longSide * 0.45f);
+        if (target < minW) target = minW;
+        if (target > maxW) target = maxW;
+        for (View panel : new View[]{panelChannels, panelEpg, panelMenu}) {
+            if (panel != null && panel.getLayoutParams() != null) {
+                ViewGroup.LayoutParams lp = panel.getLayoutParams();
+                if (lp.width != target) {
+                    lp.width = target;
+                    panel.setLayoutParams(lp);
+                }
+            }
+        }
+    }
+
+    /** 面板打开时淡化底层顶栏/底栏，避免文字透过半透明面板与面板标题重叠。 */
+    private void setOverlayDimmed(boolean dimmed) {
+        float alpha = dimmed ? 0.22f : 1f;
+        View top = findViewById(R.id.live_top);
+        View bottom = findViewById(R.id.live_bottom);
+        if (top != null) top.setAlpha(alpha);
+        if (bottom != null) bottom.setAlpha(alpha);
+    }
+
     /** 统一收起全部右侧面板与遮罩。 */
     private void hideAllPanels() {
         if (panelChannels != null) panelChannels.setVisibility(View.GONE);
         if (panelEpg != null) panelEpg.setVisibility(View.GONE);
         if (panelMenu != null) panelMenu.setVisibility(View.GONE);
         if (panelScrim != null) panelScrim.setVisibility(View.GONE);
+        setOverlayDimmed(false);
     }
 
     /** 显示指定的右侧半透明面板（其余面板与遮罩同步处理）。 */
     private void showPanel(View panel) {
         if (panel == null) return;
+        applyPanelWidth();
+        setOverlayDimmed(true);
         if (panelChannels != null) {
             panelChannels.setVisibility(panel == panelChannels ? View.VISIBLE : View.GONE);
         }
@@ -696,6 +743,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         updateFullscreenText();
+        applyPanelWidth();
     }
 
     @Override
