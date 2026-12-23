@@ -185,11 +185,35 @@ public class MobileSettingsFragment extends Fragment {
         currentModule = module;
         settingsView = VIEW_DETAIL;
         buildSettings();
+        scrollToTop();
     }
 
     private void backToModules() {
         settingsView = VIEW_MODULES;
         buildSettings();
+        scrollToTop();
+    }
+
+    /**
+     * 供宿主 Activity 处理系统返回键：二级设置页返回一级设置页，
+     * 一级设置页不拦截（交由 MainActivity 切回首页或退出）。
+     */
+    public boolean handleBackPressed() {
+        if (settingsView == VIEW_DETAIL) {
+            backToModules();
+            return true;
+        }
+        return false;
+    }
+
+    private void scrollToTop() {
+        View root = getView();
+        if (root != null) {
+            try {
+                root.scrollTo(0, 0);
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private void buildModuleDetail(int module) {

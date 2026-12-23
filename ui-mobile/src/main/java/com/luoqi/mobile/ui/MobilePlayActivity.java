@@ -6,11 +6,14 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -94,7 +97,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private ImageView ivPlayerAudio;
     private ImageView ivPlayerBattery;
     private ImageView ivPlayerDanmu;
-    private boolean startLandscape;
+    private View panelScrim;
+    private View panelMenu;
+    private TextView tvMenuTitle;
+    private LinearLayout llMenuItems;
+    private boolean controlsVisible = true;
+    private static final long CONTROLS_HIDE_DELAY = 4000L;
     private TextView tvPlayerTimer;
     private TextView tvPlayerClock;
     private TextView btnPlayer;
@@ -175,6 +183,17 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
     };
 
+    private final Runnable hideControlsRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || isPanelShowing()) return;
+            if (videoView != null && videoView.isPlaying()) {
+                controlsVisible = false;
+                applyControlsVisibility();
+            }
+        }
+    };
+
     public static Intent createIntent(Context context) {
         return createIntent(context, false);
     }
@@ -188,11 +207,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        startLandscape = getIntent() != null && getIntent().getBooleanExtra(EXTRA_LANDSCAPE, false);
-        if (startLandscape) {
-            // 从详情页全屏入口进入：直接请求横屏全屏，避免先竖屏再点一次全屏
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-        }
+        // 播放页即全屏播放：使用 SENSOR_LANDSCAPE 跟随手机横屏左右翻转（正向/反向横屏）。
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         setContentView(R.layout.activity_mobile_play);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -233,7 +249,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             }
         };
         MediaInfoBridge.setProvider(mediaProvider);
-        applyOrientation();
+        applyFullscreenUi();
         playEpisode(vodInfo.playIndex);
     }
 
@@ -308,11 +324,28 @@ public class MobilePlayActivity extends BaseMobileActivity {
         ivLock = findViewById(R.id.iv_player_lock);
         rvFlags = findViewById(R.id.rv_flags);
         rvSeries = findViewById(R.id.rv_series);
+        panelScrim = findViewById(R.id.panel_scrim);
+        panelMenu = findViewById(R.id.panel_menu);
+        tvMenuTitle = findViewById(R.id.tv_menu_title);
+        llMenuItems = findViewById(R.id.ll_menu_items);
+        // 右侧面板宽度自适应：约屏宽 42%，最大 350dp
+        int panelWidth = Math.min(MobileUi.dp(this, 350),
+                (int) (getResources().getDisplayMetrics().widthPixels * 0.42f));
+        if (panelEpisodes != null && panelEpisodes.getLayoutParams() != null) {
+            ViewGroup.LayoutParams lp = panelEpisodes.getLayoutParams();
+            lp.width = panelWidth;
+            panelEpisodes.setLayoutParams(lp);
+        }
+        if (panelMenu != null && panelMenu.getLayoutParams() != null) {
+            ViewGroup.LayoutParams lp = panelMenu.getLayoutParams();
+            lp.width = panelWidth;
+            panelMenu.setLayoutParams(lp);
+        }
 
         int[] icons = {R.id.iv_back, R.id.iv_player_search, R.id.iv_player_timer, R.id.iv_player_audio,
                 R.id.iv_player_battery, R.id.iv_player_scale, R.id.iv_player_cast, R.id.iv_player_lock,
                 R.id.iv_player_danmu, R.id.iv_prev, R.id.iv_next, R.id.iv_play_pause, R.id.iv_bottom_play,
-                R.id.iv_fullscreen};
+                R.id.iv_fullscreen, R.id.iv_episodes_close, R.id.iv_menu_close};
         for (int id : icons) {
             ImageView icon = findViewById(id);
             if (icon != null) icon.setColorFilter(Color.WHITE);
@@ -400,15 +433,35 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (ivFullscreen != null) ivFullscreen.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                toggleOrientation();
+                exitFullscreen();
+            }
+        });
+        if (panelScrim != null) panelScrim.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hidePanels();
+            }
+        });
+        bindClick(R.id.iv_episodes_close, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hidePanels();
+            }
+        });
+        bindClick(R.id.iv_menu_close, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hidePanels();
             }
         });
         videoView.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (controlsLocked) return;
-                boolean show = playerBottomBar != null && playerBottomBar.getVisibility() != View.VISIBLE;
-                setControlsVisible(show);
+                if (isPanelShowing()) {
+                    hidePanels();
+                    return;
+                }
+                setControlsVisible(!controlsVisible);
             }
         });
         sbProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
@@ -532,7 +585,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         options.add("60 分钟");
         options.add("90 分钟");
         int checked = sleepOptionIndex();
-        MobileUi.singleChoice(this, "定时关闭", options, checked, new MobileUi.OnChoice() {
+        showSideMenu("定时关闭", options, checked, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 int minutes;
@@ -585,7 +638,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     /* ==================== 播放设置 ==================== */
 
     private void showPlayerSettingsSheet() {
-        MobilePlayerSettingsSheet.show(this, true, true, new MobilePlayerSettingsSheet.Listener() {
+        MobilePlayerSettingsSheet.showSide(this, new MobilePlayerSettingsSheet.Listener() {
             @Override
             public void onPlayerChanged(int option) {
                 MobilePlayerSettingsSheet.applyPlayerOption(option);
@@ -601,7 +654,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 MobilePlayerSettingsSheet.syncVodPlayerCfg(vodInfo);
                 if (videoView != null) {
                     try {
-                        videoView.setScreenScaleType(scale);
+                        videoView.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(scale));
                     } catch (Throwable ignored) {
                     }
                 }
@@ -675,7 +728,26 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     private void setControlsVisible(boolean visible) {
-        int v = visible ? View.VISIBLE : View.GONE;
+        controlsVisible = visible;
+        applyControlsVisibility();
+        if (visible) {
+            scheduleHideControls(CONTROLS_HIDE_DELAY);
+        } else {
+            handler.removeCallbacks(hideControlsRunnable);
+        }
+    }
+
+    private void scheduleHideControls(long delay) {
+        handler.removeCallbacks(hideControlsRunnable);
+        if (controlsVisible && !isPanelShowing() && videoView != null && videoView.isPlaying()) {
+            handler.postDelayed(hideControlsRunnable, delay);
+        }
+    }
+
+    /** 统一刷新控件显隐：锁定时只保留锁图标（且跟随控件显隐，不再常驻），解锁后恢复全部控件。 */
+    private void applyControlsVisibility() {
+        boolean showAll = controlsVisible && !controlsLocked;
+        int v = showAll ? View.VISIBLE : View.GONE;
         if (playerTop != null) playerTop.setVisibility(v);
         if (playerBottomBar != null) playerBottomBar.setVisibility(v);
         if (playerBottom != null) playerBottom.setVisibility(v);
@@ -684,16 +756,92 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (ivPlayerDanmu != null) ivPlayerDanmu.setVisibility(v);
         View center = findViewById(R.id.player_center);
         if (center != null) center.setVisibility(v);
-    }
-
-    private void applyControlLock() {
-        setControlsVisible(!controlsLocked);
+        if (playerSideLeft != null) {
+            playerSideLeft.setVisibility(controlsVisible ? View.VISIBLE : View.GONE);
+        }
         if (ivLock != null) {
-            // 未锁定（可操作）显示开锁图标，锁定后显示闭锁图标
+            ivLock.setVisibility(controlsVisible ? View.VISIBLE : View.GONE);
             ivLock.setImageResource(controlsLocked
                     ? R.drawable.ic_mobile_lock
                     : R.drawable.ic_mobile_unlock);
         }
+    }
+
+    private void applyControlLock() {
+        setControlsVisible(true);
+        if (controlsLocked) {
+            scheduleHideControls(2000L);
+        }
+    }
+
+    private boolean isPanelShowing() {
+        return (panelEpisodes != null && panelEpisodes.getVisibility() == View.VISIBLE)
+                || (panelMenu != null && panelMenu.getVisibility() == View.VISIBLE);
+    }
+
+    private void hidePanels() {
+        if (panelEpisodes != null) panelEpisodes.setVisibility(View.GONE);
+        if (panelMenu != null) panelMenu.setVisibility(View.GONE);
+        if (panelScrim != null) panelScrim.setVisibility(View.GONE);
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+    }
+
+    private void showPanel(View panel) {
+        if (panel == null) return;
+        if (panelEpisodes != null) {
+            panelEpisodes.setVisibility(panel == panelEpisodes ? View.VISIBLE : View.GONE);
+        }
+        if (panelMenu != null) {
+            panelMenu.setVisibility(panel == panelMenu ? View.VISIBLE : View.GONE);
+        }
+        if (panelScrim != null) panelScrim.setVisibility(View.VISIBLE);
+        controlsVisible = true;
+        applyControlsVisibility();
+        handler.removeCallbacks(hideControlsRunnable);
+    }
+
+    /** 播放器内右侧半透明选择面板（替代居中大弹窗，可点击空白处或关闭按钮取消）。 */
+    private void showSideMenu(String title, List<String> items, int checked, final MobileUi.OnChoice callback) {
+        if (items == null || items.isEmpty()) {
+            MobileUi.toast(this, "暂无可选项");
+            return;
+        }
+        if (panelMenu == null || llMenuItems == null || tvMenuTitle == null) {
+            MobileUi.singleChoice(this, title, items, checked, callback);
+            return;
+        }
+        if (checked < 0 || checked >= items.size()) checked = 0;
+        llMenuItems.removeAllViews();
+        tvMenuTitle.setText(title == null ? "" : title);
+        for (int i = 0; i < items.size(); i++) {
+            final int index = i;
+            boolean selected = i == checked;
+            TextView tv = new TextView(this);
+            tv.setText(items.get(i));
+            tv.setTextSize(14);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setGravity(Gravity.CENTER_VERTICAL);
+            tv.setPadding(MobileUi.dp(this, 14), 0, MobileUi.dp(this, 14), 0);
+            tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
+            tv.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+            tv.setBackgroundResource(selected
+                    ? R.drawable.mobile_bg_panel_item_selected
+                    : R.drawable.mobile_bg_panel_item);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, MobileUi.dp(this, 42));
+            lp.bottomMargin = MobileUi.dp(this, 8);
+            tv.setLayoutParams(lp);
+            tv.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    hidePanels();
+                    if (callback != null) callback.onChoice(index);
+                }
+            });
+            llMenuItems.addView(tv);
+        }
+        showPanel(panelMenu);
     }
 
     private void initPlayer() {
@@ -732,6 +880,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         retryCount = 0;
                         if (danmuController != null) danmuController.startIfReady();
                         if (subtitleView != null) subtitleView.start();
+                        scheduleHideControls(CONTROLS_HIDE_DELAY);
                         break;
                     case VideoView.STATE_PAUSED:
                         updatePlayIcon(false);
@@ -788,6 +937,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         seriesAdapter.setOnItemClickListener(new SeriesAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(int position) {
+                hidePanels();
                 playEpisode(position);
             }
         });
@@ -896,7 +1046,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
             if (!cfg.has("pl")) cfg.put("pl", MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2));
             if (!cfg.has("pr")) cfg.put("pr", MobilePrefs.getInt(HawkConfig.PLAY_RENDER, 0));
             if (!cfg.has("ijk")) cfg.put("ijk", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"));
-            if (!cfg.has("sc")) cfg.put("sc", MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0));
+            // 全屏播放默认铺满画面（未设置或填充时用裁剪），避免黑边及 MATCH_PARENT 导致的异常放大
+            cfg.put("sc", MobilePlayerSettingsSheet.playerScale(
+                    MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0)));
         } catch (Throwable ignored) {
         }
         return cfg;
@@ -1163,32 +1315,18 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
     }
 
-    private void toggleOrientation() {
-        boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE
-                || startLandscape;
-        startLandscape = false;
-        setRequestedOrientation(landscape
-                ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+    /** 退出全屏：保存进度并返回影片详情页（不再停留在竖屏全屏播放页）。 */
+    private void exitFullscreen() {
+        saveProgress();
+        saveHistory();
+        finish();
     }
 
-    private void applyOrientation() {
-        boolean configLandscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        if (configLandscape) startLandscape = false;
-        boolean landscape = configLandscape || startLandscape;
-        if (playerContainer == null || panelEpisodes == null) return;
-        ViewGroup.LayoutParams lp = playerContainer.getLayoutParams();
-        lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-        lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
-        playerContainer.setLayoutParams(lp);
-        panelEpisodes.setVisibility(View.GONE);
-        if (landscape) {
-            if (ivFullscreen != null) ivFullscreen.setImageResource(R.drawable.ic_mobile_fullscreen_exit);
-            hideSystemUi();
-        } else {
-            if (ivFullscreen != null) ivFullscreen.setImageResource(R.drawable.ic_mobile_fullscreen);
-            showSystemUi();
-        }
+    private void applyFullscreenUi() {
+        if (ivFullscreen != null) ivFullscreen.setImageResource(R.drawable.ic_mobile_fullscreen_exit);
+        hideSystemUi();
+        applyControlsVisibility();
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     private void hideSystemUi() {
@@ -1201,14 +1339,26 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
-    private void showSystemUi() {
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemUi();
     }
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        applyOrientation();
+        // 全屏下翻转手机（正向/反向横屏）保持沉浸式全屏与控件状态
+        hideSystemUi();
+        if (ivFullscreen != null) ivFullscreen.setImageResource(R.drawable.ic_mobile_fullscreen_exit);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getAction() == MotionEvent.ACTION_DOWN && controlsVisible && !isPanelShowing()) {
+            scheduleHideControls(CONTROLS_HIDE_DELAY);
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     private void saveProgress() {
@@ -1239,6 +1389,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         handler.removeCallbacks(progressRunnable);
         handler.removeCallbacks(clockTicker);
         handler.removeCallbacks(sleepTicker);
+        handler.removeCallbacks(hideControlsRunnable);
         saveProgress();
         saveHistory();
         if (videoView != null && videoView.isPlaying()) {
@@ -1262,10 +1413,15 @@ public class MobilePlayActivity extends BaseMobileActivity {
         updatePlayIcon(videoView != null && videoView.isPlaying());
         if (danmuView != null) danmuView.resume();
         if (subtitleView != null) subtitleView.resume();
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     @Override
     public void onBackPressed() {
+        if (isPanelShowing()) {
+            hidePanels();
+            return;
+        }
         saveProgress();
         saveHistory();
         super.onBackPressed();
@@ -1375,11 +1531,14 @@ public class MobilePlayActivity extends BaseMobileActivity {
         ivPlayerDanmu.setColorFilter(Color.WHITE);
     }
 
-    /** 显示选集面板（横屏全屏时隐藏，竖屏显示）。 */
+    /** 显示/收起右侧选集面板（半透明，不遮挡左侧播放器，点击空白处或关闭按钮可收起）。 */
     private void toggleEpisodePanel() {
         if (panelEpisodes == null) return;
-        boolean show = panelEpisodes.getVisibility() != View.VISIBLE;
-        panelEpisodes.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (panelEpisodes.getVisibility() == View.VISIBLE) {
+            hidePanels();
+            return;
+        }
+        showPanel(panelEpisodes);
     }
 
     /** 清晰度菜单：把 url 数组/多线路作为清晰度选项。 */
@@ -1396,7 +1555,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             MobileUi.toast(this, "当前影片无多清晰度线路");
             return;
         }
-        MobileUi.singleChoice(this, "选择清晰度 / 线路", names, currentFlagPosition(), new MobileUi.OnChoice() {
+        showSideMenu("选择清晰度 / 线路", names, currentFlagPosition(), new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 String flag = names.get(which);
@@ -1440,7 +1599,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             names.add(label);
             if (bean.selected) checked = i;
         }
-        MobileUi.singleChoice(this, "选择音轨", names, checked, new MobileUi.OnChoice() {
+        showSideMenu("选择音轨", names, checked, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 try {
@@ -1464,7 +1623,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         options.add("搜索在线字幕");
         options.add("导入本地字幕");
         options.add("关闭字幕");
-        MobileUi.singleChoice(this, "字幕设置", options, 0, new MobileUi.OnChoice() {
+        showSideMenu("字幕设置", options, 0, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 if (which == 0) searchSubtitle();
@@ -1490,7 +1649,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 }
                 List<String> names = new ArrayList<>();
                 for (Subtitle s : result) names.add(s.getName());
-                MobileUi.singleChoice(MobilePlayActivity.this, "选择字幕", names, 0, new MobileUi.OnChoice() {
+                showSideMenu("选择字幕", names, 0, new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         loadSubtitleItem(result.get(which));
@@ -1514,7 +1673,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 }
                 List<String> names = new ArrayList<>();
                 for (Subtitle s : files) names.add(s.getName());
-                MobileUi.singleChoice(MobilePlayActivity.this, "选择字幕文件", names, 0, new MobileUi.OnChoice() {
+                showSideMenu("选择字幕文件", names, 0, new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         resolveAndLoad(files.get(which));
@@ -1622,7 +1781,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         final List<CastDevice> list = new ArrayList<>(devices);
         List<String> names = new ArrayList<>();
         for (CastDevice d : list) names.add(d.getDisplayName());
-        MobileUi.singleChoice(this, "选择投屏设备", names, 0, new MobileUi.OnChoice() {
+        showSideMenu("选择投屏设备", names, 0, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 CastVideo video = new CastVideo(currentPlayUrl,
@@ -1676,7 +1835,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         options.add("外部播放器播放");
         options.add("画面比例");
         options.add("解码方式");
-        MobileUi.singleChoice(this, "更多播放设置", options, 0, new MobileUi.OnChoice() {
+        showSideMenu("更多播放设置", options, 0, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 if (which == 0) openExternalPlayer();
@@ -1704,14 +1863,14 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private void chooseScale() {
         final List<String> names = new ArrayList<>();
         for (int i = 0; i <= 5; i++) names.add(PlayerHelper.getScaleName(i));
-        MobileUi.singleChoice(this, "画面比例", names, MobilePlayerSettingsSheet.getScale(), new MobileUi.OnChoice() {
+        showSideMenu("画面比例", names, MobilePlayerSettingsSheet.getScale(), new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 MobilePlayerSettingsSheet.setScale(which);
                 MobilePlayerSettingsSheet.syncVodPlayerCfg(vodInfo);
                 if (videoView != null) {
                     try {
-                        videoView.setScreenScaleType(which);
+                        videoView.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(which));
                     } catch (Throwable ignored) {
                     }
                 }
@@ -1733,7 +1892,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             names.add(codes.get(i).getName());
             if (codes.get(i).getName().equals(sel)) checked = i;
         }
-        MobileUi.singleChoice(this, "解码方式", names, checked, new MobileUi.OnChoice() {
+        showSideMenu("解码方式", names, checked, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 codes.get(which).selected(true);

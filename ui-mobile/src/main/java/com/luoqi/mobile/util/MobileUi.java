@@ -587,6 +587,47 @@ public final class MobileUi {
         }
     }
 
+    /**
+     * 右侧半透明面板（播放器内菜单用）：贴合屏幕右侧、高度铺满、宽度约占屏宽 40%，
+     * 不遮挡左侧播放画面；点击面板外区域可关闭。
+     */
+    public static AlertDialog rightPanel(Context context, View content) {
+        if (context == null || content == null) return null;
+        try {
+            Context dialogContext = new ContextThemeWrapper(context, R.style.MobileTheme_Dialog);
+            AlertDialog dialog = new AlertDialog.Builder(dialogContext)
+                    .setView(content, 0, 0, 0, 0)
+                    .create();
+            dialog.setCanceledOnTouchOutside(true);
+            dialog.show();
+            try {
+                Window window = dialog.getWindow();
+                if (window != null) {
+                    window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                    window.setGravity(Gravity.END);
+                    int screenW = context.getResources().getDisplayMetrics().widthPixels;
+                    int width = Math.min(dp(context, 350), (int) (screenW * 0.42f));
+                    window.setLayout(width, WindowManager.LayoutParams.MATCH_PARENT);
+                }
+            } catch (Throwable ignored) {
+            }
+            ViewGroup.LayoutParams lp = content.getLayoutParams();
+            if (lp != null) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                content.setLayoutParams(lp);
+            }
+            try {
+                content.setMinimumHeight(context.getResources().getDisplayMetrics().heightPixels);
+            } catch (Throwable ignored) {
+            }
+            return dialog;
+        } catch (Throwable t) {
+            toast(context, "无法弹出窗口，请重试");
+            return null;
+        }
+    }
+
     /** 重启应用。 */
     public static void restartApp(Context context) {
         if (context == null) return;

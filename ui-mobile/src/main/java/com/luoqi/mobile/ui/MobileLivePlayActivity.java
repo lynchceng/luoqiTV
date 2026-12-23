@@ -130,8 +130,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         super.onCreate(savedInstanceState);
         boolean startLandscape = getIntent() != null && getIntent().getBooleanExtra(EXTRA_LANDSCAPE, false);
         if (startLandscape) {
-            // 从直播页播放器全屏入口进入：直接请求横屏全屏，避免先竖屏再点一次全屏
-            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+            // 从直播页播放器全屏入口进入：直接请求横屏全屏，并跟随手机横屏左右翻转
+            setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         }
         setContentView(R.layout.activity_mobile_live_play);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -243,7 +243,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                     // 退出全屏：回到直播页（带内嵌预览播放器）
                     finish();
                 } else {
-                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+                    setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 }
             }
         });
@@ -583,6 +583,20 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         updateFullscreenText();
+    }
+
+    @Override
+    public void onBackPressed() {
+        // 优先收起频道/节目单抽屉，再退出播放页
+        if (panelChannels != null && panelChannels.getVisibility() == View.VISIBLE) {
+            panelChannels.setVisibility(View.GONE);
+            return;
+        }
+        if (panelEpg != null && panelEpg.getVisibility() == View.VISIBLE) {
+            panelEpg.setVisibility(View.GONE);
+            return;
+        }
+        super.onBackPressed();
     }
 
     @Override

@@ -168,6 +168,14 @@ public class MobileMainActivity extends BaseMobileActivity {
 
     @Override
     public void onBackPressed() {
+        // 先交给当前 Tab 内部处理（例如设置二级页返回一级设置页）
+        if (currentTab >= 0 && currentTab < TAB_COUNT && fragments[currentTab] != null) {
+            Fragment current = fragments[currentTab];
+            if (current instanceof MobileSettingsFragment
+                    && ((MobileSettingsFragment) current).handleBackPressed()) {
+                return;
+            }
+        }
         if (currentTab > 0) {
             selectTab(TAB_HOME);
             return;

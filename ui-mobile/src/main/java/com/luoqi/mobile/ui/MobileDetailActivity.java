@@ -525,7 +525,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
         refreshSeries();
         updateSourceInfo();
         showContent();
-        requestPreviewUrl(false);
+        // 进入详情页后顶部预览播放器自动开始播放
+        requestPreviewUrl(true);
     }
 
     private void setLine(TextView tv, String text) {
@@ -748,7 +749,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
             if (!cfg.has("pl")) cfg.put("pl", MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2));
             if (!cfg.has("pr")) cfg.put("pr", MobilePrefs.getInt(HawkConfig.PLAY_RENDER, 0));
             if (!cfg.has("ijk")) cfg.put("ijk", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"));
-            if (!cfg.has("sc")) cfg.put("sc", MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0));
+            cfg.put("sc", MobilePlayerSettingsSheet.safeScale(
+                    MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0)));
         } catch (Throwable ignored) {
         }
         return cfg;
@@ -769,7 +771,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         }
         if (!previewPrepared) {
             if (previewNeedsParse) {
-                playCurrent();
+                playCurrent(true);
             } else {
                 requestPreviewUrl(true);
             }
@@ -1030,7 +1032,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
                 syncVodCfg();
                 if (previewVideo != null) {
                     try {
-                        previewVideo.setScreenScaleType(scale);
+                        previewVideo.setScreenScaleType(MobilePlayerSettingsSheet.safeScale(scale));
                     } catch (Throwable ignored) {
                     }
                 }

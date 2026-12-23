@@ -332,7 +332,7 @@
                     android:layout_marginLeft="4dp"
                     android:contentDescription="@string/mobile_fullscreen"
                     android:padding="3dp"
-                    android:src="@drawable/ic_mobile_fullscreen" />
+                    android:src="@drawable/ic_mobile_fullscreen_exit" />
             </LinearLayout>
 
             <LinearLayout
@@ -434,34 +434,53 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- 底部选集面板（深色圆角） -->
+    <!-- 右侧面板遮罩：点击空白处关闭面板 -->
+    <View
+        android:id="@+id/panel_scrim"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="#1A000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone" />
+
+    <!-- 右侧选集面板（半透明，不遮挡左侧播放器） -->
     <LinearLayout
         android:id="@+id/panel_episodes"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:background="@drawable/mobile_bg_player_sheet_top"
+        android:layout_width="330dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="@drawable/mobile_bg_panel_right"
         android:orientation="vertical"
-        android:paddingBottom="12dp"
         android:visibility="gone">
 
-        <View
-            android:layout_width="36dp"
-            android:layout_height="4dp"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/mobile_bg_sheet_handle" />
-
-        <TextView
-            android:id="@+id/tv_episode_title"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:gravity="center"
-            android:text="@string/mobile_episodes"
-            android:textColor="@color/mobile_white"
-            android:textSize="15sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="16dp"
+            android:paddingTop="12dp"
+            android:paddingRight="8dp">
+
+            <TextView
+                android:id="@+id/tv_episode_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/mobile_episodes"
+                android:textColor="@color/mobile_white"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/iv_episodes_close"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="关闭"
+                android:padding="8dp"
+                android:src="@drawable/ic_mobile_close" />
+        </LinearLayout>
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_flags"
@@ -470,16 +489,75 @@
             android:layout_marginTop="8dp"
             android:clipToPadding="false"
             android:overScrollMode="never"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp" />
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_series"
             android:layout_width="match_parent"
-            android:layout_height="220dp"
-            android:layout_marginTop="4dp"
+            android:layout_height="0dp"
+            android:layout_marginTop="6dp"
+            android:layout_weight="1"
+            android:clipToPadding="false"
             android:overScrollMode="never"
-            android:paddingLeft="8dp"
-            android:paddingRight="8dp" />
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingBottom="14dp" />
+    </LinearLayout>
+
+    <!-- 右侧功能面板（半透明，用于字幕/音轨/清晰度/定时/投屏等选择） -->
+    <LinearLayout
+        android:id="@+id/panel_menu"
+        android:layout_width="330dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="end"
+        android:background="@drawable/mobile_bg_panel_right"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingLeft="16dp"
+            android:paddingTop="12dp"
+            android:paddingRight="8dp">
+
+            <TextView
+                android:id="@+id/tv_menu_title"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/mobile_white"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/iv_menu_close"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:contentDescription="关闭"
+                android:padding="8dp"
+                android:src="@drawable/ic_mobile_close" />
+        </LinearLayout>
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="8dp"
+            android:layout_weight="1"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/ll_menu_items"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:paddingBottom="16dp" />
+        </ScrollView>
     </LinearLayout>
 </FrameLayout>

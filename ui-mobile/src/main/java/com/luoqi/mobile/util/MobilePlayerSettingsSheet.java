@@ -27,6 +27,8 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
+import xyz.doikki.videoplayer.player.VideoView;
+
 /**
  * 底部「播放设置」弹层（详情页「设置」与播放页「设置」共用，样式参考影视详情设置面板）：
  * 播放器（IJK硬解 / IJK软解 / EXO）、画面缩放、倍速播放、片头/片尾/重播/刷新；
@@ -114,6 +116,21 @@ public final class MobilePlayerSettingsSheet {
         Hawk.put(HawkConfig.PLAY_SCALE, scale);
     }
 
+    /** 规避 player 模块 MATCH_PARENT 的 MeasureSpec 缺陷：手机端用「裁剪」等价实现铺满。 */
+    public static int safeScale(int scale) {
+        return scale == VideoView.SCREEN_SCALE_MATCH_PARENT
+                ? VideoView.SCREEN_SCALE_CENTER_CROP
+                : scale;
+    }
+
+    /** 全屏播放页生效比例：未设置（默认）或填充统一使用裁剪铺满，消除黑边。 */
+    public static int playerScale(int savedScale) {
+        if (savedScale <= 0 || savedScale == VideoView.SCREEN_SCALE_MATCH_PARENT) {
+            return VideoView.SCREEN_SCALE_CENTER_CROP;
+        }
+        return savedScale;
+    }
+
     public static float getSpeed() {
         try {
             float value = MobilePrefs.getFloat(KEY_SPEED, 1.0f);
@@ -142,7 +159,7 @@ public final class MobilePlayerSettingsSheet {
             }
             cfg.put("pl", MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2));
             cfg.put("ijk", MobilePrefs.getString(HawkConfig.IJK_CODEC, "硬解码"));
-            cfg.put("sc", MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0));
+            cfg.put("sc", safeScale(MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0)));
             info.playerCfg = cfg.toString();
         } catch (Throwable ignored) {
         }
@@ -152,6 +169,16 @@ public final class MobilePlayerSettingsSheet {
 
     public static AlertDialog show(final Activity activity, boolean forceDark, boolean withExtraActions,
                                    final Listener listener) {
+        return showInternal(activity, forceDark, withExtraActions, listener, false);
+    }
+
+    /** 播放页使用：右侧半透明面板展示播放设置，避免底部弹层在横屏时遮挡大半画面。 */
+    public static AlertDialog showSide(final Activity activity, final Listener listener) {
+        return showInternal(activity, true, true, listener, true);
+    }
+
+    private static AlertDialog showInternal(final Activity activity, boolean forceDark, boolean withExtraActions,
+                                            final Listener listener, final boolean rightSide) {
         if (activity == null || activity.isFinishing()) return null;
         View root;
         try {
@@ -160,7 +187,9 @@ public final class MobilePlayerSettingsSheet {
             MobileUi.toast(activity, "无法打开设置面板");
             return null;
         }
-        final AlertDialog dialog = MobileUi.bottomSheet(activity, root);
+        final AlertDialog dialog = rightSide
+                ? MobileUi.rightPanel(activity, root)
+                : MobileUi.bottomSheet(activity, root);
         if (dialog == null) return null;
 
         final int colorNormal = forceDark ? DARK_TEXT : ContextCompat.getColor(activity, R.color.mobile_sheet_text_primary);
@@ -168,7 +197,20 @@ public final class MobilePlayerSettingsSheet {
         final int groupBg = forceDark ? DARK_GROUP : ContextCompat.getColor(activity, R.color.mobile_sheet_option_bg);
 
         if (forceDark) {
-            applyDark(activity, root);
+            applyDark(activity, root, rightSide);
+        }
+        if (rightSide) {
+            ViewGroup rootGroup = (ViewGroup) root;
+            if (rootGroup.getChildCount() > 0) {
+                rootGroup.getChildAt(0).setVisibility(View.GONE);
+            }
+            View scroll = root.findViewById(R.id.sheet_scroll);
+            if (scroll != null && scroll.getLayoutParams() instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams slp = (LinearLayout.LayoutParams) scroll.getLayoutParams();
+                slp.height = 0;
+                slp.weight = 1;
+                scroll.setLayoutParams(slp);
+            }
         }
 
         // 播放器
@@ -288,22 +330,24 @@ public final class MobilePlayerSettingsSheet {
             llExtra.setVisibility(View.GONE);
         }
 
-        // 限制弹层最大高度，避免小屏设备内容超出屏幕
-        final View scroll = root.findViewById(R.id.sheet_scroll);
-        root.post(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    int screenH = activity.getResources().getDisplayMetrics().heightPixels;
-                    int max = (int) (screenH * 0.82f);
-                    if (root.getHeight() > max && scroll != null) {
-                        scroll.getLayoutParams().height = max - MobileUi.dp(activity, 30);
-                        scroll.requestLayout();
+        // 限制弹层最大高度，避免小屏设备内容超出屏幕（右侧面板已铺满高度，无需处理）
+        if (!rightSide) {
+            final View scroll = root.findViewById(R.id.sheet_scroll);
+            root.post(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        int screenH = activity.getResources().getDisplayMetrics().heightPixels;
+                        int max = (int) (screenH * 0.82f);
+                        if (root.getHeight() > max && scroll != null) {
+                            scroll.getLayoutParams().height = max - MobileUi.dp(activity, 30);
+                            scroll.requestLayout();
+                        }
+                    } catch (Throwable ignored) {
                     }
-                } catch (Throwable ignored) {
                 }
-            }
-        });
+            });
+        }
         return dialog;
     }
 
@@ -356,11 +400,16 @@ public final class MobilePlayerSettingsSheet {
         return bg;
     }
 
-    private static void applyDark(Activity activity, View root) {
+    private static void applyDark(Activity activity, View root, boolean rightSide) {
         GradientDrawable sheet = new GradientDrawable();
-        sheet.setColor(DARK_SHEET);
         float r = MobileUi.dp(activity, 20);
-        sheet.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        if (rightSide) {
+            sheet.setColor(0xE61E222B);
+            sheet.setCornerRadii(new float[]{r, r, 0, 0, 0, 0, r, r});
+        } else {
+            sheet.setColor(DARK_SHEET);
+            sheet.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        }
         root.setBackgroundDrawable(sheet);
 
         View handle = null;
