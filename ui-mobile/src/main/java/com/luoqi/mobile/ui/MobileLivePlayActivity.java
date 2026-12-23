@@ -5,11 +5,14 @@ import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -71,6 +74,10 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     private TextView tvChannelInfo;
     private LinearLayout panelChannels;
     private LinearLayout panelEpg;
+    private View panelScrim;
+    private View panelMenu;
+    private TextView tvMenuTitle;
+    private LinearLayout llMenuItems;
     private RecyclerView rvLiveGroups;
     private RecyclerView rvLiveChannels;
     private RecyclerView rvEpgDates;
@@ -259,10 +266,25 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         tvChannelInfo = findViewById(R.id.tv_channel_info);
         panelChannels = findViewById(R.id.panel_channels);
         panelEpg = findViewById(R.id.panel_epg);
+        panelScrim = findViewById(R.id.panel_scrim);
+        panelMenu = findViewById(R.id.panel_menu);
+        tvMenuTitle = findViewById(R.id.tv_menu_title);
+        llMenuItems = findViewById(R.id.ll_menu_items);
         rvLiveGroups = findViewById(R.id.rv_live_groups);
         rvLiveChannels = findViewById(R.id.rv_live_channels);
         rvEpgDates = findViewById(R.id.rv_epg_dates);
         rvEpgList = findViewById(R.id.rv_epg_list);
+
+        // 右侧面板宽度自适应：约屏宽 42%，最大 350dp
+        int panelWidth = Math.min(MobileUi.dp(this, 350),
+                (int) (getResources().getDisplayMetrics().widthPixels * 0.42f));
+        for (View panel : new View[]{panelChannels, panelEpg, panelMenu}) {
+            if (panel != null && panel.getLayoutParams() != null) {
+                ViewGroup.LayoutParams lp = panel.getLayoutParams();
+                lp.width = panelWidth;
+                panel.setLayoutParams(lp);
+            }
+        }
 
         // 状态叠加
         if (Hawk.get(HawkConfig.LIVE_SHOW_TIME, false) && tvTime != null) {
@@ -277,31 +299,55 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         bindClick(R.id.tv_channel_list, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showChannelDrawer();
+                if (panelChannels != null && panelChannels.getVisibility() == View.VISIBLE) {
+                    hideAllPanels();
+                } else {
+                    showChannelDrawer();
+                }
             }
         });
         bindClick(R.id.tv_epg, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showEpgDrawer();
+                if (panelEpg != null && panelEpg.getVisibility() == View.VISIBLE) {
+                    hideAllPanels();
+                } else {
+                    showEpgDrawer();
+                }
             }
         });
         bindClick(R.id.tv_live_settings, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showLiveSettings();
+                if (panelMenu != null && panelMenu.getVisibility() == View.VISIBLE) {
+                    hideAllPanels();
+                } else {
+                    showLiveSettings();
+                }
             }
         });
-        bindClick(R.id.tv_close_channels, new View.OnClickListener() {
+        if (panelScrim != null) panelScrim.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (panelChannels != null) panelChannels.setVisibility(View.GONE);
+                hideAllPanels();
             }
         });
-        bindClick(R.id.tv_close_epg, new View.OnClickListener() {
+        bindClick(R.id.iv_channels_close, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (panelEpg != null) panelEpg.setVisibility(View.GONE);
+                hideAllPanels();
+            }
+        });
+        bindClick(R.id.iv_epg_close, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideAllPanels();
+            }
+        });
+        bindClick(R.id.iv_menu_close, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideAllPanels();
             }
         });
         initDrawers();
@@ -316,6 +362,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         final List<LiveChannelGroup> groups = ApiConfig.get().getChannelGroupList();
         if (rvLiveGroups != null) {
             groupAdapter = new LiveGroupAdapter();
+            groupAdapter.setDark(true);
             rvLiveGroups.setLayoutManager(new LinearLayoutManager(this));
             rvLiveGroups.setAdapter(groupAdapter);
             groupAdapter.setData(groups, groupIndex);
@@ -337,6 +384,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
         if (rvLiveChannels != null) {
             drawerChannelAdapter = new LiveChannelAdapter();
+            drawerChannelAdapter.setDark(true);
             rvLiveChannels.setLayoutManager(new LinearLayoutManager(this));
             rvLiveChannels.setAdapter(drawerChannelAdapter);
             drawerChannelAdapter.setLogoPattern(MobileLiveLogoHelper.readLogoPattern());
@@ -347,7 +395,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             drawerChannelAdapter.setOnItemClickListener(new LiveChannelAdapter.OnItemClickListener() {
                 @Override
                 public void onItemClick(int position) {
-                    if (panelChannels != null) panelChannels.setVisibility(View.GONE);
+                    hideAllPanels();
                     // 抽屉里当前组的频道：直接切到该频道
                     List<LiveChannelGroup> groups = ApiConfig.get().getChannelGroupList();
                     if (groupIndex >= 0 && groupIndex < groups.size()) {
@@ -360,6 +408,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
         if (rvEpgList != null) {
             epgAdapter = new EpgAdapter();
+            epgAdapter.setDark(true);
             rvEpgList.setLayoutManager(new LinearLayoutManager(this));
             rvEpgList.setAdapter(epgAdapter);
             epgAdapter.setOnItemClickListener(new EpgAdapter.OnItemClickListener() {
@@ -371,18 +420,82 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
     }
 
+    /** 统一收起全部右侧面板与遮罩。 */
+    private void hideAllPanels() {
+        if (panelChannels != null) panelChannels.setVisibility(View.GONE);
+        if (panelEpg != null) panelEpg.setVisibility(View.GONE);
+        if (panelMenu != null) panelMenu.setVisibility(View.GONE);
+        if (panelScrim != null) panelScrim.setVisibility(View.GONE);
+    }
+
+    /** 显示指定的右侧半透明面板（其余面板与遮罩同步处理）。 */
+    private void showPanel(View panel) {
+        if (panel == null) return;
+        if (panelChannels != null) {
+            panelChannels.setVisibility(panel == panelChannels ? View.VISIBLE : View.GONE);
+        }
+        if (panelEpg != null) {
+            panelEpg.setVisibility(panel == panelEpg ? View.VISIBLE : View.GONE);
+        }
+        if (panelMenu != null) {
+            panelMenu.setVisibility(panel == panelMenu ? View.VISIBLE : View.GONE);
+        }
+        if (panelScrim != null) panelScrim.setVisibility(View.VISIBLE);
+    }
+
     private void showChannelDrawer() {
-        if (panelChannels == null) return;
-        panelEpg.setVisibility(View.GONE);
-        panelChannels.setVisibility(View.VISIBLE);
+        showPanel(panelChannels);
     }
 
     private void showEpgDrawer() {
         if (panelEpg == null || channels.isEmpty()) return;
-        panelChannels.setVisibility(View.GONE);
-        panelEpg.setVisibility(View.VISIBLE);
+        showPanel(panelEpg);
         epgDateOffset = 0;
         loadEpg();
+    }
+
+    /** 右侧半透明菜单（直播设置）：可点击关闭图标、遮罩或系统返回取消。 */
+    private void showSideMenu(String title, List<String> items, int checked, final MobileUi.OnChoice callback) {
+        if (items == null || items.isEmpty()) {
+            MobileUi.toast(this, "暂无可选项");
+            return;
+        }
+        if (panelMenu == null || llMenuItems == null || tvMenuTitle == null) {
+            MobileUi.singleChoice(this, title, items, checked, callback);
+            return;
+        }
+        if (checked < 0 || checked >= items.size()) checked = 0;
+        llMenuItems.removeAllViews();
+        tvMenuTitle.setText(title == null ? "" : title);
+        for (int i = 0; i < items.size(); i++) {
+            final int index = i;
+            boolean selected = i == checked;
+            TextView tv = new TextView(this);
+            tv.setText(items.get(i));
+            tv.setTextSize(14);
+            tv.setSingleLine(true);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setGravity(Gravity.CENTER_VERTICAL);
+            tv.setPadding(MobileUi.dp(this, 14), 0, MobileUi.dp(this, 14), 0);
+            tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
+            tv.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+            tv.setBackgroundResource(selected
+                    ? R.drawable.mobile_bg_panel_item_selected
+                    : R.drawable.mobile_bg_panel_item);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, MobileUi.dp(this, 42));
+            lp.bottomMargin = MobileUi.dp(this, 8);
+            tv.setLayoutParams(lp);
+            tv.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    hideAllPanels();
+                    if (callback != null) callback.onChoice(index);
+                }
+            });
+            llMenuItems.addView(tv);
+        }
+        showPanel(panelMenu);
     }
 
     private void loadEpg() {
@@ -406,7 +519,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         options.add(Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false) ? "隐藏分辨率" : "显示分辨率");
         options.add(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false) ? "关闭换台反转" : "开启换台反转");
         options.add(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false) ? "关闭跨组换台" : "开启跨组换台");
-        MobileUi.singleChoice(this, "直播设置", options, -1, new MobileUi.OnChoice() {
+        showSideMenu("直播设置", options, -1, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 switch (which) {
@@ -587,13 +700,11 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
 
     @Override
     public void onBackPressed() {
-        // 优先收起频道/节目单抽屉，再退出播放页
-        if (panelChannels != null && panelChannels.getVisibility() == View.VISIBLE) {
-            panelChannels.setVisibility(View.GONE);
-            return;
-        }
-        if (panelEpg != null && panelEpg.getVisibility() == View.VISIBLE) {
-            panelEpg.setVisibility(View.GONE);
+        // 优先收起右侧面板（频道/节目单/设置），再退出播放页
+        if ((panelChannels != null && panelChannels.getVisibility() == View.VISIBLE)
+                || (panelEpg != null && panelEpg.getVisibility() == View.VISIBLE)
+                || (panelMenu != null && panelMenu.getVisibility() == View.VISIBLE)) {
+            hideAllPanels();
             return;
         }
         super.onBackPressed();

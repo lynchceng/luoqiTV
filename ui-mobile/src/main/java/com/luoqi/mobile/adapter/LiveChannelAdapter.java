@@ -33,9 +33,17 @@ public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.
     private OnItemClickListener listener;
     private String logoPattern = "";
     private int selectedIndex = -1;
+    private boolean dark;
 
     public void setOnItemClickListener(OnItemClickListener listener) {
         this.listener = listener;
+    }
+
+    /** dark=true 用于深色半透明抽屉（文字改浅色、卡片改半透明底）。 */
+    public void setDark(boolean dark) {
+        if (this.dark == dark) return;
+        this.dark = dark;
+        notifyDataSetChanged();
     }
 
     /** 当前直播源的 logo 模板配置（为空表示未配置，"false" 表示禁用）。 */
@@ -100,11 +108,21 @@ public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.
         }
 
         boolean selected = position == selectedIndex;
-        holder.itemView.setBackgroundResource(selected
-                ? R.drawable.mobile_bg_live_selected
-                : R.drawable.mobile_bg_channel);
-        holder.tv.setTextColor(ContextCompat.getColor(holder.itemView.getContext(),
-                selected ? R.color.mobile_primary : R.color.mobile_text_primary));
+        if (dark) {
+            holder.itemView.setBackgroundResource(selected
+                    ? R.drawable.mobile_bg_live_selected_dark
+                    : R.drawable.mobile_bg_channel_dark);
+            holder.tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
+            holder.tvSub.setTextColor(0xFFB8BAC4);
+            holder.tvFallback.setTextColor(0xFFE8E8EC);
+            holder.logoBox.setBackgroundResource(R.drawable.mobile_bg_logo_box_dark);
+        } else {
+            holder.itemView.setBackgroundResource(selected
+                    ? R.drawable.mobile_bg_live_selected
+                    : R.drawable.mobile_bg_channel);
+            holder.tv.setTextColor(ContextCompat.getColor(holder.itemView.getContext(),
+                    selected ? R.color.mobile_primary : R.color.mobile_text_primary));
+        }
 
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -124,6 +142,7 @@ public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.
         TextView tvSub;
         TextView tvFallback;
         ImageView ivLogo;
+        View logoBox;
 
         VH(@NonNull View itemView) {
             super(itemView);
@@ -131,6 +150,7 @@ public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.
             tvSub = itemView.findViewById(R.id.tv_sub);
             tvFallback = itemView.findViewById(R.id.tv_fallback);
             ivLogo = itemView.findViewById(R.id.iv_logo);
+            logoBox = itemView.findViewById(R.id.logo_box);
         }
     }
 }

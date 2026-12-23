@@ -17,6 +17,7 @@
     android:paddingBottom="7dp">
 
     <FrameLayout
+        android:id="@+id/logo_box"
         android:layout_width="38dp"
         android:layout_height="38dp"
         android:background="@drawable/mobile_bg_logo_box"

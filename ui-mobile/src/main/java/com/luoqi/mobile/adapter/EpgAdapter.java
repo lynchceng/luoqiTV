@@ -22,9 +22,17 @@ public class EpgAdapter extends RecyclerView.Adapter<EpgAdapter.VH> {
 
     private final List<Epginfo> data = new ArrayList<>();
     private OnItemClickListener listener;
+    private boolean dark;
 
     public void setOnItemClickListener(OnItemClickListener listener) {
         this.listener = listener;
+    }
+
+    /** dark=true 用于深色半透明抽屉（卡片与文字改深色主题配色）。 */
+    public void setDark(boolean dark) {
+        if (this.dark == dark) return;
+        this.dark = dark;
+        notifyDataSetChanged();
     }
 
     public void setData(List<Epginfo> list) {
@@ -50,9 +58,19 @@ public class EpgAdapter extends RecyclerView.Adapter<EpgAdapter.VH> {
         long now = System.currentTimeMillis();
         boolean playing = startMs > 0 && endMs > 0 && now >= startMs && now <= endMs;
         boolean past = endMs > 0 && now > endMs;
-        holder.title.setTextColor(playing
-                ? holder.itemView.getResources().getColor(R.color.mobile_accent)
-                : holder.itemView.getResources().getColor(R.color.mobile_text_primary));
+        if (dark) {
+            holder.itemView.setBackgroundResource(R.drawable.mobile_bg_channel_dark);
+            holder.time.setTextColor(0xFFF5C451);
+            holder.title.setTextColor(playing ? 0xFFF5C451 : 0xFFE8E8EC);
+            holder.action.setTextColor(0xFFF5C451);
+        } else {
+            holder.itemView.setBackgroundResource(R.drawable.mobile_bg_card);
+            holder.time.setTextColor(holder.itemView.getResources().getColor(R.color.mobile_accent));
+            holder.title.setTextColor(playing
+                    ? holder.itemView.getResources().getColor(R.color.mobile_accent)
+                    : holder.itemView.getResources().getColor(R.color.mobile_text_primary));
+            holder.action.setTextColor(holder.itemView.getResources().getColor(R.color.mobile_primary));
+        }
         holder.action.setText(playing ? "正在播放" : (past ? "回看" : "预约"));
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override

@@ -26,9 +26,17 @@ public class LiveGroupAdapter extends RecyclerView.Adapter<LiveGroupAdapter.VH> 
     private final List<LiveChannelGroup> data = new ArrayList<>();
     private int selectedIndex = -1;
     private OnItemClickListener listener;
+    private boolean dark;
 
     public void setOnItemClickListener(OnItemClickListener listener) {
         this.listener = listener;
+    }
+
+    /** dark=true 用于深色半透明抽屉（文字改浅色、选中底改半透明金）。 */
+    public void setDark(boolean dark) {
+        if (this.dark == dark) return;
+        this.dark = dark;
+        notifyDataSetChanged();
     }
 
     public void setData(List<LiveChannelGroup> list, int selectedIndex) {
@@ -56,9 +64,14 @@ public class LiveGroupAdapter extends RecyclerView.Adapter<LiveGroupAdapter.VH> 
         LiveChannelGroup group = data.get(position);
         boolean selected = position == selectedIndex;
         holder.tv.setText(group.getGroupName() == null ? "" : group.getGroupName());
-        holder.tv.setBackgroundResource(selected ? R.drawable.mobile_bg_live_selected : 0);
-        holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
-                selected ? R.color.mobile_accent : R.color.mobile_text_secondary));
+        if (dark) {
+            holder.tv.setBackgroundResource(selected ? R.drawable.mobile_bg_live_selected_dark : 0);
+            holder.tv.setTextColor(selected ? 0xFFF5C451 : 0xFFC8CAD4);
+        } else {
+            holder.tv.setBackgroundResource(selected ? R.drawable.mobile_bg_live_selected : 0);
+            holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
+                    selected ? R.color.mobile_accent : R.color.mobile_text_secondary));
+        }
         holder.tv.getPaint().setFakeBoldText(selected);
         holder.tv.setOnClickListener(new View.OnClickListener() {
             @Override
