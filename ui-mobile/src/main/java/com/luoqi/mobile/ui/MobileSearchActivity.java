@@ -68,6 +68,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class MobileSearchActivity extends BaseMobileActivity {
     private static final String EXTRA_TITLE = "title";
     private static final int MAX_HISTORY_SHOW = 12;
+    /** 热门搜索最多展示词条数，避免热词卡片过高占用搜索页。 */
+    private static final int MAX_HOT_WORDS_SHOW = 12;
     // 与 TV 端搜索调度保持一致：初始 6 个并发，单源 3 秒让出槽位、15 秒超时，线程池最大 12/18/24。
     private static final int SEARCH_THREAD_COUNT = 6;
     private static final int SEARCH_MAX_THREAD_COUNT = Build.VERSION.SDK_INT >= 35 ? 24
@@ -303,30 +305,41 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
     /** 热门搜索词：对齐 TV 端热词逻辑（豆瓣热门剧集 + 默认热词兜底），与搜索历史相互独立。 */
     private void loadHotWords() {
+        if (hotCardFlow != null) hotCardFlow.setSpacingDp(6, 6);
         MobileHotWordHelper.fetch(new MobileHotWordHelper.Callback() {
             @Override
             public void onResult(List<String> words) {
                 if (tvHotCardTip != null) {
                     tvHotCardTip.setText("大家都在搜");
                 }
-                fillFlow(hotCardFlow, words == null ? new ArrayList<String>() : words);
+                List<String> show = words == null ? new ArrayList<String>() : words;
+                if (show.size() > MAX_HOT_WORDS_SHOW) {
+                    show = new ArrayList<>(show.subList(0, MAX_HOT_WORDS_SHOW));
+                }
+                fillFlow(hotCardFlow, show, 8, 4, 11.5f);
             }
         });
     }
 
     /** 流式词条：用于搜索历史 / 热门搜索词条。 */
     private void fillFlow(MobileFlowLayout flow, List<String> words) {
+        fillFlow(flow, words, 10, 6, 12f);
+    }
+
+    /** 紧凑可配流式词条：padHDp/padVDp 为词条内边距，textSizeSp 为字号。 */
+    private void fillFlow(MobileFlowLayout flow, List<String> words,
+                          int padHDp, int padVDp, float textSizeSp) {
         if (flow == null) return;
         flow.removeAllViews();
         if (words == null || words.isEmpty()) return;
-        int padH = MobileUi.dp(this, 10);
-        int padV = MobileUi.dp(this, 6);
+        int padH = MobileUi.dp(this, padHDp);
+        int padV = MobileUi.dp(this, padVDp);
         int maxWidth = getResources().getDisplayMetrics().widthPixels - MobileUi.dp(this, 80);
         for (final String word : words) {
             if (TextUtils.isEmpty(word)) continue;
             TextView tv = new TextView(this);
             tv.setText(word);
-            tv.setTextSize(12);
+            tv.setTextSize(textSizeSp);
             tv.setTextColor(ContextCompat.getColor(this, R.color.mobile_text_primary));
             tv.setBackgroundResource(R.drawable.mobile_bg_chip_word);
             tv.setPadding(padH, padV, padH, padV);

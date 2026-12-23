@@ -27,6 +27,14 @@ public class MobileFlowLayout extends ViewGroup {
         verticalSpacing = Math.round(8 * density);
     }
 
+    /** 设置水平/垂直间距（dp），用于热门搜索等需要更紧凑排布的场景。 */
+    public void setSpacingDp(float horizontalDp, float verticalDp) {
+        float density = getResources().getDisplayMetrics().density;
+        horizontalSpacing = Math.round(horizontalDp * density);
+        verticalSpacing = Math.round(verticalDp * density);
+        requestLayout();
+    }
+
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int widthMode = MeasureSpec.getMode(widthMeasureSpec);

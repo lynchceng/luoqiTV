@@ -54,6 +54,6 @@
     <string name="mobile_transfer">文件传输</string>
     <string name="mobile_local_config">本地配置</string>
     <string name="mobile_backup">数据备份与恢复</string>
-    <string name="mobile_reset">恢复出厂设置</string>
+    <string name="mobile_reset">重置APP</string>
     <string name="mobile_about">关于</string>
 </resources>

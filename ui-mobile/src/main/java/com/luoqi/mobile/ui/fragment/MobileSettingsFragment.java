@@ -1455,7 +1455,7 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(MobileSettingRow.row(requireContext(), "清理播放缓存", "", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                MobileUi.confirm(requireContext(), "清理播放缓存", "确定要清理全部播放与蜘蛛缓存吗？", "清理", new Runnable() {
+                MobileUi.confirm(requireContext(), "清理播放缓存", "确定要清理全部播放缓存吗？", "清理", new Runnable() {
                     @Override
                     public void run() {
                         try {
@@ -1470,10 +1470,10 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        container.addView(MobileSettingRow.row(requireContext(), "恢复出厂设置", "清空所有数据与配置", new View.OnClickListener() {
+        container.addView(MobileSettingRow.row(requireContext(), "重置APP", "清空所有数据与配置", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                MobileUi.confirm(requireContext(), "恢复出厂设置",
+                MobileUi.confirm(requireContext(), "重置APP",
                         "此操作会清空全部配置、历史、收藏与缓存，且不可恢复。确定继续吗？", "确定重置", new Runnable() {
                             @Override
                             public void run() {
