@@ -131,20 +131,20 @@ public final class MobileUi {
     private static LinearLayout dialogRoot(Context context, String title) {
         LinearLayout root = new LinearLayout(context);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 4));
+        root.setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 4));
         // 弹窗内容自带圆角主题背景，避免系统默认深色窗口背景在浅色模式下出现黑屏/黑底。
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(context.getResources().getColor(R.color.mobile_panel_bg));
-        bg.setCornerRadius(dp(context, 16));
+        bg.setCornerRadius(dp(context, 14));
         root.setBackgroundDrawable(bg);
 
         if (!TextUtils.isEmpty(title)) {
             TextView tv = new TextView(context);
             tv.setText(title);
             tv.setTextColor(context.getResources().getColor(R.color.mobile_text_primary));
-            tv.setTextSize(16);
+            tv.setTextSize(15);
             tv.setTypeface(null, android.graphics.Typeface.BOLD);
-            tv.setPadding(0, 0, 0, dp(context, 10));
+            tv.setPadding(0, 0, 0, dp(context, 8));
             root.addView(tv);
         }
         return root;
@@ -309,7 +309,7 @@ public final class MobileUi {
             this.holder = holder;
             this.singleCallback = singleCallback;
             this.multiCallback = multiCallback;
-            this.itemHeightDp = 44;
+            this.itemHeightDp = 40;
             this.itemHeightPx = dp(context, itemHeightDp);
         }
 
@@ -347,7 +347,7 @@ public final class MobileUi {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setMinimumHeight(itemHeightPx);
-            row.setPadding(dp(context, 8), dp(context, 4), dp(context, 4), dp(context, 4));
+            row.setPadding(dp(context, 8), dp(context, 3), dp(context, 4), dp(context, 3));
             row.setLayoutParams(new AbsListView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, itemHeightPx));
 
@@ -412,18 +412,18 @@ public final class MobileUi {
         }
     }
 
-    private static GridView buildGrid(Context context, ChoiceAdapter adapter, int count) {
+    private static GridView buildGrid(Context context, ChoiceAdapter adapter, int count, int columns) {
         GridView grid = new GridView(context);
-        grid.setNumColumns(2);
+        grid.setNumColumns(columns);
         grid.setStretchMode(GridView.STRETCH_COLUMN_WIDTH);
         grid.setHorizontalSpacing(dp(context, 6));
-        grid.setVerticalSpacing(dp(context, 5));
+        grid.setVerticalSpacing(dp(context, 4));
         grid.setSelector(new ColorDrawable(Color.TRANSPARENT));
         grid.setCacheColorHint(Color.TRANSPARENT);
         grid.setAdapter(adapter);
 
-        int rows = (count + 1) / 2;
-        int wanted = dp(context, rows * adapter.itemHeightDp + Math.max(0, rows - 1) * 5 + 6);
+        int rows = (count + columns - 1) / columns;
+        int wanted = dp(context, rows * adapter.itemHeightDp + Math.max(0, rows - 1) * 4 + 4);
         int max = (int) (context.getResources().getDisplayMetrics().heightPixels * 0.58f);
         grid.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.min(wanted, max)));
@@ -475,9 +475,15 @@ public final class MobileUi {
         }
     }
 
-    /** 单选弹窗（两列网格，点击即选中）。 */
+    /** 单选弹窗（默认单列，点击即选中）。 */
     public static void singleChoice(Context context, String title, List<String> items,
                                     int checked, final OnChoice callback) {
+        singleChoice(context, title, items, checked, 1, callback);
+    }
+
+    /** 单选弹窗（columns=1 单列 / 2 两列网格，点击即选中）。 */
+    public static void singleChoice(Context context, String title, List<String> items,
+                                    int checked, int columns, final OnChoice callback) {
         if (context == null || callback == null) return;
         if (items == null || items.isEmpty()) {
             toast(context, "暂无可选项");
@@ -485,19 +491,26 @@ public final class MobileUi {
         }
         final List<String> data = new ArrayList<>(items);
         if (checked < 0 || checked >= data.size()) checked = 0;
+        int col = columns >= 2 ? 2 : 1;
 
         DialogHolder holder = new DialogHolder();
         LinearLayout root = dialogRoot(context, title);
         ChoiceAdapter adapter = new ChoiceAdapter(context, data, false, checked, null,
                 holder, callback, null);
-        root.addView(buildGrid(context, adapter, data.size()));
+        root.addView(buildGrid(context, adapter, data.size(), col));
         root.addView(buttonBar(context, holder, null, null));
         holder.dialog = showDialog(context, root);
     }
 
-    /** 多选弹窗（两列网格，确定后回传）。 */
+    /** 多选弹窗（默认单列，确定后回传）。 */
     public static void multiChoice(Context context, String title, List<String> items,
                                    boolean[] checked, final OnMultiChoice callback) {
+        multiChoice(context, title, items, checked, 1, callback);
+    }
+
+    /** 多选弹窗（columns=1 单列 / 2 两列网格，确定后回传）。 */
+    public static void multiChoice(Context context, String title, List<String> items,
+                                   boolean[] checked, int columns, final OnMultiChoice callback) {
         if (context == null || callback == null) return;
         if (items == null || items.isEmpty()) {
             toast(context, "暂无可选项");
@@ -508,12 +521,13 @@ public final class MobileUi {
         if (checked != null) {
             System.arraycopy(checked, 0, state, 0, Math.min(checked.length, state.length));
         }
+        int col = columns >= 2 ? 2 : 1;
 
         DialogHolder holder = new DialogHolder();
         LinearLayout root = dialogRoot(context, title);
         ChoiceAdapter adapter = new ChoiceAdapter(context, data, true, -1, state,
                 holder, null, callback);
-        root.addView(buildGrid(context, adapter, data.size()));
+        root.addView(buildGrid(context, adapter, data.size(), col));
         root.addView(buttonBar(context, holder, "确定", new Runnable() {
             @Override
             public void run() {

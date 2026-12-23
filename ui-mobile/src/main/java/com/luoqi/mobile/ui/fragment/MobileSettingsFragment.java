@@ -173,11 +173,11 @@ public class MobileSettingsFragment extends Fragment {
         TextView title = new TextView(requireContext());
         title.setText("设置");
         title.setTextColor(requireContext().getResources().getColor(R.color.setting_text_primary));
-        title.setTextSize(22);
+        title.setTextSize(19);
         title.setTypeface(null, android.graphics.Typeface.BOLD);
         title.setGravity(android.view.Gravity.CENTER);
         int pad = MobileUi.dp(requireContext(), 6);
-        title.setPadding(pad, MobileUi.dp(requireContext(), 8), pad, MobileUi.dp(requireContext(), 14));
+        title.setPadding(pad, MobileUi.dp(requireContext(), 6), pad, MobileUi.dp(requireContext(), 10));
         return title;
     }
 
@@ -470,7 +470,7 @@ public class MobileSettingsFragment extends Fragment {
             String url = HistoryHelper.getApiLineUrl(entry);
             display.add(TextUtils.isEmpty(name) ? url : name + "  " + url);
         }
-        MobileUi.singleChoice(requireContext(), "接口历史 / 线路", display, 0, new MobileUi.OnChoice() {
+        MobileUi.singleChoice(requireContext(), "接口历史 / 线路", display, 0, 2, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 final String entry = history.get(which);
@@ -513,7 +513,7 @@ public class MobileSettingsFragment extends Fragment {
             names.add(bean.getName() == null ? bean.getKey() : bean.getName());
             if (current != null && current.getKey() != null && current.getKey().equals(bean.getKey())) checked = i;
         }
-        MobileUi.singleChoice(requireContext(), "首页数据源", names, checked, new MobileUi.OnChoice() {
+        MobileUi.singleChoice(requireContext(), "首页数据源", names, checked, 2, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 ApiConfig.get().setSourceBean(sites.get(which));
@@ -1032,7 +1032,7 @@ public class MobileSettingsFragment extends Fragment {
             names.add(sources.get(i).getName() == null ? sources.get(i).getKey() : sources.get(i).getName());
             checked[i] = checkedMap == null || checkedMap.isEmpty() || checkedMap.containsKey(sources.get(i).getKey());
         }
-        MobileUi.multiChoice(requireContext(), "搜索源管理", names, checked, new MobileUi.OnMultiChoice() {
+        MobileUi.multiChoice(requireContext(), "搜索源管理", names, checked, 2, new MobileUi.OnMultiChoice() {
             @Override
             public void onChoice(boolean[] states) {
                 java.util.HashMap<String, String> map = new java.util.HashMap<>();

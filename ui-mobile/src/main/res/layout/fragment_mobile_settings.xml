@@ -12,8 +12,8 @@
         android:layout_height="wrap_content"
         android:background="@color/setting_bg"
         android:orientation="vertical"
-        android:paddingLeft="12dp"
-        android:paddingRight="12dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="28dp" />
+        android:paddingLeft="10dp"
+        android:paddingRight="10dp"
+        android:paddingTop="4dp"
+        android:paddingBottom="24dp" />
 </ScrollView>
