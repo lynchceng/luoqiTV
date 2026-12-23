@@ -23,16 +23,6 @@
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/tv_manage"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="?android:attr/selectableItemBackground"
-            android:padding="10dp"
-            android:text="@string/mobile_manage"
-            android:textColor="@color/mobile_text_secondary"
-            android:textSize="13sp" />
-
-        <TextView
             android:id="@+id/tv_clear"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
