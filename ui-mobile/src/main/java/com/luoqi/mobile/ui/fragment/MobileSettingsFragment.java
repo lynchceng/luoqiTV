@@ -940,32 +940,6 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        final View[] defaultShowRef = new View[1];
-        defaultShowRef[0] = MobileSettingRow.row(requireContext(), "下次启动默认进入", hawk(HawkConfig.DEFAULT_LOAD_LIVE, false) ? "直播" : "点播", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                List<String> items = new ArrayList<>();
-                items.add("点播首页");
-                items.add("直播");
-                MobileUi.singleChoice(requireContext(), "下次启动默认进入", items,
-                        hawk(HawkConfig.DEFAULT_LOAD_LIVE, false) ? 1 : 0, new MobileUi.OnChoice() {
-                            @Override
-                            public void onChoice(int which) {
-                                Hawk.put(HawkConfig.DEFAULT_LOAD_LIVE, which == 1);
-                                MobileSettingRow.setValue(defaultShowRef[0], which == 1 ? "直播" : "点播");
-                            }
-                        });
-            }
-        });
-        container.addView(defaultShowRef[0]);
-
-        container.addView(toggleRow("详情页预览播放", hawk(HawkConfig.SHOW_PREVIEW, true), new Runnable() {
-            @Override
-            public void run() {
-                Hawk.put(HawkConfig.SHOW_PREVIEW, !hawk(HawkConfig.SHOW_PREVIEW, true));
-            }
-        }));
-
         container.addView(toggleRow("M3U8 去广告", hawk(HawkConfig.M3U8_PURIFY, HawkConfig.DEFAULT_M3U8_PURIFY), new Runnable() {
             @Override
             public void run() {
