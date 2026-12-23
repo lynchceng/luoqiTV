@@ -64,6 +64,7 @@
     <color name="setting_card">#FF1C1C1E</color>
     <color name="setting_text_primary">#FFF5F5F7</color>
     <color name="setting_text_secondary">#FFA6A6AE</color>
+    <color name="setting_text_desc">#FF73737C</color>
     <color name="setting_group_title">#FF8E8E93</color>
     <color name="setting_divider">#FF2C2C34</color>
     <color name="setting_arrow">#FF74747D</color>

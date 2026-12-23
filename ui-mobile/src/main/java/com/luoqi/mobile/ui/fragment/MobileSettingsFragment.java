@@ -458,45 +458,102 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(dnsRef[0]);
     }
 
+    /**
+     * 接口历史 / 线路：一行一个，默认高亮当前生效线路；
+     * 点击整行即加载该线路配置并回到主页，点击右侧删除图标即删除该接口。
+     * 删除当前生效项自动切到第一条并加载回主页；删空则清空全部配置并回到无配置状态。
+     */
     private void showApiHistory() {
         final ArrayList<String> history = hawk(HawkConfig.API_HISTORY, new ArrayList<String>());
         if (history == null || history.isEmpty()) {
             MobileUi.toast(getContext(), "暂无历史接口地址");
             return;
         }
+        String current = hawk(HawkConfig.API_URL, "");
+        int checked = 0;
         final List<String> display = new ArrayList<>();
-        for (String entry : history) {
+        for (int i = 0; i < history.size(); i++) {
+            String entry = history.get(i);
             String name = HistoryHelper.getApiLineName(entry);
             String url = HistoryHelper.getApiLineUrl(entry);
-            display.add(TextUtils.isEmpty(name) ? url : name + "  " + url);
+            if (current.equals(url)) checked = i;
+            display.add(TextUtils.isEmpty(name) || name.equals(url) ? url : name + " | " + url);
         }
-        MobileUi.singleChoice(requireContext(), "接口历史 / 线路", display, 0, 2, new MobileUi.OnChoice() {
-            @Override
-            public void onChoice(int which) {
-                final String entry = history.get(which);
-                final String url = HistoryHelper.getApiLineUrl(entry);
-                if (TextUtils.isEmpty(url)) return;
-                final List<String> actions = new ArrayList<>();
-                actions.add("切换到该接口");
-                actions.add("删除该记录");
-                MobileUi.singleChoice(requireContext(), display.get(which), actions, 0, new MobileUi.OnChoice() {
+        MobileUi.singleChoiceWithDelete(requireContext(), "接口历史 / 线路", display, checked,
+                new MobileUi.OnSelectDelete() {
                     @Override
-                    public void onChoice(int action) {
-                        if (action == 0) {
-                            Hawk.put(HawkConfig.API_URL, url);
-                            SourceViewModel.clearRuntimeCache();
-                            MobileConfig.reset();
-                            buildSettings();
-                            MobileUi.toast(getContext(), "接口已切换，正在重新加载");
-                            backToHomeAndRefresh(RefreshEvent.TYPE_API_URL_CHANGE, url);
-                        } else {
-                            HistoryHelper.removeApiHistoryByUrl(url);
-                            MobileUi.toast(getContext(), "已删除该记录");
-                        }
+                    public void onSelect(int which) {
+                        if (which < 0 || which >= history.size()) return;
+                        applyApiLine(history.get(which));
+                    }
+
+                    @Override
+                    public boolean onDelete(int which) {
+                        if (which < 0 || which >= history.size()) return false;
+                        String entry = history.get(which);
+                        boolean close = deleteApiLine(entry);
+                        if (!close) history.remove(which);
+                        return close;
                     }
                 });
-            }
-        });
+    }
+
+    /** 点击某条接口历史：对齐 TV 端点击即生效，加载该线路并回到主页刷新。 */
+    private void applyApiLine(String entry) {
+        String url = HistoryHelper.getApiLineUrl(entry);
+        if (TextUtils.isEmpty(url)) return;
+        HistoryHelper.clearApiLineList();
+        String current = hawk(HawkConfig.API_URL, "");
+        if (!current.equals(url)) {
+            Hawk.put(HawkConfig.API_URL, url);
+            Hawk.put(HawkConfig.LIVE_API_URL, url);
+            HistoryHelper.setLiveApiHistory(url);
+            HistoryHelper.setApiLineHistory(entry);
+        }
+        SourceViewModel.clearRuntimeCache();
+        MobileConfig.reset();
+        buildSettings();
+        MobileUi.toast(getContext(), current.equals(url) ? "已重新加载当前线路" : "接口已切换，正在重新加载");
+        backToHomeAndRefresh(RefreshEvent.TYPE_API_URL_CHANGE, url);
+    }
+
+    /** 删除某条接口历史，返回 true 关闭弹窗（切换/删空需加载回主页），false 保留并刷新列表。 */
+    private boolean deleteApiLine(String entry) {
+        String url = HistoryHelper.getApiLineUrl(entry);
+        String current = hawk(HawkConfig.API_URL, "");
+        boolean isCurrent = url.equals(current);
+        HistoryHelper.removeApiHistoryByUrl(url);
+
+        ArrayList<String> history = hawk(HawkConfig.API_HISTORY, new ArrayList<String>());
+        if (history == null || history.isEmpty()) {
+            Hawk.put(HawkConfig.API_URL, "");
+            Hawk.put(HawkConfig.LIVE_API_URL, "");
+            HistoryHelper.clearApiLineList();
+            ApiConfig.get().clearConfigForEmptyHistory();
+            SourceViewModel.clearRuntimeCache();
+            MobileConfig.reset();
+            buildSettings();
+            MobileUi.toast(getContext(), "已删除全部线路，请在配置地址中添加");
+            backToHomeAndRefresh(RefreshEvent.TYPE_API_URL_CHANGE, "");
+            return true;
+        }
+
+        if (isCurrent) {
+            String nextEntry = history.get(0);
+            String nextUrl = HistoryHelper.getApiLineUrl(nextEntry);
+            HistoryHelper.clearApiLineList();
+            Hawk.put(HawkConfig.API_URL, nextUrl);
+            Hawk.put(HawkConfig.LIVE_API_URL, nextUrl);
+            HistoryHelper.setLiveApiHistory(nextUrl);
+            SourceViewModel.clearRuntimeCache();
+            MobileConfig.reset();
+            buildSettings();
+            MobileUi.toast(getContext(), "已切换至第一条线路，正在重新加载");
+            backToHomeAndRefresh(RefreshEvent.TYPE_API_URL_CHANGE, nextUrl);
+            return true;
+        }
+        MobileUi.toast(getContext(), "已删除该线路");
+        return false;
     }
 
     private void chooseHomeSource() {

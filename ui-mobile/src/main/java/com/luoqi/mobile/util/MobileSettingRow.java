@@ -172,13 +172,12 @@ public final class MobileSettingRow {
         titleView.setText(title);
         titleView.setTextColor(context.getResources().getColor(R.color.setting_text_primary));
         titleView.setTextSize(14);
-        titleView.setTypeface(null, Typeface.BOLD);
         texts.addView(titleView);
 
         if (!TextUtils.isEmpty(desc)) {
             TextView descView = new TextView(context);
             descView.setText(desc);
-            descView.setTextColor(context.getResources().getColor(R.color.setting_text_secondary));
+            descView.setTextColor(context.getResources().getColor(R.color.setting_text_desc));
             descView.setTextSize(10.5f);
             descView.setPadding(0, MobileUi.dp(context, 2), 0, 0);
             texts.addView(descView);

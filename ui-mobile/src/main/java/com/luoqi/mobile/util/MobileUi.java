@@ -24,7 +24,9 @@ import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.EditText;
 import android.widget.GridView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -51,6 +53,13 @@ public final class MobileUi {
 
     public interface OnMultiChoice {
         void onChoice(boolean[] checked);
+    }
+
+    /** 单行可删除选择弹窗回调：onSelect 选择某行；onDelete 删除某行，返回 true 关闭弹窗、false 保留并刷新列表。 */
+    public interface OnSelectDelete {
+        void onSelect(int which);
+
+        boolean onDelete(int which);
     }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -498,6 +507,136 @@ public final class MobileUi {
         ChoiceAdapter adapter = new ChoiceAdapter(context, data, false, checked, null,
                 holder, callback, null);
         root.addView(buildGrid(context, adapter, data.size(), col));
+        root.addView(buttonBar(context, holder, null, null));
+        holder.dialog = showDialog(context, root);
+    }
+
+    /**
+     * 单行可删除选择弹窗（接口历史 / 线路用）：一行一个，默认高亮当前项；
+     * 点击整行即选中（onSelect），点击右侧删除图标即删除（onDelete）。
+     * onDelete 返回 true 表示删除后关闭弹窗（例如删除当前线路需回到主页），
+     * 返回 false 表示移除该行并原地刷新列表。
+     */
+    public static void singleChoiceWithDelete(Context context, String title,
+                                              final List<String> items, int checked,
+                                              final OnSelectDelete callback) {
+        if (context == null || callback == null) return;
+        if (items == null || items.isEmpty()) {
+            toast(context, "暂无可选项");
+            return;
+        }
+        final List<String> data = new ArrayList<>(items);
+        final int[] selected = {checked};
+        if (selected[0] < 0 || selected[0] >= data.size()) selected[0] = 0;
+
+        final DialogHolder holder = new DialogHolder();
+        LinearLayout root = dialogRoot(context, title);
+
+        final ScrollView scroll = new ScrollView(context);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setHorizontalScrollBarEnabled(false);
+        final LinearLayout list = new LinearLayout(context);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final int rowHeight = dp(context, 48);
+        final Runnable[] refresh = new Runnable[1];
+        refresh[0] = new Runnable() {
+            @Override
+            public void run() {
+                list.removeAllViews();
+                for (int i = 0; i < data.size(); i++) {
+                    final int position = i;
+                    LinearLayout row = new LinearLayout(context);
+                    row.setOrientation(LinearLayout.HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setMinimumHeight(rowHeight);
+                    row.setPadding(dp(context, 8), dp(context, 3), dp(context, 4), dp(context, 3));
+                    row.setLayoutParams(new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, rowHeight));
+
+                    boolean active = selected[0] == position;
+                    row.setBackgroundDrawable(itemBackground(context, active));
+
+                    TextView indicator = new TextView(context);
+                    indicator.setGravity(Gravity.CENTER);
+                    indicator.setTextSize(9);
+                    indicator.setTypeface(null, android.graphics.Typeface.BOLD);
+                    indicator.setTextColor(Color.WHITE);
+                    indicator.setBackgroundDrawable(indicatorBackground(context, active, true));
+                    indicator.setText(active ? "●" : "");
+                    indicator.setLayoutParams(new LinearLayout.LayoutParams(
+                            dp(context, 16), dp(context, 16)));
+                    row.addView(indicator);
+
+                    String[] parts = splitText(data.get(position));
+                    LinearLayout texts = new LinearLayout(context);
+                    texts.setOrientation(LinearLayout.VERTICAL);
+                    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+                    tp.leftMargin = dp(context, 6);
+                    texts.setLayoutParams(tp);
+
+                    TextView main = new TextView(context);
+                    main.setText(parts[0]);
+                    main.setTextColor(context.getResources().getColor(R.color.mobile_text_primary));
+                    main.setTextSize(13);
+                    main.setMaxLines(1);
+                    main.setEllipsize(TextUtils.TruncateAt.END);
+                    texts.addView(main);
+
+                    if (!TextUtils.isEmpty(parts[1])) {
+                        TextView sub = new TextView(context);
+                        sub.setText(parts[1]);
+                        sub.setTextColor(context.getResources().getColor(R.color.mobile_text_secondary));
+                        sub.setTextSize(10);
+                        sub.setMaxLines(1);
+                        sub.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+                        texts.addView(sub);
+                    }
+                    row.addView(texts);
+
+                    ImageView del = new ImageView(context);
+                    del.setImageResource(R.drawable.ic_mobile_delete);
+                    del.setColorFilter(context.getResources().getColor(R.color.mobile_text_hint));
+                    int delSize = dp(context, 34);
+                    del.setLayoutParams(new LinearLayout.LayoutParams(delSize, delSize));
+                    del.setPadding(dp(context, 8), dp(context, 8), dp(context, 4), dp(context, 8));
+                    del.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    del.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            boolean close = callback.onDelete(position);
+                            if (close) {
+                                holder.dismiss();
+                            } else {
+                                if (position < selected[0]) selected[0]--;
+                                else if (position == selected[0]) selected[0] = 0;
+                                data.remove(position);
+                                refresh[0].run();
+                            }
+                        }
+                    });
+                    row.addView(del);
+
+                    row.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
+                            holder.dismiss();
+                            callback.onSelect(position);
+                        }
+                    });
+                    list.addView(row);
+                }
+                int wanted = data.size() * rowHeight + dp(context, 4);
+                int max = (int) (context.getResources().getDisplayMetrics().heightPixels * 0.6f);
+                scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.min(wanted, max)));
+            }
+        };
+        refresh[0].run();
+        root.addView(scroll);
         root.addView(buttonBar(context, holder, null, null));
         holder.dialog = showDialog(context, root);
     }
