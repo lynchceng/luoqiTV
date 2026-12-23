@@ -131,6 +131,14 @@ public final class MobilePlayerSettingsSheet {
         return savedScale;
     }
 
+    public static float[] getSpeedValues() {
+        return SPEED_VALUES.clone();
+    }
+
+    public static String[] getSpeedLabels() {
+        return SPEED_LABELS.clone();
+    }
+
     public static float getSpeed() {
         try {
             float value = MobilePrefs.getFloat(KEY_SPEED, 1.0f);

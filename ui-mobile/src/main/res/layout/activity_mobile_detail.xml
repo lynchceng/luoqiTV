@@ -37,6 +37,21 @@
                     android:layout_height="match_parent"
                     android:visibility="gone" />
 
+                <TextView
+                    android:id="@+id/tv_preview_loading"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:background="@drawable/mobile_bg_overlay_pill"
+                    android:paddingLeft="14dp"
+                    android:paddingTop="8dp"
+                    android:paddingRight="14dp"
+                    android:paddingBottom="8dp"
+                    android:text="开始缓存，请稍候…"
+                    android:textColor="@color/mobile_white"
+                    android:textSize="13sp"
+                    android:visibility="gone" />
+
                 <View
                     android:layout_width="match_parent"
                     android:layout_height="72dp"

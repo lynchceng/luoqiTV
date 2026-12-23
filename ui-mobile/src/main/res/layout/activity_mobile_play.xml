@@ -44,6 +44,22 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
+        <!-- 手势提示：长按 3 倍速 / 左右滑动快进快退时居中显示状态与进度 -->
+        <TextView
+            android:id="@+id/tv_gesture_tip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginTop="72dp"
+            android:background="@drawable/mobile_bg_overlay_pill"
+            android:paddingLeft="14dp"
+            android:paddingTop="7dp"
+            android:paddingRight="14dp"
+            android:paddingBottom="7dp"
+            android:textColor="@color/mobile_white"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
         <!-- 顶部信息栏：返回 / 搜索 / 标题+分辨率 / 定时 / 音轨 / 时间 / 电量 -->
         <LinearLayout
             android:id="@+id/player_top"
@@ -373,6 +389,16 @@
                     android:padding="6dp"
                     android:singleLine="true"
                     android:text="重播"
+                    android:textColor="@color/mobile_white"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btn_speed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:padding="6dp"
+                    android:singleLine="true"
+                    android:text="倍数"
                     android:textColor="@color/mobile_white"
                     android:textSize="13sp" />
 

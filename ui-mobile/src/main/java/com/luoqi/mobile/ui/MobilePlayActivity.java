@@ -106,9 +106,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private TextView tvPlayerTimer;
     private TextView tvPlayerClock;
     private TextView btnPlayer;
+    private TextView btnSpeed;
     private SeekBar sbProgress;
     private TextView tvCurTime;
     private TextView tvTotalTime;
+    private TextView tvGestureTip;
     private TextView tvPlayerTitle;
     private TextView tvResolution;
     private TextView tvTip;
@@ -312,9 +314,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
         tvPlayerTimer = findViewById(R.id.tv_player_timer);
         tvPlayerClock = findViewById(R.id.tv_player_clock);
         btnPlayer = findViewById(R.id.btn_player);
+        btnSpeed = findViewById(R.id.btn_speed);
         sbProgress = findViewById(R.id.sb_progress);
         tvCurTime = findViewById(R.id.tv_cur_time);
         tvTotalTime = findViewById(R.id.tv_total_time);
+        tvGestureTip = findViewById(R.id.tv_gesture_tip);
         tvPlayerTitle = findViewById(R.id.tv_player_title);
         tvResolution = findViewById(R.id.tv_player_resolution);
         tvTip = findViewById(R.id.tv_player_tip);
@@ -328,9 +332,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
         panelMenu = findViewById(R.id.panel_menu);
         tvMenuTitle = findViewById(R.id.tv_menu_title);
         llMenuItems = findViewById(R.id.ll_menu_items);
-        // 右侧面板宽度自适应：约屏宽 42%，最大 350dp
-        int panelWidth = Math.min(MobileUi.dp(this, 350),
-                (int) (getResources().getDisplayMetrics().widthPixels * 0.42f));
+        // 右侧面板宽度自适应：约横屏宽度 30%，最大 264dp，配合 4 列选集按钮使比例更协调
+        int longSide = Math.max(getResources().getDisplayMetrics().widthPixels,
+                getResources().getDisplayMetrics().heightPixels);
+        int panelWidth = Math.min(MobileUi.dp(this, 264), (int) (longSide * 0.30f));
         if (panelEpisodes != null && panelEpisodes.getLayoutParams() != null) {
             ViewGroup.LayoutParams lp = panelEpisodes.getLayoutParams();
             lp.width = panelWidth;
@@ -454,16 +459,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 hidePanels();
             }
         });
-        videoView.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (isPanelShowing()) {
-                    hidePanels();
-                    return;
-                }
-                setControlsVisible(!controlsVisible);
-            }
-        });
+        initPlayerGestures();
         sbProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
@@ -506,7 +502,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
         bindClick(R.id.btn_player, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                showPlayerSettingsSheet();
+                cyclePlayer();
+            }
+        });
+        bindClick(R.id.btn_speed, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSpeedMenu();
             }
         });
         bindClick(R.id.btn_refresh, new View.OnClickListener() {
@@ -559,6 +561,52 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (btnPlayer != null) {
             btnPlayer.setText(MobilePlayerSettingsSheet.getPlayerLabel());
         }
+        if (btnSpeed != null) {
+            float sp = MobilePlayerSettingsSheet.getSpeed();
+            btnSpeed.setText(sp == 1.0f ? "倍数" : (sp + "x"));
+        }
+    }
+
+    /** 点击左下角内核标签：与详情页预览一致，循环切换 IJK硬解 / IJK软解 / EXO 并重新播放。 */
+    private void cyclePlayer() {
+        int next = (MobilePlayerSettingsSheet.getPlayerOption() + 1) % 3;
+        MobilePlayerSettingsSheet.applyPlayerOption(next);
+        MobilePlayerSettingsSheet.syncVodPlayerCfg(vodInfo);
+        updatePlayerButton();
+        MobileUi.toast(this, "播放器：" + MobilePlayerSettingsSheet.getPlayerLabel());
+        if (vodInfo != null) playEpisode(vodInfo.playIndex);
+    }
+
+    /** 倍数选择弹窗（与设置面板的倍速选项一致）。 */
+    private void showSpeedMenu() {
+        final float[] values = MobilePlayerSettingsSheet.getSpeedValues();
+        final String[] labels = MobilePlayerSettingsSheet.getSpeedLabels();
+        List<String> options = new ArrayList<>();
+        int checked = 0;
+        float cur = MobilePlayerSettingsSheet.getSpeed();
+        for (int i = 0; i < labels.length; i++) {
+            options.add(labels[i] + "x");
+            if (Math.abs(values[i] - cur) < 0.01f) checked = i;
+        }
+        showSideMenu("播放倍数", options, checked, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                applyPlaybackSpeed(values[which]);
+                MobileUi.toast(MobilePlayActivity.this, "倍速播放：" + labels[which] + "x");
+            }
+        });
+    }
+
+    /** 设置播放速度并持久化。 */
+    private void applyPlaybackSpeed(float speed) {
+        MobilePlayerSettingsSheet.setSpeed(speed);
+        if (videoView != null) {
+            try {
+                videoView.setSpeed(speed);
+            } catch (Throwable ignored) {
+            }
+        }
+        updatePlayerButton();
     }
 
     private void updateClock() {
@@ -865,10 +913,14 @@ public class MobilePlayActivity extends BaseMobileActivity {
             @Override
             public void onPlayStateChanged(int playState) {
                 switch (playState) {
+                    case VideoView.STATE_PREPARING:
+                        showLoadingTip("开始缓存，请稍候…");
+                        break;
                     case VideoView.STATE_PREPARED:
                         durationMs = videoView.getDuration();
                         tvTotalTime.setText(MobileUi.formatTime(durationMs));
-                        tvTip.setVisibility(View.GONE);
+                        // 已就绪但首帧尚未渲染，继续保持加载提示，直到真正 STATE_PLAYING 才隐藏，避免黑屏
+                        showLoadingTip("开始缓存，请稍候…");
                         break;
                     case VideoView.STATE_PLAYING:
                         tvTip.setVisibility(View.GONE);
@@ -886,11 +938,15 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         updatePlayIcon(false);
                         break;
                     case VideoView.STATE_BUFFERING:
-                        tvTip.setText("缓冲中…");
-                        tvTip.setVisibility(View.VISIBLE);
+                        showLoadingTip("开始缓存，请稍候…");
                         break;
                     case VideoView.STATE_BUFFERED:
-                        tvTip.setVisibility(View.GONE);
+                        // 缓冲完成到真正出画面之间仍可能有短暂黑屏；仅在已播放时才隐藏
+                        if (videoView.isPlaying()) {
+                            tvTip.setVisibility(View.GONE);
+                        } else {
+                            showLoadingTip("开始缓存，请稍候…");
+                        }
                         break;
                     case VideoView.STATE_ERROR:
                         updatePlayIcon(false);
@@ -1027,6 +1083,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
         sbProgress.setProgress(0);
         tvCurTime.setText("00:00");
         tvTotalTime.setText("00:00");
+        if (tvGestureTip != null) tvGestureTip.setVisibility(View.GONE);
+        handler.removeCallbacks(longPressSpeedRunnable);
+        gestureLongPressStarted = false;
+        gestureSwiping = false;
         tvTip.setText("正在获取播放地址…");
         tvTip.setVisibility(View.VISIBLE);
         sourceViewModel.getPlay(sourceKey, vodInfo.playFlag, progressKey, vs.url, "");
@@ -1210,8 +1270,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             return;
         }
         currentPlayUrl = url;
-        tvTip.setText("缓冲中…");
-        tvTip.setVisibility(View.VISIBLE);
+        showLoadingTip("开始缓存，请稍候…");
         videoView.release();
         videoView.setProgressKey(progressKey);
         if (headers != null && !headers.isEmpty()) {
@@ -1240,6 +1299,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (tvTip == null) return;
         tvTip.setText(text);
         tvTip.setVisibility(View.VISIBLE);
+    }
+
+    /** 加载 / 缓冲中提示（带省略号的友好文案，避免视频未就绪时黑屏）。 */
+    private void showLoadingTip(String text) {
+        showTip(text);
     }
 
     private void updatePlayIcon(boolean playing) {
@@ -1359,6 +1423,131 @@ public class MobilePlayActivity extends BaseMobileActivity {
             scheduleHideControls(CONTROLS_HIDE_DELAY);
         }
         return super.dispatchTouchEvent(ev);
+    }
+
+    /* ==================== 主流手势：长按 3 倍速 / 左右滑动快进后退 ==================== */
+
+    private static final long LONG_PRESS_SPEED_DELAY = 350L;
+    private static final float FAST_SPEED = 3.0f;
+    private static final int SWIPE_DISTANCE_DP = 60;
+
+    private float gestureStartX;
+    private boolean gestureLongPressStarted = false;
+    private boolean gestureSwiping = false;
+    private boolean gestureSuppressClick = false;
+    private float gestureSpeedBeforeLongPress = 1.0f;
+    private final Runnable longPressSpeedRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (released || isFinishing() || controlsLocked || isPanelShowing()) return;
+            if (videoView == null || !videoView.isPlaying()) return;
+            gestureLongPressStarted = true;
+            gestureSuppressClick = true;
+            try {
+                gestureSpeedBeforeLongPress = videoView.getSpeed();
+                videoView.setSpeed(FAST_SPEED);
+            } catch (Throwable ignored) {
+            }
+            showGestureTip(true, 0);
+        }
+    };
+
+    /** 在播放器画面区绑定手势：单击切换控件、长按开启3倍速、左右滑动快进/后退。 */
+    private void initPlayerGestures() {
+        if (videoView == null) return;
+        videoView.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                if (controlsLocked || isPanelShowing()) return false;
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        gestureStartX = ev.getX();
+                        gestureLongPressStarted = false;
+                        gestureSwiping = false;
+                        gestureSuppressClick = false;
+                        handler.removeCallbacks(longPressSpeedRunnable);
+                        if (videoView != null && videoView.isPlaying()) {
+                            handler.postDelayed(longPressSpeedRunnable, LONG_PRESS_SPEED_DELAY);
+                        }
+                        // 不消费，让单击仍能触发 onClick 切换控件显隐
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = ev.getX() - gestureStartX;
+                        if (!gestureSwiping && Math.abs(dx) >= MobileUi.dp(MobilePlayActivity.this, SWIPE_DISTANCE_DP)) {
+                            // 判定为水平滑动：取消长按，进入快进/后退
+                            handler.removeCallbacks(longPressSpeedRunnable);
+                            if (gestureLongPressStarted) restoreSpeedAfterLongPress();
+                            gestureSwiping = true;
+                            gestureSuppressClick = true;
+                        }
+                        if (gestureSwiping && videoView != null) {
+                            long dur = durationMs > 0 ? durationMs : videoView.getDuration();
+                            if (dur > 0) {
+                                long delta = (long) (dx / (float) (getWidthOrDefault()) * dur);
+                                long target = videoView.getCurrentPosition() + delta;
+                                videoView.seekTo((int) Math.max(0, Math.min(target, dur)));
+                                showGestureTip(false, delta);
+                            }
+                            return true;
+                        }
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        handler.removeCallbacks(longPressSpeedRunnable);
+                        if (gestureLongPressStarted) restoreSpeedAfterLongPress();
+                        if (tvGestureTip != null) tvGestureTip.setVisibility(View.GONE);
+                        gestureSwiping = false;
+                        return false;
+                    default:
+                        return false;
+                }
+            }
+        });
+        videoView.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (gestureSuppressClick) {
+                    gestureSuppressClick = false;
+                    return;
+                }
+                if (isPanelShowing()) {
+                    hidePanels();
+                    return;
+                }
+                setControlsVisible(!controlsVisible);
+            }
+        });
+    }
+
+    private int getWidthOrDefault() {
+        int w = playerContainer != null ? playerContainer.getWidth() : 0;
+        if (w <= 0) w = getResources().getDisplayMetrics().widthPixels;
+        return Math.max(1, w);
+    }
+
+    private void restoreSpeedAfterLongPress() {
+        gestureLongPressStarted = false;
+        if (videoView == null) return;
+        try {
+            videoView.setSpeed(gestureSpeedBeforeLongPress);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 屏中提示：长按显示「当前3倍速播放中 当前/总时长」，滑动显示「快进/快退 + 进度」。 */
+    private void showGestureTip(boolean longPress, long deltaMs) {
+        if (tvGestureTip == null || videoView == null) return;
+        long pos = videoView.getCurrentPosition();
+        long dur = durationMs > 0 ? durationMs : videoView.getDuration();
+        String progress = MobileUi.formatTime(pos) + "/" + MobileUi.formatTime(dur);
+        String text;
+        if (longPress) {
+            text = "当前3倍速播放中 " + progress;
+        } else {
+            text = (deltaMs >= 0 ? "快进 " : "快退 ") + MobileUi.formatTime(Math.abs(deltaMs)) + "  " + progress;
+        }
+        tvGestureTip.setText(text);
+        tvGestureTip.setVisibility(View.VISIBLE);
     }
 
     private void saveProgress() {

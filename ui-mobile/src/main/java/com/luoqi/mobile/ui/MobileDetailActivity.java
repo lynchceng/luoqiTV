@@ -87,6 +87,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
     // 预览播放器
     private MyVideoView previewVideo;
     private ImageView ivPreviewPoster;
+    private TextView tvPreviewLoading;
     private ImageView ivPreviewPlay;
     private ImageView ivPreviewSearch;
     private TextView tvPreviewTitle;
@@ -195,6 +196,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private void initViews() {
         previewVideo = findViewById(R.id.preview_video);
         ivPreviewPoster = findViewById(R.id.iv_preview_poster);
+        tvPreviewLoading = findViewById(R.id.tv_preview_loading);
         ivPreviewPlay = findViewById(R.id.iv_preview_play);
         ivPreviewSearch = findViewById(R.id.iv_preview_search);
         tvPreviewTitle = findViewById(R.id.tv_preview_title);
@@ -607,27 +609,37 @@ public class MobileDetailActivity extends BaseMobileActivity {
             @Override
             public void onPlayStateChanged(int playState) {
                 switch (playState) {
+                    case VideoView.STATE_PREPARING:
+                    case VideoView.STATE_BUFFERING:
                     case VideoView.STATE_PREPARED:
-                        previewDuration = previewVideo.getDuration();
-                        tvPreviewTotal.setText(MobileUi.formatTime(previewDuration));
-                        try {
-                            previewVideo.setSpeed(MobilePlayerSettingsSheet.getSpeed());
-                        } catch (Throwable ignored) {
+                    case VideoView.STATE_BUFFERED:
+                        updatePreviewLoading(previewVideo.isPlaying());
+                        if (playState == VideoView.STATE_PREPARED) {
+                            previewDuration = previewVideo.getDuration();
+                            tvPreviewTotal.setText(MobileUi.formatTime(previewDuration));
+                            try {
+                                previewVideo.setSpeed(MobilePlayerSettingsSheet.getSpeed());
+                            } catch (Throwable ignored) {
+                            }
                         }
                         break;
                     case VideoView.STATE_PLAYING:
+                        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
                         previewStarted = true;
                         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
                         startPreviewTicker();
                         break;
                     case VideoView.STATE_PAUSED:
+                        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
                         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_play);
                         break;
                     case VideoView.STATE_PLAYBACK_COMPLETED:
+                        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
                         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_play);
                         previewStarted = false;
                         break;
                     case VideoView.STATE_ERROR:
+                        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
                         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_play);
                         previewStarted = false;
                         showPreviewPoster();
@@ -639,14 +651,28 @@ public class MobileDetailActivity extends BaseMobileActivity {
         });
     }
 
+    /** 预览加载提示：仅在用户确实要播放且画面尚未真正出来时显示，避免黑屏或提示常驻。 */
+    private void updatePreviewLoading(boolean playing) {
+        if (tvPreviewLoading == null) return;
+        boolean wantPlay = previewAutoStart || previewStarted;
+        boolean show = wantPlay && !playing && previewVideo != null
+                && previewVideo.getVisibility() == View.VISIBLE;
+        if (show) {
+            tvPreviewLoading.setText("开始缓存，请稍候…");
+        }
+        tvPreviewLoading.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
     private void showPreviewPoster() {
         if (ivPreviewPoster != null) ivPreviewPoster.setVisibility(View.VISIBLE);
         if (previewVideo != null) previewVideo.setVisibility(View.GONE);
+        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
     }
 
     private void showPreviewVideo() {
         if (ivPreviewPoster != null) ivPreviewPoster.setVisibility(View.GONE);
         if (previewVideo != null) previewVideo.setVisibility(View.VISIBLE);
+        updatePreviewLoading(false);
     }
 
     private String currentEpisodeTitle() {
@@ -728,6 +754,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
             if (previewAutoStart) {
                 previewStarted = true;
                 ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
+                updatePreviewLoading(false);
                 previewVideo.start();
                 startPreviewTicker();
             }
