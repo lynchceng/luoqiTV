@@ -85,7 +85,7 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <!-- 搜索历史 / 最近热搜 -->
+        <!-- 热门搜索 / 搜索历史 -->
         <androidx.core.widget.NestedScrollView
             android:id="@+id/history_view"
             android:layout_width="match_parent"
@@ -106,7 +106,7 @@
                     android:layout_height="wrap_content"
                     android:paddingTop="6dp"
                     android:paddingBottom="8dp"
-                    android:text="最近热搜"
+                    android:text="@string/mobile_hot_words"
                     android:textColor="@color/mobile_text_primary"
                     android:textSize="16sp"
                     android:textStyle="bold" />
@@ -123,7 +123,7 @@
                         android:id="@+id/tv_hot_card_tip"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="输入片名、演员或导演开始搜索"
+                        android:text="大家都在搜"
                         android:textColor="@color/mobile_text_secondary"
                         android:textSize="12sp" />
 
@@ -173,23 +173,6 @@
 
                 <com.luoqi.mobile.widget.MobileFlowLayout
                     android:id="@+id/flow_history"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp" />
-
-                <TextView
-                    android:id="@+id/tv_hot_section"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="18dp"
-                    android:paddingBottom="2dp"
-                    android:text="@string/mobile_hot_words"
-                    android:textColor="@color/mobile_text_primary"
-                    android:textSize="14sp"
-                    android:textStyle="bold" />
-
-                <com.luoqi.mobile.widget.MobileFlowLayout
-                    android:id="@+id/flow_hot_words"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp" />

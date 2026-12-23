@@ -34,6 +34,7 @@ import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.SearchVideoAdapter;
 import com.luoqi.mobile.adapter.SourceFilterAdapter;
 import com.luoqi.mobile.util.MobileConfig;
+import com.luoqi.mobile.util.MobileHotWordHelper;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSearchHelper;
 import com.luoqi.mobile.util.MobileUi;
@@ -77,10 +78,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
     private EditText etSearch;
     private MobileFlowLayout historyFlow;
-    private MobileFlowLayout hotFlow;
     private MobileFlowLayout hotCardFlow;
     private TextView tvHotCardTip;
-    private TextView tvHotSection;
     private RecyclerView rvResults;
     private RecyclerView rvSources;
     private TextView tvStatus;
@@ -168,10 +167,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
         ImageView ivDoSearch = findViewById(R.id.iv_do_search);
         tvSection = findViewById(R.id.tv_section);
         historyFlow = findViewById(R.id.flow_history);
-        hotFlow = findViewById(R.id.flow_hot_words);
         hotCardFlow = findViewById(R.id.flow_hot_card);
         tvHotCardTip = findViewById(R.id.tv_hot_card_tip);
-        tvHotSection = findViewById(R.id.tv_hot_section);
         rvResults = findViewById(R.id.rv_results);
         rvSources = findViewById(R.id.rv_sources);
         tvStatus = findViewById(R.id.tv_status);
@@ -304,17 +301,20 @@ public class MobileSearchActivity extends BaseMobileActivity {
         }
     }
 
-    /** 热门词：当前用最近搜索历史展示，无历史时隐藏。 */
+    /** 热门搜索词：对齐 TV 端热词逻辑（豆瓣热门剧集 + 默认热词兜底），与搜索历史相互独立。 */
     private void loadHotWords() {
-        ArrayList<String> history = Hawk.get(HawkConfig.SEARCH_HISTORY, new ArrayList<String>());
-        List<String> words = history == null ? new ArrayList<String>() : history;
-        fillFlow(hotFlow, words);
-        boolean empty = words.isEmpty();
-        if (tvHotSection != null) tvHotSection.setVisibility(empty ? View.GONE : View.VISIBLE);
-        if (hotFlow != null) hotFlow.setVisibility(empty ? View.GONE : View.VISIBLE);
+        MobileHotWordHelper.fetch(new MobileHotWordHelper.Callback() {
+            @Override
+            public void onResult(List<String> words) {
+                if (tvHotCardTip != null) {
+                    tvHotCardTip.setText("大家都在搜");
+                }
+                fillFlow(hotCardFlow, words == null ? new ArrayList<String>() : words);
+            }
+        });
     }
 
-    /** 流式词条：用于搜索历史 / 热门词 / 最近热搜卡片。 */
+    /** 流式词条：用于搜索历史 / 热门搜索词条。 */
     private void fillFlow(MobileFlowLayout flow, List<String> words) {
         if (flow == null) return;
         flow.removeAllViews();
@@ -381,21 +381,6 @@ public class MobileSearchActivity extends BaseMobileActivity {
             show = new ArrayList<>(history.subList(0, MAX_HISTORY_SHOW));
         }
         fillFlow(historyFlow, show);
-        fillHotCard(history);
-        loadHotWords();
-    }
-
-    /** 最近热搜卡片：有历史时展示最近 4 个词，否则展示引导提示。 */
-    private void fillHotCard(List<String> history) {
-        if (hotCardFlow == null) return;
-        hotCardFlow.removeAllViews();
-        if (history != null && !history.isEmpty()) {
-            if (tvHotCardTip != null) tvHotCardTip.setText("最近搜索");
-            List<String> words = new ArrayList<>(history.subList(0, Math.min(4, history.size())));
-            fillFlow(hotCardFlow, words);
-        } else if (tvHotCardTip != null) {
-            tvHotCardTip.setText("输入片名、演员或导演开始搜索");
-        }
     }
 
     private void requestSearch(String word) {
