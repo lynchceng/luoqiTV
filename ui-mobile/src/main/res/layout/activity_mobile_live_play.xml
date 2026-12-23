@@ -20,39 +20,6 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
-    <!-- 时间与网速：播放器顶部中间叠加显示 -->
-    <LinearLayout
-        android:id="@+id/ll_status_overlay"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|center_horizontal"
-        android:layout_marginTop="56dp"
-        android:background="@drawable/mobile_bg_overlay_pill"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingLeft="10dp"
-        android:paddingTop="3dp"
-        android:paddingRight="10dp"
-        android:paddingBottom="3dp"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/tv_time"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/tv_net_speed"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginLeft="10dp"
-            android:textColor="@color/mobile_white"
-            android:textSize="12sp"
-            android:visibility="gone" />
-    </LinearLayout>
-
     <TextView
         android:id="@+id/tv_resolution"
         android:layout_width="wrap_content"
@@ -83,9 +50,9 @@
             android:src="@drawable/ic_mobile_back" />
 
         <LinearLayout
-            android:layout_width="0dp"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_weight="1"
+            android:maxWidth="150dp"
             android:orientation="vertical">
 
             <TextView
@@ -106,6 +73,41 @@
                 android:singleLine="true"
                 android:textColor="#CCFFFFFF"
                 android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- 时间与网速：透明无背景，顶部居中间隙显示 -->
+        <LinearLayout
+            android:id="@+id/ll_status_overlay"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_vertical|center_horizontal"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_time"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:shadowColor="#99000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="3"
+                android:textColor="@color/mobile_white"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tv_net_speed"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="10dp"
+                android:shadowColor="#99000000"
+                android:shadowDx="0"
+                android:shadowDy="1"
+                android:shadowRadius="3"
+                android:textColor="@color/mobile_white"
+                android:textSize="12sp"
+                android:visibility="gone" />
         </LinearLayout>
 
         <TextView
