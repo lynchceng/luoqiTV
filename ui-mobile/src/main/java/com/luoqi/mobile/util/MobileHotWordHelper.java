@@ -63,11 +63,12 @@ public final class MobileHotWordHelper {
             public void run() {
                 List<String> result = loadFromNet();
                 if (result == null || result.isEmpty()) result = defaults();
-                cached = result;
+                final List<String> finalResult = result;
+                cached = finalResult;
                 MobileUi.post(new Runnable() {
                     @Override
                     public void run() {
-                        callback.onResult(result);
+                        callback.onResult(finalResult);
                     }
                 });
             }
