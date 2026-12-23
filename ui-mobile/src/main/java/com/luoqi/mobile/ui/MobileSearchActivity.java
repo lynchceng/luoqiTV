@@ -371,7 +371,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
             names.add(TextUtils.isEmpty(bean.getName()) ? bean.getKey() : bean.getName());
             checked[i] = checkedMap == null || checkedMap.isEmpty() || checkedMap.containsKey(bean.getKey());
         }
-        MobileUi.multiChoice(this, "搜索源", names, checked, new MobileUi.OnMultiChoice() {
+        MobileUi.multiChoice(this, "搜索源", names, checked, 2, new MobileUi.OnMultiChoice() {
             @Override
             public void onChoice(boolean[] states) {
                 HashMap<String, String> map = new HashMap<>();

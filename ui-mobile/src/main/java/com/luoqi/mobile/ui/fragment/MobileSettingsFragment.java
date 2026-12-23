@@ -400,7 +400,7 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        container.addView(MobileSettingRow.row(requireContext(), "首页数据源", homeSourceName(), new View.OnClickListener() {
+        container.addView(MobileSettingRow.row(requireContext(), "首页站点切换", homeSourceName(), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 chooseHomeSource();
@@ -570,13 +570,13 @@ public class MobileSettingsFragment extends Fragment {
             names.add(bean.getName() == null ? bean.getKey() : bean.getName());
             if (current != null && current.getKey() != null && current.getKey().equals(bean.getKey())) checked = i;
         }
-        MobileUi.singleChoice(requireContext(), "首页数据源", names, checked, 2, new MobileUi.OnChoice() {
+        MobileUi.singleChoice(requireContext(), "首页站点切换", names, checked, 2, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 ApiConfig.get().setSourceBean(sites.get(which));
                 SourceViewModel.clearRuntimeCache();
                 buildSettings();
-                MobileUi.toast(getContext(), "首页数据源已切换");
+                MobileUi.toast(getContext(), "首页站点已切换");
                 backToHomeAndRefresh(RefreshEvent.TYPE_HOME_SOURCE_CHANGE, "");
             }
         });

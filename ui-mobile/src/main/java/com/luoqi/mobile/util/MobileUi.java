@@ -322,6 +322,12 @@ public final class MobileUi {
             this.itemHeightPx = dp(context, itemHeightDp);
         }
 
+        void setAllChecked(boolean value) {
+            if (!multi || checked == null) return;
+            for (int i = 0; i < checked.length; i++) checked[i] = value;
+            notifyDataSetChanged();
+        }
+
         @Override
         public int getCount() {
             return data.size();
@@ -667,13 +673,74 @@ public final class MobileUi {
         ChoiceAdapter adapter = new ChoiceAdapter(context, data, true, -1, state,
                 holder, null, callback);
         root.addView(buildGrid(context, adapter, data.size(), col));
-        root.addView(buttonBar(context, holder, "确定", new Runnable() {
+        root.addView(multiChoiceButtonBar(context, holder, adapter, new Runnable() {
             @Override
             public void run() {
                 if (callback != null) callback.onChoice(state);
             }
         }));
         holder.dialog = showDialog(context, root);
+    }
+
+    /** 多选弹窗底部栏：左侧「全选 / 全不选」，右侧「取消 / 确定」。 */
+    private static View multiChoiceButtonBar(Context context, final DialogHolder holder,
+                                             final ChoiceAdapter adapter,
+                                             final Runnable onPositive) {
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(0, dp(context, 6), 0, 0);
+
+        TextView selectAll = dialogButton(context, "全选");
+        selectAll.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                adapter.setAllChecked(true);
+            }
+        });
+        bar.addView(selectAll);
+
+        TextView selectNone = dialogButton(context, "全不选");
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        np.leftMargin = dp(context, 2);
+        selectNone.setLayoutParams(np);
+        selectNone.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                adapter.setAllChecked(false);
+            }
+        });
+        bar.addView(selectNone);
+
+        View spacer = new View(context);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(0, 1, 1));
+        bar.addView(spacer);
+
+        TextView cancel = dialogButton(context, "取消");
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                holder.dismiss();
+            }
+        });
+        bar.addView(cancel);
+
+        TextView ok = dialogButton(context, "确定");
+        ok.setTypeface(null, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        op.leftMargin = dp(context, 10);
+        ok.setLayoutParams(op);
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                holder.dismiss();
+                if (onPositive != null) onPositive.run();
+            }
+        });
+        bar.addView(ok);
+        return bar;
     }
 
     /** 确认弹窗。 */

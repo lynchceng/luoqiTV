@@ -714,65 +714,22 @@ public class MobileHomeFragment extends Fragment {
         }
         final SourceBean current = ApiConfig.get().getHomeSourceBean();
         int checked = 0;
+        List<String> names = new ArrayList<>();
         for (int i = 0; i < sources.size(); i++) {
             SourceBean bean = sources.get(i);
+            String name = bean.getName() == null ? bean.getKey() : bean.getName();
+            names.add(TextUtils.isEmpty(name) ? "未命名站点" : name);
             if (current != null && current.getKey() != null && current.getKey().equals(bean.getKey())) {
                 checked = i;
-                break;
             }
         }
         final int checkedIndex = checked;
-
-        View dialogView = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_mobile_source_grid, null);
-        GridView gridView = dialogView.findViewById(R.id.gv_sources);
-        gridView.setAdapter(new BaseAdapter() {
+        // 复用与设置「首页站点切换」一致的单行紧凑两列选择弹窗，统一样式、行高与选中高亮
+        MobileUi.singleChoice(requireContext(), "切换站点", names, checkedIndex, 2, new MobileUi.OnChoice() {
             @Override
-            public int getCount() {
-                return sources.size();
-            }
-
-            @Override
-            public SourceBean getItem(int position) {
-                return sources.get(position);
-            }
-
-            @Override
-            public long getItemId(int position) {
-                return position;
-            }
-
-            @Override
-            public View getView(int position, View convertView, ViewGroup parent) {
-                TextView view;
-                if (convertView instanceof TextView) {
-                    view = (TextView) convertView;
-                } else {
-                    view = (TextView) LayoutInflater.from(parent.getContext())
-                            .inflate(R.layout.item_mobile_source_grid, parent, false);
-                }
-                SourceBean bean = sources.get(position);
-                String name = bean.getName() == null ? bean.getKey() : bean.getName();
-                view.setText(TextUtils.isEmpty(name) ? "未命名站点" : name);
-                boolean selected = position == checkedIndex;
-                view.setBackgroundResource(selected
-                        ? R.drawable.mobile_bg_chip_selected : R.drawable.mobile_bg_card);
-                view.setTextColor(ContextCompat.getColor(view.getContext(),
-                        selected ? R.color.mobile_white : R.color.mobile_text_primary));
-                view.setSelected(selected);
-                return view;
-            }
-        });
-
-        final AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle("切换站点")
-                .setView(dialogView)
-                .setNegativeButton("取消", null)
-                .show();
-        gridView.setOnItemClickListener(new AdapterView.OnItemClickListener() {
-            @Override
-            public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
-                dialog.dismiss();
-                switchSource(sources.get(position));
+            public void onChoice(int which) {
+                if (which < 0 || which >= sources.size()) return;
+                switchSource(sources.get(which));
             }
         });
     }
