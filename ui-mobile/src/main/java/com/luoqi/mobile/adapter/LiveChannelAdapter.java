@@ -21,7 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 直播频道适配器：单列列表（台标/序号回退 + 频道名 + 频道序号）。
+ * 直播频道适配器：紧凑单列列表（台标/序号回退 + 频道名，不显示频道数字）。
  * 台标解析逻辑对齐 TV 端，由 {@link MobileLiveLogoHelper} 统一处理。
  */
 public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.VH> {
@@ -80,20 +80,6 @@ public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.
         String name = item.getChannelName() == null ? "" : item.getChannelName();
         holder.tv.setText(name);
 
-        int num = item.getChannelNum();
-        if (num > 0) {
-            holder.tvSub.setText("频道 " + num);
-            holder.tvSub.setVisibility(View.VISIBLE);
-        } else {
-            String source = item.getSourceName();
-            if (TextUtils.isEmpty(source)) {
-                holder.tvSub.setVisibility(View.GONE);
-            } else {
-                holder.tvSub.setText(source);
-                holder.tvSub.setVisibility(View.VISIBLE);
-            }
-        }
-
         String logo = MobileLiveLogoHelper.resolveLogo(item, logoPattern);
         if (TextUtils.isEmpty(logo)) {
             holder.ivLogo.setImageDrawable(null);
@@ -113,7 +99,6 @@ public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.
                     ? R.drawable.mobile_bg_live_selected_dark
                     : R.drawable.mobile_bg_channel_dark);
             holder.tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
-            holder.tvSub.setTextColor(0xFFB8BAC4);
             holder.tvFallback.setTextColor(0xFFE8E8EC);
             holder.logoBox.setBackgroundResource(R.drawable.mobile_bg_logo_box_dark);
         } else {
@@ -139,7 +124,6 @@ public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.
 
     static class VH extends RecyclerView.ViewHolder {
         TextView tv;
-        TextView tvSub;
         TextView tvFallback;
         ImageView ivLogo;
         View logoBox;
@@ -147,7 +131,6 @@ public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.
         VH(@NonNull View itemView) {
             super(itemView);
             tv = itemView.findViewById(R.id.tv_name);
-            tvSub = itemView.findViewById(R.id.tv_sub);
             tvFallback = itemView.findViewById(R.id.tv_fallback);
             ivLogo = itemView.findViewById(R.id.iv_logo);
             logoBox = itemView.findViewById(R.id.logo_box);

@@ -20,27 +20,38 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/tv_time"
+    <!-- 时间与网速：播放器顶部中间叠加显示 -->
+    <LinearLayout
+        android:id="@+id/ll_status_overlay"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_marginLeft="12dp"
-        android:layout_marginTop="90dp"
-        android:textColor="@color/mobile_white"
-        android:textSize="12sp"
-        android:visibility="gone" />
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="56dp"
+        android:background="@drawable/mobile_bg_overlay_pill"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingLeft="10dp"
+        android:paddingTop="3dp"
+        android:paddingRight="10dp"
+        android:paddingBottom="3dp"
+        android:visibility="gone">
 
-    <TextView
-        android:id="@+id/tv_net_speed"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginRight="12dp"
-        android:layout_marginTop="90dp"
-        android:textColor="@color/mobile_white"
-        android:textSize="12sp"
-        android:visibility="gone" />
+        <TextView
+            android:id="@+id/tv_time"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="@color/mobile_white"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/tv_net_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginLeft="10dp"
+            android:textColor="@color/mobile_white"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/tv_resolution"
@@ -48,20 +59,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
         android:layout_marginRight="12dp"
-        android:layout_marginTop="112dp"
-        android:textColor="@color/mobile_white"
-        android:textSize="12sp"
-        android:visibility="gone" />
-
-    <TextView
-        android:id="@+id/tv_channel_info"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top|start"
-        android:layout_marginLeft="12dp"
-        android:layout_marginTop="112dp"
-        android:background="@drawable/mobile_bg_overlay_pill"
-        android:padding="6dp"
+        android:layout_marginTop="56dp"
         android:textColor="@color/mobile_white"
         android:textSize="12sp"
         android:visibility="gone" />

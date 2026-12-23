@@ -36,19 +36,24 @@ import com.github.tvbox.osc.util.ImgUtil;
 import com.github.tvbox.osc.util.PlayerHelper;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.github.tvbox.osc.bean.Epginfo;
 import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.LiveChannelAdapter;
 import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.ui.MobileLivePlayActivity;
+import com.luoqi.mobile.util.MobileEpgHelper;
 import com.luoqi.mobile.util.MobileLiveHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 
 import xyz.doikki.videoplayer.exo.ExoMediaSourceHelper;
 import xyz.doikki.videoplayer.player.VideoView;
@@ -71,7 +76,8 @@ public class MobileLiveFragment extends Fragment {
     private ImageView ivLiveLogo;
     private TextView tvLiveLogoFallback;
     private TextView tvLiveChannelName;
-    private TextView tvLiveChannelSub;
+    private TextView tvLiveProgram;
+    private TextView tvLiveSource;
     private TextView tvLivePreviewTip;
 
     private LiveGroupAdapter groupAdapter;
@@ -83,6 +89,7 @@ public class MobileLiveFragment extends Fragment {
     private String logoPattern = "";
     private boolean loading = false;
     private boolean loadedOnce = false;
+    private int epgRequestSeq = 0;
 
     @Nullable
     @Override
@@ -105,7 +112,8 @@ public class MobileLiveFragment extends Fragment {
         ivLiveLogo = view.findViewById(R.id.iv_live_logo);
         tvLiveLogoFallback = view.findViewById(R.id.tv_live_logo_fallback);
         tvLiveChannelName = view.findViewById(R.id.tv_live_channel_name);
-        tvLiveChannelSub = view.findViewById(R.id.tv_live_channel_sub);
+        tvLiveProgram = view.findViewById(R.id.tv_live_program);
+        tvLiveSource = view.findViewById(R.id.tv_live_source);
         tvLivePreviewTip = view.findViewById(R.id.tv_live_preview_tip);
         View fullscreen = view.findViewById(R.id.iv_live_fullscreen);
         if (fullscreen instanceof ImageView) ((ImageView) fullscreen).setColorFilter(Color.WHITE);
@@ -167,6 +175,13 @@ public class MobileLiveFragment extends Fragment {
             @Override
             public void onClick(View v) {
                 showLiveSettings();
+            }
+        });
+        View sourceBtn = view.findViewById(R.id.ll_live_source);
+        if (sourceBtn != null) sourceBtn.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSourcePicker();
             }
         });
     }
@@ -436,20 +451,13 @@ public class MobileLiveFragment extends Fragment {
         if (channel == null) return;
         String name = channel.getChannelName() == null ? "" : channel.getChannelName();
         if (tvLiveChannelName != null) tvLiveChannelName.setText(name);
-        if (tvLiveChannelSub != null) {
-            String groupName = (selectedGroup >= 0 && selectedGroup < groups.size())
-                    ? groups.get(selectedGroup).getGroupName() : "";
-            String source = channel.getSourceName();
-            StringBuilder sub = new StringBuilder();
-            if (!TextUtils.isEmpty(groupName)) sub.append(groupName);
-            if (!TextUtils.isEmpty(source)) {
-                if (sub.length() > 0) sub.append(" · ");
-                sub.append(source);
-            }
-            String subText = sub.toString();
-            tvLiveChannelSub.setText(subText);
-            tvLiveChannelSub.setVisibility(TextUtils.isEmpty(subText) ? View.GONE : View.VISIBLE);
+        // 右侧显示当前直播源名称（点击可切换）
+        if (tvLiveSource != null) {
+            String sourceName = currentSourceName();
+            tvLiveSource.setText(TextUtils.isEmpty(sourceName) ? "直播源" : sourceName);
         }
+        // 中间显示当前节目名称（EPG 当前时段匹配）
+        fetchCurrentProgram(name);
         if (ivLiveLogo != null && tvLiveLogoFallback != null) {
             String logo = MobileLiveLogoHelper.resolveLogo(channel, logoPattern);
             if (TextUtils.isEmpty(logo)) {
@@ -464,6 +472,93 @@ public class MobileLiveFragment extends Fragment {
                 ImgUtil.load(MobileUi.safeUrl(logo), ivLiveLogo, radius, 0, 0, name, ImageView.ScaleType.FIT_CENTER);
             }
         }
+    }
+
+    /** 当前直播源显示名（来自 LIVE_GROUP_LIST 的 name，缺省为「线路N」）。 */
+    private String currentSourceName() {
+        JsonArray sources = readLiveSources();
+        int current = ApiConfig.getLiveGroupIndex();
+        if (sources != null && current >= 0 && current < sources.size()) {
+            try {
+                JsonObject obj = sources.get(current).getAsJsonObject();
+                if (obj.has("name") && !obj.get("name").isJsonNull()) {
+                    String n = obj.get("name").getAsString();
+                    if (!TextUtils.isEmpty(n)) return n.trim();
+                }
+            } catch (Throwable ignored) {
+            }
+            return "线路" + (current + 1);
+        }
+        return "";
+    }
+
+    /** 通过 EPG 获取当前时段正在播出的节目名称。 */
+    private void fetchCurrentProgram(final String channelName) {
+        final int seq = ++epgRequestSeq;
+        if (tvLiveProgram != null) tvLiveProgram.setText("");
+        if (TextUtils.isEmpty(channelName)) return;
+        MobileEpgHelper.fetch(channelName, new Date(), new MobileEpgHelper.Callback() {
+            @Override
+            public void onResult(List<Epginfo> list) {
+                if (seq != epgRequestSeq || !isAdded()) return;
+                String program = matchCurrentEpg(list);
+                if (tvLiveProgram != null) {
+                    tvLiveProgram.setText(TextUtils.isEmpty(program) ? "暂无节目预告" : program);
+                }
+            }
+        });
+    }
+
+    private String matchCurrentEpg(List<Epginfo> list) {
+        if (list == null || list.isEmpty()) return "";
+        long now = System.currentTimeMillis();
+        for (Epginfo info : list) {
+            if (info == null || TextUtils.isEmpty(info.title)) continue;
+            if (info.startdateTime != null && info.enddateTime != null
+                    && now >= info.startdateTime.getTime() && now < info.enddateTime.getTime()) {
+                return info.title;
+            }
+        }
+        // 若时间字段无法匹配（部分接口只给 HH:mm），退化为按 datestart/dateend 比较
+        int hhmm = Integer.parseInt(new SimpleDateFormat("HHmm", Locale.getDefault()).format(new Date()));
+        for (Epginfo info : list) {
+            if (info == null || TextUtils.isEmpty(info.title)) continue;
+            if (info.datestart > 0 && info.dateend > 0 && hhmm >= info.datestart && hhmm < info.dateend) {
+                return info.title;
+            }
+        }
+        return "";
+    }
+
+    /** 顶部直播源点击：弹出直播源列表供切换（与设置页直播源共用同一批数据）。 */
+    private void showSourcePicker() {
+        if (getContext() == null) return;
+        final Context ctx = requireContext();
+        final JsonArray sources = readLiveSources();
+        if (sources == null || sources.size() == 0) {
+            MobileUi.toast(ctx, "未配置多个直播源");
+            return;
+        }
+        final List<String> names = new ArrayList<>();
+        for (int i = 0; i < sources.size(); i++) {
+            String name = "线路" + (i + 1);
+            try {
+                JsonObject obj = sources.get(i).getAsJsonObject();
+                if (obj.has("name") && !obj.get("name").isJsonNull()) {
+                    String n = obj.get("name").getAsString();
+                    if (!TextUtils.isEmpty(n)) name = n.trim();
+                }
+            } catch (Throwable ignored) {
+            }
+            names.add(name);
+        }
+        MobileUi.singleChoice(ctx, "切换直播源", names, ApiConfig.getLiveGroupIndex(),
+                new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        switchLiveSource(which, sources);
+                    }
+                });
     }
 
     private void showPreviewTip(String text) {

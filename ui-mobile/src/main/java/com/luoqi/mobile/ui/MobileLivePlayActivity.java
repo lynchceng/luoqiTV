@@ -68,10 +68,10 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     private int channelIndex;
 
     // 扩展能力
+    private View llStatusOverlay;
     private TextView tvTime;
     private TextView tvNetSpeed;
     private TextView tvResolution;
-    private TextView tvChannelInfo;
     private LinearLayout panelChannels;
     private LinearLayout panelEpg;
     private View panelScrim;
@@ -96,6 +96,35 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         public void run() {
             if (tvTime != null && Hawk.get(HawkConfig.LIVE_SHOW_TIME, false)) {
                 tvTime.setText(new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date()));
+            }
+            handler.postDelayed(this, 1000);
+        }
+    };
+
+    /** 每秒统计系统累计接收流量差值，换算出实时网速（基于 TrafficStats.getTotalRxBytes）。 */
+    private final Runnable netSpeedRunnable = new Runnable() {
+        @Override
+        public void run() {
+            boolean enabled = Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false);
+            if (enabled && tvNetSpeed != null) {
+                try {
+                    long bytes = android.net.TrafficStats.getTotalRxBytes();
+                    long now = System.currentTimeMillis();
+                    if (lastNetTime > 0 && now > lastNetTime && bytes >= lastNetBytes) {
+                        long delta = bytes - lastNetBytes;
+                        double kbPerSec = delta * 1000.0 / (now - lastNetTime) / 1024.0;
+                        String text;
+                        if (kbPerSec >= 1024.0) {
+                            text = String.format(Locale.getDefault(), "%.1fM/s", kbPerSec / 1024.0);
+                        } else {
+                            text = String.format(Locale.getDefault(), "%.0fK/s", kbPerSec);
+                        }
+                        tvNetSpeed.setText(text);
+                    }
+                    lastNetBytes = bytes;
+                    lastNetTime = now;
+                } catch (Throwable ignored) {
+                }
             }
             handler.postDelayed(this, 1000);
         }
@@ -260,10 +289,10 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
 
     /** 绑定状态叠加、频道抽屉、EPG 抽屉与直播设置入口。 */
     private void initExtendedViews() {
+        llStatusOverlay = findViewById(R.id.ll_status_overlay);
         tvTime = findViewById(R.id.tv_time);
         tvNetSpeed = findViewById(R.id.tv_net_speed);
         tvResolution = findViewById(R.id.tv_resolution);
-        tvChannelInfo = findViewById(R.id.tv_channel_info);
         panelChannels = findViewById(R.id.panel_channels);
         panelEpg = findViewById(R.id.panel_epg);
         panelScrim = findViewById(R.id.panel_scrim);
@@ -285,15 +314,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             });
         }
 
-        // 状态叠加
-        if (Hawk.get(HawkConfig.LIVE_SHOW_TIME, false) && tvTime != null) {
-            tvTime.setVisibility(View.VISIBLE);
-            handler.post(timeRunnable);
-        }
-        if (Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false) && tvNetSpeed != null) {
-            tvNetSpeed.setVisibility(View.VISIBLE);
-        }
-        if (tvChannelInfo != null) tvChannelInfo.setVisibility(View.VISIBLE);
+        // 状态叠加：时间与网速在顶部中间统一显示
+        updateStatusOverlay();
 
         bindClick(R.id.tv_channel_list, new View.OnClickListener() {
             @Override
@@ -558,6 +580,31 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         });
     }
 
+    /** 根据开关刷新顶部中间的时间/网速叠加显示与定时刷新任务。 */
+    private void updateStatusOverlay() {
+        boolean showTime = Hawk.get(HawkConfig.LIVE_SHOW_TIME, false);
+        boolean showSpeed = Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false);
+        if (tvTime != null) tvTime.setVisibility(showTime ? View.VISIBLE : View.GONE);
+        if (tvNetSpeed != null) tvNetSpeed.setVisibility(showSpeed ? View.VISIBLE : View.GONE);
+        if (llStatusOverlay != null) {
+            llStatusOverlay.setVisibility((showTime || showSpeed) ? View.VISIBLE : View.GONE);
+        }
+        handler.removeCallbacks(timeRunnable);
+        handler.removeCallbacks(netSpeedRunnable);
+        if (showTime) {
+            if (tvTime != null) {
+                tvTime.setText(new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date()));
+            }
+            handler.post(timeRunnable);
+        }
+        if (showSpeed) {
+            lastNetBytes = 0;
+            lastNetTime = 0;
+            if (tvNetSpeed != null) tvNetSpeed.setText("--K/s");
+            handler.post(netSpeedRunnable);
+        }
+    }
+
     /** 直播偏好设置（对齐 TV 端 7 组中的核心开关）。 */
     private void showLiveSettings() {
         final List<String> options = new ArrayList<>();
@@ -571,15 +618,12 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             public void onChoice(int which) {
                 switch (which) {
                     case 0:
-                        boolean showTime = !Hawk.get(HawkConfig.LIVE_SHOW_TIME, false);
-                        Hawk.put(HawkConfig.LIVE_SHOW_TIME, showTime);
-                        if (tvTime != null) tvTime.setVisibility(showTime ? View.VISIBLE : View.GONE);
-                        if (showTime) handler.post(timeRunnable);
+                        Hawk.put(HawkConfig.LIVE_SHOW_TIME, !Hawk.get(HawkConfig.LIVE_SHOW_TIME, false));
+                        updateStatusOverlay();
                         break;
                     case 1:
-                        boolean showSpeed = !Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false);
-                        Hawk.put(HawkConfig.LIVE_SHOW_NET_SPEED, showSpeed);
-                        if (tvNetSpeed != null) tvNetSpeed.setVisibility(showSpeed ? View.VISIBLE : View.GONE);
+                        Hawk.put(HawkConfig.LIVE_SHOW_NET_SPEED, !Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false));
+                        updateStatusOverlay();
                         break;
                     case 2:
                         boolean showRes = !Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false);
@@ -616,19 +660,11 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
     }
 
-    private void updateChannelInfo() {
-        if (tvChannelInfo == null || channels.isEmpty()) return;
-        LiveChannelItem channel = channels.get(channelIndex);
-        String info = channel.getChannelName() == null ? "" : channel.getChannelName();
-        tvChannelInfo.setText(info);
-    }
-
     private void playChannel() {
         if (channels.isEmpty() || channelIndex < 0 || channelIndex >= channels.size()) return;
         LiveChannelItem channel = channels.get(channelIndex);
         String url = channel.getUrl();
         tvChannelName.setText(channel.getChannelName() == null ? "" : channel.getChannelName());
-        updateChannelInfo();
         timeoutSourceRetries = 0;
         if (channel.getSourceNum() > 1) {
             tvChannelSource.setText(channel.getSourceName() + "  (" + (channel.getSourceIndex() + 1) + "/" + channel.getSourceNum() + ")");
@@ -761,13 +797,14 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (Hawk.get(HawkConfig.LIVE_SHOW_TIME, false)) handler.post(timeRunnable);
+        updateStatusOverlay();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         handler.removeCallbacks(timeRunnable);
+        handler.removeCallbacks(netSpeedRunnable);
         handler.removeCallbacks(timeoutRunnable);
         if (videoView != null && videoView.isPlaying()) {
             videoView.pause();

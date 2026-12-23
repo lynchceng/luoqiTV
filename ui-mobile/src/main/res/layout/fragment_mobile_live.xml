@@ -67,11 +67,11 @@
 
                 <View
                     android:layout_width="match_parent"
-                    android:layout_height="64dp"
+                    android:layout_height="72dp"
                     android:layout_gravity="top"
                     android:background="@drawable/mobile_bg_player_top" />
 
-                <!-- 左上角：台标 + 频道名 -->
+                <!-- 顶部三段信息：左=台标+频道名，中=当前节目名称，右=直播源（点击切换） -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -82,65 +82,104 @@
                     android:paddingTop="8dp"
                     android:paddingRight="10dp">
 
-                    <FrameLayout
-                        android:layout_width="38dp"
-                        android:layout_height="38dp"
-                        android:background="@drawable/mobile_bg_logo_box"
-                        android:padding="3dp">
-
-                        <TextView
-                            android:id="@+id/tv_live_logo_fallback"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:gravity="center"
-                            android:includeFontPadding="false"
-                            android:singleLine="true"
-                            android:textColor="@color/mobile_text_primary"
-                            android:textSize="13sp"
-                            android:textStyle="bold" />
-
-                        <ImageView
-                            android:id="@+id/iv_live_logo"
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:contentDescription="@string/mobile_app_name"
-                            android:scaleType="fitCenter" />
-                    </FrameLayout>
-
+                    <!-- 左：台标（圆形图标）+ 频道名 -->
                     <LinearLayout
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginLeft="8dp"
-                        android:layout_weight="1"
+                        android:gravity="center_horizontal"
                         android:orientation="vertical">
+
+                        <FrameLayout
+                            android:layout_width="36dp"
+                            android:layout_height="36dp"
+                            android:background="@drawable/mobile_bg_logo_box"
+                            android:padding="3dp">
+
+                            <TextView
+                                android:id="@+id/tv_live_logo_fallback"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:includeFontPadding="false"
+                                android:singleLine="true"
+                                android:textColor="@color/mobile_text_primary"
+                                android:textSize="13sp"
+                                android:textStyle="bold" />
+
+                            <ImageView
+                                android:id="@+id/iv_live_logo"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="@string/mobile_app_name"
+                                android:scaleType="fitCenter" />
+                        </FrameLayout>
 
                         <TextView
                             android:id="@+id/tv_live_channel_name"
-                            android:layout_width="match_parent"
+                            android:layout_width="72dp"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
                             android:ellipsize="end"
+                            android:gravity="center"
                             android:shadowColor="#99000000"
                             android:shadowDx="0"
                             android:shadowDy="1"
                             android:shadowRadius="3"
                             android:singleLine="true"
                             android:textColor="@color/mobile_white"
-                            android:textSize="14sp"
+                            android:textSize="11sp"
                             android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <!-- 中：当前节目名称（EPG） -->
+                    <TextView
+                        android:id="@+id/tv_live_program"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:gravity="center"
+                        android:shadowColor="#99000000"
+                        android:shadowDx="0"
+                        android:shadowDy="1"
+                        android:shadowRadius="3"
+                        android:singleLine="true"
+                        android:textColor="#E6FFFFFF"
+                        android:textSize="12sp" />
+
+                    <!-- 右：当前直播源，点击切换 -->
+                    <LinearLayout
+                        android:id="@+id/ll_live_source"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/mobile_bg_overlay_pill"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:paddingLeft="8dp"
+                        android:paddingTop="4dp"
+                        android:paddingRight="8dp"
+                        android:paddingBottom="4dp">
 
                         <TextView
-                            android:id="@+id/tv_live_channel_sub"
-                            android:layout_width="match_parent"
+                            android:id="@+id/tv_live_source"
+                            android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="1dp"
                             android:ellipsize="end"
-                            android:shadowColor="#99000000"
-                            android:shadowDx="0"
-                            android:shadowDy="1"
-                            android:shadowRadius="3"
+                            android:maxWidth="76dp"
                             android:singleLine="true"
-                            android:textColor="#CCFFFFFF"
+                            android:textColor="@color/mobile_white"
                             android:textSize="11sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginLeft="3dp"
+                            android:text="▾"
+                            android:textColor="#CCFFFFFF"
+                            android:textSize="10sp" />
                     </LinearLayout>
                 </LinearLayout>
 
