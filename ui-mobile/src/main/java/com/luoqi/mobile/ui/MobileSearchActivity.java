@@ -69,7 +69,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private static final String EXTRA_TITLE = "title";
     private static final int MAX_HISTORY_SHOW = 12;
     /** 热门搜索最多展示词条数，避免热词卡片过高占用搜索页。 */
-    private static final int MAX_HOT_WORDS_SHOW = 12;
+    private static final int MAX_HOT_WORDS_SHOW = 15;
     // 与 TV 端搜索调度保持一致：初始 6 个并发，单源 3 秒让出槽位、15 秒超时，线程池最大 12/18/24。
     private static final int SEARCH_THREAD_COUNT = 6;
     private static final int SEARCH_MAX_THREAD_COUNT = Build.VERSION.SDK_INT >= 35 ? 24
