@@ -788,8 +788,6 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         options.add(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false) ? "隐藏时间" : "显示时间");
         options.add(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false) ? "隐藏网速" : "显示网速");
         options.add(Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false) ? "隐藏分辨率" : "显示分辨率");
-        options.add(Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false) ? "关闭换台反转" : "开启换台反转");
-        options.add(Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false) ? "关闭跨组换台" : "开启跨组换台");
         showSideMenu("直播设置", options, -1, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
@@ -807,12 +805,6 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                         Hawk.put(HawkConfig.LIVE_SHOW_RESOLUTION, showRes);
                         if (tvResolution != null) tvResolution.setVisibility(showRes ? View.VISIBLE : View.GONE);
                         if (showRes) updateResolution();
-                        break;
-                    case 3:
-                        Hawk.put(HawkConfig.LIVE_CHANNEL_REVERSE, !Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false));
-                        break;
-                    case 4:
-                        Hawk.put(HawkConfig.LIVE_CROSS_GROUP, !Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false));
                         break;
                     default:
                         break;
@@ -894,24 +886,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
 
     private void moveChannel(int delta) {
         if (channels.isEmpty()) return;
-        boolean reverse = Hawk.get(HawkConfig.LIVE_CHANNEL_REVERSE, false);
-        int step = reverse ? -delta : delta;
-        channelIndex += step;
-        if (channelIndex < 0 || channelIndex >= channels.size()) {
-            if (Hawk.get(HawkConfig.LIVE_CROSS_GROUP, false)) {
-                List<LiveChannelGroup> groups = ApiConfig.get().getChannelGroupList();
-                if (groups != null && !groups.isEmpty()) {
-                    int newGroup = (groupIndex + (channelIndex < 0 ? -1 : 1) + groups.size()) % groups.size();
-                    groupIndex = newGroup;
-                    channels = groups.get(newGroup).getLiveChannels();
-                    channelIndex = channelIndex < 0 ? channels.size() - 1 : 0;
-                } else {
-                    channelIndex = (channelIndex + channels.size()) % channels.size();
-                }
-            } else {
-                channelIndex = (channelIndex + channels.size()) % channels.size();
-            }
-        }
+        channelIndex = (channelIndex + delta + channels.size()) % channels.size();
         if (groupAdapter != null) groupAdapter.setSelectedIndex(groupIndex);
         playChannel();
     }

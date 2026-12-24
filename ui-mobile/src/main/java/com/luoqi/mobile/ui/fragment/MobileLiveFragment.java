@@ -826,8 +826,6 @@ public class MobileLiveFragment extends Fragment {
         addSwitchRow(content, ctx, "显示时间", HawkConfig.LIVE_SHOW_TIME, false);
         addSwitchRow(content, ctx, "显示网速", HawkConfig.LIVE_SHOW_NET_SPEED, false);
         addSwitchRow(content, ctx, "显示分辨率", HawkConfig.LIVE_SHOW_RESOLUTION, false);
-        addSwitchRow(content, ctx, "频道换台反转", HawkConfig.LIVE_CHANNEL_REVERSE, false);
-        addSwitchRow(content, ctx, "跨分组换台", HawkConfig.LIVE_CROSS_GROUP, false);
 
         root.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));

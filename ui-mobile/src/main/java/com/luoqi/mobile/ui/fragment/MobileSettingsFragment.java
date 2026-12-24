@@ -58,7 +58,7 @@ import tv.danmaku.ijk.media.player.IjkMediaPlayer;
 /**
  * 手机端设置页：对齐 TV 端全部设置能力，所有设置行由代码生成到 settings_container。
  * 覆盖接口/线路、直播、播放器、首页推荐、历史、搜索、弹幕、字幕、直播偏好、DNS、调试、
- * 备份恢复、缓存清理、恢复出厂与工具入口。
+ * 备份恢复、缓存清理、重置APP与工具入口。
  */
 public class MobileSettingsFragment extends Fragment {
     private static final int REQUEST_LOCAL_CONFIG = 1001;
@@ -161,7 +161,7 @@ public class MobileSettingsFragment extends Fragment {
                     }
                 }));
         container.addView(MobileSettingRow.moduleCard(requireContext(), "通用设置",
-                "历史、缓存、备份、恢复出厂与调试", new View.OnClickListener() {
+                "历史、缓存、备份、重置APP", new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         showModule(MODULE_GENERAL);
@@ -1285,18 +1285,6 @@ public class MobileSettingsFragment extends Fragment {
             @Override
             public void run() {
                 Hawk.put(HawkConfig.LIVE_SHOW_RESOLUTION, !hawk(HawkConfig.LIVE_SHOW_RESOLUTION, false));
-            }
-        }));
-        container.addView(toggleRow("频道换台反转", hawk(HawkConfig.LIVE_CHANNEL_REVERSE, false), new Runnable() {
-            @Override
-            public void run() {
-                Hawk.put(HawkConfig.LIVE_CHANNEL_REVERSE, !hawk(HawkConfig.LIVE_CHANNEL_REVERSE, false));
-            }
-        }));
-        container.addView(toggleRow("跨分组换台", hawk(HawkConfig.LIVE_CROSS_GROUP, false), new Runnable() {
-            @Override
-            public void run() {
-                Hawk.put(HawkConfig.LIVE_CROSS_GROUP, !hawk(HawkConfig.LIVE_CROSS_GROUP, false));
             }
         }));
 
