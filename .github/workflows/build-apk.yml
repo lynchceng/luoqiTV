@@ -5,10 +5,55 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release 标签（留空则自动生成，如 v1.0.0-20261130-42）'
+        description: 'Release 标签（留空则自动生成，如 v1.0.0-20261224-51）'
         required: false
         type: string
         default: ''
+      all_variants:
+        description: '打包并发布全部 8 个变体（勾选后忽略下方单项选择）'
+        required: false
+        type: boolean
+        default: false
+      mb_p64:
+        description: '手机版 · Python 64 位（arm64，Java+JS+Python 全功能）'
+        required: false
+        type: boolean
+        default: true
+      mb_p32:
+        description: '手机版 · Python 32 位（armeabi-v7a）'
+        required: false
+        type: boolean
+        default: false
+      mb_j64:
+        description: '手机版 · Java 64 位（arm64）'
+        required: false
+        type: boolean
+        default: false
+      mb_j32:
+        description: '手机版 · Java 32 位（armeabi-v7a）'
+        required: false
+        type: boolean
+        default: false
+      tv_p64:
+        description: 'TV 版 · Python 64 位（arm64）'
+        required: false
+        type: boolean
+        default: false
+      tv_p32:
+        description: 'TV 版 · Python 32 位（armeabi-v7a）'
+        required: false
+        type: boolean
+        default: false
+      tv_j64:
+        description: 'TV 版 · Java 64 位（arm64）'
+        required: false
+        type: boolean
+        default: false
+      tv_j32:
+        description: 'TV 版 · Java 32 位（armeabi-v7a）'
+        required: false
+        type: boolean
+        default: false
 
 # 发布 Release / 上传 APK 资产需要写权限
 permissions:
@@ -133,21 +178,53 @@ jobs:
       - name: 7. 配置 Gradle 缓存
         uses: gradle/actions/setup-gradle@v4
 
-      - name: 8. 执行 Gradle 打包（当前仅构建手机版 python64 单包，其余已注释）
+      - name: 8. 按手动选择生成构建任务并执行 Gradle 打包
+        env:
+          ALL_VARIANTS: ${{ inputs.all_variants }}
+          IN_MB_P64: ${{ inputs.mb_p64 }}
+          IN_MB_P32: ${{ inputs.mb_p32 }}
+          IN_MB_J64: ${{ inputs.mb_j64 }}
+          IN_MB_J32: ${{ inputs.mb_j32 }}
+          IN_TV_P64: ${{ inputs.tv_p64 }}
+          IN_TV_P32: ${{ inputs.tv_p32 }}
+          IN_TV_J64: ${{ inputs.tv_j64 }}
+          IN_TV_J32: ${{ inputs.tv_j32 }}
         run: |
           chmod +x gradlew
-          # 当前仅构建 1 个 Release 包：手机版 / python64（arm64-v8a，Java+JS+Python 全功能，内置 Chaquopy）
-          # 使用你的 jks 签名
-          ./gradlew \
-            assemblePython64MobileRelease \
-            --stacktrace --no-daemon
-          # ---------------------------------------------------------------------------
-          # 其余 7 个变体暂不构建，以后需要时把对应 assemble 任务加回上面的 ./gradlew 即可：
-          #   assembleJava32TvRelease   assembleJava32MobileRelease
-          #   assembleJava64TvRelease   assembleJava64MobileRelease
-          #   assemblePython32TvRelease assemblePython32MobileRelease
-          #   assemblePython64TvRelease
-          # ---------------------------------------------------------------------------
+          # 变体注册表：勾选标识 -> "assemble 任务 | APK 文件名（不含 _release）"
+          VARIANTS=(
+            "mb_p64|assemblePython64MobileRelease|LuoqiTV_Mobile_python64.apk"
+            "mb_p32|assemblePython32MobileRelease|LuoqiTV_Mobile_python32.apk"
+            "mb_j64|assembleJava64MobileRelease|LuoqiTV_Mobile_java64.apk"
+            "mb_j32|assembleJava32MobileRelease|LuoqiTV_Mobile_java32.apk"
+            "tv_p64|assemblePython64TvRelease|LuoqiTV_TV_python64.apk"
+            "tv_p32|assemblePython32TvRelease|LuoqiTV_TV_python32.apk"
+            "tv_j64|assembleJava64TvRelease|LuoqiTV_TV_java64.apk"
+            "tv_j32|assembleJava32TvRelease|LuoqiTV_TV_java32.apk"
+          )
+          TASKS=""
+          APKS=""
+          for entry in "${VARIANTS[@]}"; do
+            IFS='|' read -r key task apk <<< "$entry"
+            flag_var="IN_$(echo "$key" | tr 'a-z' 'A-Z' | tr '-' '_')"
+            enabled="${!flag_var:-false}"
+            if [ "$ALL_VARIANTS" = "true" ] || [ "$enabled" = "true" ]; then
+              TASKS="$TASKS $task"
+              APKS="$APKS $apk"
+            fi
+          done
+          # 去掉前导空格
+          TASKS="${TASKS# }"
+          APKS="${APKS# }"
+          if [ -z "$TASKS" ]; then
+            echo "::error::未选择任何构建变体，请在 Run workflow 中至少勾选一个包，或勾选「全部 8 个变体」"
+            exit 1
+          fi
+          echo "本次将构建: $TASKS"
+          echo "BUILD_TASKS=$TASKS" >> "$GITHUB_ENV"
+          echo "SELECTED_APKS=$APKS" >> "$GITHUB_ENV"
+          # 使用你的 jks 签名，只构建本次勾选的变体
+          ./gradlew $TASKS --stacktrace --no-daemon
 
       - name: 9. 输出构建摘要
         if: always()
@@ -163,70 +240,81 @@ jobs:
             echo "未找到 APK 输出目录（说明前面的构建步骤未成功）。" >> "$GITHUB_STEP_SUMMARY"
           fi
 
-      - name: 10. 上传 APK 到 Artifacts（CI 备份，当前 1 个包）
+      - name: 10. 上传 APK 到 Artifacts（CI 备份，本次勾选的包）
         uses: actions/upload-artifact@v4
         with:
           name: LuoqiTV-APK
           path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
 
-      - name: 11. 发布 Release（当前仅手机版 python64 单包）
+      - name: 11. 发布 Release（仅发布本次勾选的包）
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
+          # SELECTED_APKS 由第 8 步写入 $GITHUB_ENV 自动传入本步骤环境
           set -e
-          # 当前仅发布 1 个包：手机版 python64
-          APK_MB_P64=$(find app/build/outputs/apk -name "LuoqiTV_Mobile_python64_release.apk" -print -quit)
-          if [ -z "$APK_MB_P64" ]; then
-            echo "::error::未找到 LuoqiTV_Mobile_python64_release.apk，无法发布 Release"
-            exit 1
-          fi
-
-          # 其余 7 个包暂不查找/发布，以后放开第 8 步时也一并取消下面注释：
-          # APK_TV_J32=$(find app/build/outputs/apk -name "LuoqiTV_TV_java32_release.apk" -print -quit)
-          # APK_TV_J64=$(find app/build/outputs/apk -name "LuoqiTV_TV_java64_release.apk" -print -quit)
-          # APK_TV_P32=$(find app/build/outputs/apk -name "LuoqiTV_TV_python32_release.apk" -print -quit)
-          # APK_TV_P64=$(find app/build/outputs/apk -name "LuoqiTV_TV_python64_release.apk" -print -quit)
-          # APK_MB_J32=$(find app/build/outputs/apk -name "LuoqiTV_Mobile_java32_release.apk" -print -quit)
-          # APK_MB_J64=$(find app/build/outputs/apk -name "LuoqiTV_Mobile_java64_release.apk" -print -quit)
-          # APK_MB_P32=$(find app/build/outputs/apk -name "LuoqiTV_Mobile_python32_release.apk" -print -quit)
+          # 收集本次勾选的 APK 实际路径，缺失任何一个都中止，避免发布不完整
+          APK_FILES=()
+          APK_NAMES=()
+          for name in $SELECTED_APKS; do
+            f=$(find app/build/outputs/apk -name "$name" -print -quit)
+            if [ -z "$f" ]; then
+              echo "::error::未找到 $name，无法发布 Release"
+              exit 1
+            fi
+            APK_FILES+=("$f")
+            APK_NAMES+=("$name")
+          done
+          echo "本次发布 ${#APK_FILES[@]} 个包: ${APK_NAMES[*]}"
 
           TAG="$RELEASE_TAG"
           if [ -z "$TAG" ]; then
             TAG="v1.0.0-$(date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
           fi
 
+          NOTES="洛奇TV APK（本次发布 ${#APK_FILES[@]} 个）：${APK_NAMES[*]}。包名不含构建类型后缀。"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG 已存在，更新其中的 APK 资产"
-            gh release upload "$TAG" "$APK_MB_P64" --clobber
-            # 8 包放开后改为：
-            # gh release upload "$TAG" \
-            #   "$APK_TV_J32" "$APK_TV_J64" "$APK_TV_P32" "$APK_TV_P64" \
-            #   "$APK_MB_J32" "$APK_MB_J64" "$APK_MB_P32" "$APK_MB_P64" --clobber
+            gh release upload "$TAG" "${APK_FILES[@]}" --clobber
           else
-            gh release create "$TAG" "$APK_MB_P64" \
+            gh release create "$TAG" "${APK_FILES[@]}" \
               --title "LuoqiTV $TAG" \
-              --notes "洛奇TV 手机版 python64（arm64-v8a，Java+JS+Python 全功能爬虫；竖屏 UI，底部导航：主页/直播/历史/收藏/设置）"
-            # 8 包放开后改为：
-            # gh release create "$TAG" \
-            #   "$APK_TV_J32" "$APK_TV_J64" "$APK_TV_P32" "$APK_TV_P64" \
-            #   "$APK_MB_J32" "$APK_MB_J64" "$APK_MB_P32" "$APK_MB_P64" \
-            #   --title "LuoqiTV $TAG" \
-            #   --notes "洛奇TV 8 个 APK：TV 版与手机版，各含 java32/java64/python32/python64"
+              --notes "$NOTES"
           fi
 
           echo "### APK 独立下载（直接下载 .apk，无需解压）" >> "$GITHUB_STEP_SUMMARY"
           echo "#### 手机版（竖屏 UI，手机用）" >> "$GITHUB_STEP_SUMMARY"
-          echo "- [手机版 · Python 64 位 · $(basename "$APK_MB_P64")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_MB_P64"))" >> "$GITHUB_STEP_SUMMARY"
-          # 其余 7 个下载链接暂不输出，放开 8 包时取消注释：
-          # echo "- [手机版 · Java 32 位 · $(basename "$APK_MB_J32")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_MB_J32"))" >> "$GITHUB_STEP_SUMMARY"
-          # echo "- [手机版 · Java 64 位 · $(basename "$APK_MB_J64")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_MB_J64"))" >> "$GITHUB_STEP_SUMMARY"
-          # echo "- [手机版 · Python 32 位 · $(basename "$APK_MB_P32")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_MB_P32"))" >> "$GITHUB_STEP_SUMMARY"
-          # echo "#### TV 版（横屏 UI，电视/盒子用）" >> "$GITHUB_STEP_SUMMARY"
-          # echo "- [TV 版 · Java 32 位 · $(basename "$APK_TV_J32")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_TV_J32"))" >> "$GITHUB_STEP_SUMMARY"
-          # echo "- [TV 版 · Java 64 位 · $(basename "$APK_TV_J64")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_TV_J64"))" >> "$GITHUB_STEP_SUMMARY"
-          # echo "- [TV 版 · Python 32 位 · $(basename "$APK_TV_P32")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_TV_P32"))" >> "$GITHUB_STEP_SUMMARY"
-          # echo "- [TV 版 · Python 64 位 · $(basename "$APK_TV_P64")](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/$(basename "$APK_TV_P64"))" >> "$GITHUB_STEP_SUMMARY"
+          for name in "${APK_NAMES[@]}"; do
+            case "$name" in
+              LuoqiTV_Mobile_python64.apk) LABEL="Python 64 位" ;;
+              LuoqiTV_Mobile_python32.apk) LABEL="Python 32 位" ;;
+              LuoqiTV_Mobile_java64.apk)   LABEL="Java 64 位" ;;
+              LuoqiTV_Mobile_java32.apk)   LABEL="Java 32 位" ;;
+            esac
+            case "$name" in
+              LuoqiTV_Mobile_*)
+                echo "- [手机版 · $LABEL · $name](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})" >> "$GITHUB_STEP_SUMMARY"
+                ;;
+            esac
+          done
+          MOBILE_COUNT=0
+          for name in "${APK_NAMES[@]}"; do case "$name" in LuoqiTV_Mobile_*) MOBILE_COUNT=$((MOBILE_COUNT+1));; esac; done
+          if [ "$MOBILE_COUNT" -gt 0 ]; then echo "" >> "$GITHUB_STEP_SUMMARY"; fi
+          echo "#### TV 版（横屏 UI，电视/盒子用）" >> "$GITHUB_STEP_SUMMARY"
+          for name in "${APK_NAMES[@]}"; do
+            case "$name" in
+              LuoqiTV_TV_python64.apk) LABEL="Python 64 位" ;;
+              LuoqiTV_TV_python32.apk) LABEL="Python 32 位" ;;
+              LuoqiTV_TV_java64.apk)   LABEL="Java 64 位" ;;
+              LuoqiTV_TV_java32.apk)   LABEL="Java 32 位" ;;
+            esac
+            case "$name" in
+              LuoqiTV_TV_*)
+                echo "- [TV 版 · $LABEL · $name](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})" >> "$GITHUB_STEP_SUMMARY"
+                ;;
+            esac
+          done
+          echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- [Release 页面](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG})" >> "$GITHUB_STEP_SUMMARY"
           echo "已发布 Release: $TAG"

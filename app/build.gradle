@@ -110,8 +110,8 @@ android {
             def flavorNames = variant.productFlavors.collect { it.name }
             def device = flavorNames.contains('tv') ? 'TV' : 'Mobile'
             def mode = flavorNames.find { it != 'tv' && it != 'mobile' } ?: ''
-            // 例如 LuoqiTV_TV_java32_release.apk / LuoqiTV_Mobile_python64_release.apk
-            outputFileName = "LuoqiTV_${device}_${mode}_${variant.buildType.name}.apk"
+            // 例如 LuoqiTV_TV_java32.apk / LuoqiTV_Mobile_python64.apk（不含构建类型后缀）
+            outputFileName = "LuoqiTV_${device}_${mode}.apk"
         }
     }
 
