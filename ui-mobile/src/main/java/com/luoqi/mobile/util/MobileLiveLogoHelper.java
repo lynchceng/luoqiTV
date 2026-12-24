@@ -79,7 +79,10 @@ public final class MobileLiveLogoHelper {
         if (item.getChannelNum() > 0) return String.valueOf(item.getChannelNum());
         String name = item.getChannelName();
         if (TextUtils.isEmpty(name)) return "?";
-        return name.trim().substring(0, 1);
+        String s = name.trim();
+        if (s.isEmpty()) return "?";
+        int cp = s.codePointAt(0);
+        return new String(Character.toChars(cp));
     }
 
     private static String baseChannelName(String name) {

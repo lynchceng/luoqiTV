@@ -97,13 +97,6 @@ public class SearchVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
             }
             vh.tvSource.setText(label);
             vh.tvSource.setVisibility(TextUtils.isEmpty(label) ? View.GONE : View.VISIBLE);
-            String badgeText = !TextUtils.isEmpty(sourceName) ? sourceName : title;
-            if (TextUtils.isEmpty(badgeText)) {
-                vh.tvBadge.setVisibility(View.GONE);
-            } else {
-                vh.tvBadge.setVisibility(View.VISIBLE);
-                vh.tvBadge.setText(badgeText.substring(0, 1));
-            }
             int radius = MobileUi.dp(vh.itemView.getContext(), 6);
             ImgUtil.load(MobileUi.safeUrl(video.pic), vh.ivPic, radius, 0, 0, title, ImageView.ScaleType.CENTER_CROP);
         } else {
@@ -165,14 +158,12 @@ public class SearchVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
 
     static class ListVH extends RecyclerView.ViewHolder {
         ImageView ivPic;
-        TextView tvBadge;
         TextView tvSource;
         TextView tvName;
 
         ListVH(@NonNull View itemView) {
             super(itemView);
             ivPic = itemView.findViewById(R.id.iv_pic);
-            tvBadge = itemView.findViewById(R.id.tv_badge);
             tvSource = itemView.findViewById(R.id.tv_source);
             tvName = itemView.findViewById(R.id.tv_name);
         }
