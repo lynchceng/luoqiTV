@@ -56,6 +56,7 @@ import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileDanmuController;
 import com.luoqi.mobile.util.MobileParseHelper;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
+import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSubtitleHelper;
 import com.luoqi.mobile.util.MobileUi;
@@ -79,7 +80,11 @@ import xyz.doikki.videoplayer.player.VideoView;
  */
 public class MobilePlayActivity extends BaseMobileActivity {
     private static final String EXTRA_LANDSCAPE = "start_landscape";
+    private static final String EXTRA_FROM_DETAIL = "from_detail";
     private MyVideoView videoView;
+    private VideoView.SimpleOnStateChangeListener playStateListener;
+    private boolean handedOff = false;
+    private boolean handedToDetail = false;
     private FrameLayout playerContainer;
     private LinearLayout panelEpisodes;
     private LinearLayout playerTop;
@@ -208,6 +213,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
     public static Intent createIntent(Context context, boolean landscape) {
         Intent intent = new Intent(context, MobilePlayActivity.class);
         if (landscape) intent.putExtra(EXTRA_LANDSCAPE, true);
+        // 来自详情页：退出全屏时把播放器交还给详情页预览，避免重新解析/缓冲
+        intent.putExtra(EXTRA_FROM_DETAIL, true);
         return intent;
     }
 
@@ -259,7 +266,115 @@ public class MobilePlayActivity extends BaseMobileActivity {
         };
         MediaInfoBridge.setProvider(mediaProvider);
         applyFullscreenUi();
-        playEpisode(vodInfo.playIndex);
+        String key = buildProgressKey();
+        boolean fromDetail = getIntent() != null && getIntent().getBooleanExtra(EXTRA_FROM_DETAIL, false);
+        boolean canReuse = fromDetail
+                && usesTextureRender()
+                && MobilePlayerShare.isHandingOff()
+                && MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())
+                && MobilePlayerShare.peek() == videoView
+                && MobilePlayerShare.isUsableFor(key);
+        MobilePlayerShare.setHandingOff(false);
+        MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_PLAY);
+        if (canReuse) {
+            // 直接复用详情页预览中的播放器：画面连续，无需重新解析与缓冲
+            progressKey = key;
+            reuseSharedPlayer();
+        } else {
+            playEpisode(vodInfo.playIndex);
+        }
+    }
+
+    /** 全屏实际使用的渲染方式是否为 TextureView（跨页面移动播放器仅在纹理渲染下安全）。 */
+    private boolean usesTextureRender() {
+        try {
+            JSONObject cfg = buildPlayerCfg();
+            return cfg.optInt("pr", 0) == 0;
+        } catch (Throwable ignored) {
+            return MobilePlayerShare.isTextureRender();
+        }
+    }
+
+    /** 与详情页预览一致的进度 key 规则。 */
+    private String buildProgressKey() {
+        if (vodInfo == null || vodInfo.seriesMap == null || TextUtils.isEmpty(vodInfo.playFlag)) return "";
+        List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
+        if (series == null || vodInfo.playIndex < 0 || vodInfo.playIndex >= series.size()) return "";
+        VodInfo.VodSeries vs = series.get(vodInfo.playIndex);
+        return sourceKey + vodInfo.id + vodInfo.playFlag + vodInfo.playIndex + vs.name;
+    }
+
+    /** 复用详情页预览正在播放的播放器：只刷新界面与配置，不重新取流、不重新缓冲。 */
+    private void reuseSharedPlayer() {
+        if (videoView == null || vodInfo == null) return;
+        List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
+        if (series == null || vodInfo.playIndex < 0 || vodInfo.playIndex >= series.size()) return;
+        VodInfo.VodSeries vs = series.get(vodInfo.playIndex);
+        currentPlayUrl = MobilePlayerShare.getCurrentUrl();
+        currentHeaders = MobilePlayerShare.getCurrentHeaders();
+        String name = vodInfo.name == null ? "" : vodInfo.name;
+        if (tvPlayerTitle != null) tvPlayerTitle.setText(buildEpisodeTitle(name, vs.name));
+        refreshSeries();
+        refreshFlags();
+        try {
+            PlayerHelper.updateCfg(videoView, buildPlayerCfg());
+        } catch (Throwable ignored) {
+        }
+        try {
+            videoView.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(
+                    MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0)));
+        } catch (Throwable ignored) {
+        }
+        videoView.setProgressKey(progressKey);
+        videoView.clearArtwork();
+        MobilePlayerShare.setContentKey(progressKey);
+        if (danmuController != null) danmuController.reset();
+        updateDanmuIcon();
+        // 弹幕按片名+集数重新搜索（不影响正在播放的画面）
+        updateDanmuSearchInfo("");
+        durationMs = videoView.getDuration();
+        if (durationMs > 0 && tvTotalTime != null) {
+            tvTotalTime.setText(MobileUi.formatTime(durationMs));
+        }
+        try {
+            int state = videoView.getCurrentPlayState();
+            if (state == VideoView.STATE_PAUSED) {
+                videoView.resume();
+            } else if (state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
+                    || state == VideoView.STATE_BUFFERED) {
+                videoView.start();
+            }
+        } catch (Throwable ignored) {
+        }
+        boolean playing = videoView.isPlaying();
+        updatePlayIcon(playing);
+        if (playing) {
+            if (tvTip != null) tvTip.setVisibility(View.GONE);
+            try {
+                videoView.setSpeed(MobilePlayerSettingsSheet.getSpeed());
+            } catch (Throwable ignored) {
+            }
+        }
+        if (danmuController != null) danmuController.startIfReady();
+        if (subtitleView != null) subtitleView.start();
+        updateProgressUi();
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+        // 兜底：个别机型跨页面移动 TextureView 后画面未继续推进时，自动重新起播（不常见）
+        final long posAtReuse = videoView.getCurrentPosition();
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (released || handedOff || videoView == null) return;
+                try {
+                    if (videoView.getCurrentPlayState() == VideoView.STATE_PLAYING
+                            && videoView.getCurrentPosition() <= posAtReuse
+                            && !TextUtils.isEmpty(currentPlayUrl)) {
+                        startPlay(currentPlayUrl, currentHeaders);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }, 1500L);
     }
 
     private JsonObject buildMediaInfo() {
@@ -300,8 +415,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     private void initViews() {
-        videoView = findViewById(R.id.video_view);
         playerContainer = findViewById(R.id.player_container);
+        videoView = MobilePlayerShare.getOrCreate(this);
+        MobilePlayerShare.attach(playerContainer, videoView);
         panelEpisodes = findViewById(R.id.panel_episodes);
         playerTop = findViewById(R.id.player_top);
         playerBottom = findViewById(R.id.player_bottom);
@@ -916,7 +1032,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 return 0;
             }
         });
-        videoView.addOnStateChangeListener(new VideoView.SimpleOnStateChangeListener() {
+        playStateListener = new VideoView.SimpleOnStateChangeListener() {
             @Override
             public void onPlayStateChanged(int playState) {
                 switch (playState) {
@@ -980,7 +1096,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         break;
                 }
             }
-        });
+        };
+        videoView.addOnStateChangeListener(playStateListener);
     }
 
     private void initEpisodes() {
@@ -1071,6 +1188,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         vodInfo.playIndex = index;
         VodInfo.VodSeries vs = series.get(index);
         progressKey = sourceKey + vodInfo.id + vodInfo.playFlag + vodInfo.playIndex + vs.name;
+        MobilePlayerShare.setContentKey(progressKey);
         vodInfo.playNote = vs.name;
         String name = vodInfo.name == null ? "" : vodInfo.name;
         tvPlayerTitle.setText(buildEpisodeTitle(name, vs.name));
@@ -1279,6 +1397,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
         currentPlayUrl = url;
         showLoadingTip("开始缓存，请稍候…");
         videoView.release();
+        MobilePlayerShare.setContentKey(progressKey);
+        MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_PLAY);
+        MobilePlayerShare.setCurrentMedia(url, headers);
         videoView.setProgressKey(progressKey);
         if (headers != null && !headers.isEmpty()) {
             videoView.setUrl(url, headers);
@@ -1617,7 +1738,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         handler.removeCallbacks(hideControlsRunnable);
         saveProgress();
         saveHistory();
-        if (videoView != null && videoView.isPlaying()) {
+        if (!handedToDetail && videoView != null && videoView.isPlaying()) {
             videoView.pause();
         }
         if (danmuView != null) danmuView.pause();
@@ -1651,6 +1772,40 @@ public class MobilePlayActivity extends BaseMobileActivity {
         saveProgress();
         saveHistory();
         super.onBackPressed();
+    }
+
+    @Override
+    public void finish() {
+        if (!handedOff) {
+            handedOff = true;
+            boolean fromDetail = getIntent() != null && getIntent().getBooleanExtra(EXTRA_FROM_DETAIL, false);
+            boolean canHandoff = fromDetail
+                    && usesTextureRender()
+                    && videoView != null
+                    && MobilePlayerShare.peek() == videoView
+                    && MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())
+                    && !TextUtils.isEmpty(progressKey)
+                    && progressKey.equals(MobilePlayerShare.getContentKey());
+            if (canHandoff) {
+                // 把播放器交还详情页预览：不暂停、不释放，画面无缝衔接
+                saveProgress();
+                saveHistory();
+                handedToDetail = true;
+                MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_DETAIL);
+                MobilePlayerShare.setHandingOff(true);
+                try {
+                    videoView.setOnTouchListener(null);
+                    videoView.setOnClickListener(null);
+                    videoView.setClickable(false);
+                } catch (Throwable ignored) {
+                }
+                MobilePlayerShare.detach(videoView);
+            } else {
+                MobilePlayerShare.setHandingOff(false);
+            }
+        }
+        super.finish();
+        overridePendingTransition(0, 0);
     }
 
     /* ==================== 扩展能力 ==================== */
@@ -2151,9 +2306,21 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
         saveProgress();
         saveHistory();
-        if (videoView != null) {
-            videoView.release();
+        if (videoView != null && playStateListener != null) {
+            videoView.removeOnStateChangeListener(playStateListener);
         }
+        if (videoView != null) {
+            // 解除与全屏页弹幕视图的绑定，避免共享播放器继续持有已销毁的弹幕控件
+            videoView.setDanmuView(null);
+            videoView.setDanmuSeekListener(null);
+        }
+        if (!handedToDetail) {
+            if (videoView != null && MobilePlayerShare.peek() == videoView) {
+                MobilePlayerShare.detach(videoView);
+                MobilePlayerShare.release();
+            }
+        }
+        videoView = null;
         super.onDestroy();
     }
 }

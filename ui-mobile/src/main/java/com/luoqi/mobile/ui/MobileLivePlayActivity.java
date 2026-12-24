@@ -37,6 +37,7 @@ import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.util.MobileEpgHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
+import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
@@ -66,6 +67,9 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     public static final String RESULT_SOURCE_INDEX = EXTRA_SOURCE_INDEX;
 
     private MyVideoView videoView;
+    private VideoView.SimpleOnStateChangeListener playStateListener;
+    private boolean handedOff = false;
+    private boolean handedToLive = false;
     private View liveTop;
     private View liveBottom;
     private boolean controlsVisible = true;
@@ -228,7 +232,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                     MobilePrefs.getInt(HawkConfig.LIVE_PLAY_SCALE, 0)));
         } catch (Throwable ignored) {
         }
-        videoView.addOnStateChangeListener(new VideoView.SimpleOnStateChangeListener() {
+        playStateListener = new VideoView.SimpleOnStateChangeListener() {
             @Override
             public void onPlayStateChanged(int playState) {
                 switch (playState) {
@@ -266,13 +270,80 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                         break;
                 }
             }
-        });
-        playChannel();
+        };
+        videoView.addOnStateChangeListener(playStateListener);
+        String key = channels.isEmpty() ? "" : channelKey(channels.get(channelIndex));
+        boolean canReuse = MobilePlayerShare.isTextureRender()
+                && MobilePlayerShare.isHandingOff()
+                && MobilePlayerShare.OWNER_LIVE_PLAY.equals(MobilePlayerShare.getOwner())
+                && MobilePlayerShare.peek() == videoView
+                && MobilePlayerShare.isUsableFor(key);
+        MobilePlayerShare.setHandingOff(false);
+        MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_LIVE_PLAY);
+        if (canReuse) {
+            // 直接复用直播预览中的播放器：画面连续，无需重新取流与缓冲
+            reuseSharedPlayer();
+        } else {
+            playChannel();
+        }
         hideSystemUi();
     }
 
+    private String channelKey(LiveChannelItem channel) {
+        if (channel == null) return "";
+        String url = channel.getUrl();
+        return groupIndex + ":" + channelIndex + ":" + (url == null ? "" : url);
+    }
+
+    /** 复用直播页预览正在播放的播放器：只刷新界面状态，不重新取流。 */
+    private void reuseSharedPlayer() {
+        if (channels.isEmpty() || channelIndex < 0 || channelIndex >= channels.size()) return;
+        LiveChannelItem channel = channels.get(channelIndex);
+        tvChannelName.setText(channel.getChannelName() == null ? "" : channel.getChannelName());
+        if (channel.getSourceNum() > 1) {
+            tvChannelSource.setText(channel.getSourceName() + "  (" + (channel.getSourceIndex() + 1) + "/" + channel.getSourceNum() + ")");
+        } else {
+            tvChannelSource.setText(channel.getSourceName() == null ? "" : channel.getSourceName());
+        }
+        tvLiveTip.setVisibility(View.GONE);
+        tvPlayPause.setText("暂停");
+        timeoutSourceRetries = 0;
+        MobilePlayerShare.setContentKey(channelKey(channel));
+        try {
+            int state = videoView.getCurrentPlayState();
+            if (state == VideoView.STATE_PAUSED) {
+                videoView.resume();
+            } else if (state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
+                    || state == VideoView.STATE_BUFFERED) {
+                videoView.start();
+            }
+        } catch (Throwable ignored) {
+        }
+        updateResolution();
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+        // 兜底：个别机型跨页面移动 TextureView 后画面未继续推进时，自动重新连接直播流
+        final long posAtReuse = videoView.getCurrentPosition();
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (isFinishing() || handedOff || videoView == null) return;
+                try {
+                    if (videoView.getCurrentPlayState() == VideoView.STATE_PLAYING
+                            && videoView.getCurrentPosition() <= posAtReuse) {
+                        playChannel();
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }, 1500L);
+    }
+
     private void initViews() {
-        videoView = findViewById(R.id.video_view);
+        View root = findViewById(R.id.live_play_root);
+        videoView = MobilePlayerShare.getOrCreate(this);
+        if (root instanceof ViewGroup) {
+            MobilePlayerShare.attach((ViewGroup) root, videoView);
+        }
         liveTop = findViewById(R.id.live_top);
         liveBottom = findViewById(R.id.live_bottom);
         tvChannelName = findViewById(R.id.tv_channel_name);
@@ -774,6 +845,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         tvLiveTip.setVisibility(View.VISIBLE);
         tvPlayPause.setText("暂停");
         videoView.release();
+        MobilePlayerShare.setContentKey(channelKey(channel));
+        MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_LIVE_PLAY);
         HashMap<String, String> headers = buildHeaders(channel);
         if (headers != null && !headers.isEmpty()) {
             videoView.setUrl(url, headers);
@@ -920,7 +993,30 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             setResult(RESULT_OK, data);
         } catch (Throwable ignored) {
         }
+        if (!handedOff) {
+            handedOff = true;
+            boolean canHandoff = videoView != null
+                    && MobilePlayerShare.isTextureRender()
+                    && MobilePlayerShare.peek() == videoView
+                    && MobilePlayerShare.OWNER_LIVE_PLAY.equals(MobilePlayerShare.getOwner());
+            if (canHandoff) {
+                // 把播放器交还直播页预览：不暂停、不释放，画面无缝衔接
+                handedToLive = true;
+                MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_LIVE);
+                MobilePlayerShare.setHandingOff(true);
+                try {
+                    videoView.setOnClickListener(null);
+                    videoView.setOnTouchListener(null);
+                    videoView.setClickable(false);
+                } catch (Throwable ignored) {
+                }
+                MobilePlayerShare.detach(videoView);
+            } else {
+                MobilePlayerShare.setHandingOff(false);
+            }
+        }
         super.finish();
+        overridePendingTransition(0, 0);
     }
 
     @Override
@@ -938,7 +1034,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         handler.removeCallbacks(netSpeedRunnable);
         handler.removeCallbacks(timeoutRunnable);
         handler.removeCallbacks(hideControlsRunnable);
-        if (videoView != null && videoView.isPlaying()) {
+        if (!handedToLive && videoView != null && videoView.isPlaying()) {
             videoView.pause();
         }
     }
@@ -946,9 +1042,16 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     @Override
     protected void onDestroy() {
         handler.removeCallbacksAndMessages(null);
-        if (videoView != null) {
-            videoView.release();
+        if (videoView != null && playStateListener != null) {
+            videoView.removeOnStateChangeListener(playStateListener);
         }
+        if (!handedToLive) {
+            if (videoView != null && MobilePlayerShare.peek() == videoView) {
+                MobilePlayerShare.detach(videoView);
+                MobilePlayerShare.release();
+            }
+        }
+        videoView = null;
         super.onDestroy();
     }
 }

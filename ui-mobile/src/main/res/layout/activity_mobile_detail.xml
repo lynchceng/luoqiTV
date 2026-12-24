@@ -31,12 +31,6 @@
                     android:contentDescription="@string/mobile_app_name"
                     android:scaleType="fitCenter" />
 
-                <com.github.tvbox.osc.player.MyVideoView
-                    android:id="@+id/preview_video"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:visibility="gone" />
-
                 <TextView
                     android:id="@+id/tv_preview_loading"
                     android:layout_width="wrap_content"

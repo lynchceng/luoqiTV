@@ -9,6 +9,8 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -47,6 +49,7 @@ import com.luoqi.mobile.adapter.QuickSearchAdapter;
 import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
+import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSearchHelper;
 import com.luoqi.mobile.util.MobileUi;
@@ -87,8 +90,11 @@ public class MobileDetailActivity extends BaseMobileActivity {
             0xFF64B5F6, 0xFF4DB6AC, 0xFF81C784, 0xFFFFB74D, 0xFFA1887F
     };
 
-    // 预览播放器
+    // 预览播放器（跨页面共享实例，全屏切换时直接移交给全屏播放页，避免重新解析/缓冲）
     private MyVideoView previewVideo;
+    private FrameLayout previewContainer;
+    private VideoView.SimpleOnStateChangeListener previewStateListener;
+    private boolean handingToPlayer = false;
     private ImageView ivPreviewPoster;
     private TextView tvPreviewLoading;
     private ImageView ivPreviewPlay;
@@ -197,7 +203,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
     }
 
     private void initViews() {
-        previewVideo = findViewById(R.id.preview_video);
+        previewContainer = findViewById(R.id.preview_container);
+        previewVideo = MobilePlayerShare.getOrCreate(this);
         ivPreviewPoster = findViewById(R.id.iv_preview_poster);
         tvPreviewLoading = findViewById(R.id.tv_preview_loading);
         ivPreviewPlay = findViewById(R.id.iv_preview_play);
@@ -267,13 +274,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
                 togglePreviewPlay();
             }
         });
-        previewVideo.setClickable(true);
-        previewVideo.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                togglePreviewPlay();
-            }
-        });
+        // 预览播放器点击在 onResume 中绑定（共享播放器可能被全屏页占用，避免误覆盖其手势监听）
         findViewById(R.id.iv_preview_fullscreen).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -639,7 +640,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
                 return 0;
             }
         });
-        previewVideo.addOnStateChangeListener(new VideoView.SimpleOnStateChangeListener() {
+        previewStateListener = new VideoView.SimpleOnStateChangeListener() {
             @Override
             public void onPlayStateChanged(int playState) {
                 switch (playState) {
@@ -684,7 +685,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
                         break;
                 }
             }
-        });
+        };
+        previewVideo.addOnStateChangeListener(previewStateListener);
     }
 
     /** 预览加载提示：仅在用户确实要播放且画面尚未真正出来时显示，避免黑屏或提示常驻。 */
@@ -706,8 +708,13 @@ public class MobileDetailActivity extends BaseMobileActivity {
     }
 
     private void showPreviewVideo() {
+        if (handingToPlayer || MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())) return;
         if (ivPreviewPoster != null) ivPreviewPoster.setVisibility(View.GONE);
-        if (previewVideo != null) previewVideo.setVisibility(View.VISIBLE);
+        if (previewVideo == null) previewVideo = MobilePlayerShare.getOrCreate(this);
+        if (previewVideo != null) {
+            MobilePlayerShare.attach(previewContainer, previewVideo);
+            previewVideo.setVisibility(View.VISIBLE);
+        }
         updatePreviewLoading(false);
     }
 
@@ -731,6 +738,16 @@ public class MobileDetailActivity extends BaseMobileActivity {
             return (name == null ? "" : name) + ep;
         }
         return (name == null ? "" : name) + " " + ep;
+    }
+
+    /** 预览实际使用的渲染方式是否为 TextureView（跨页面移动播放器仅在纹理渲染下安全）。 */
+    private boolean previewUsesTextureRender() {
+        try {
+            JSONObject cfg = buildPlayerCfg();
+            return cfg.optInt("pr", 0) == 0;
+        } catch (Throwable ignored) {
+            return MobilePlayerShare.isTextureRender();
+        }
     }
 
     /** 请求当前剧集的播放地址并准备顶部预览（autoStart=true 时解析完成后自动播放）。 */
@@ -762,6 +779,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
 
     private void handlePreviewPlayResult(JSONObject info) {
         if (info == null || vodInfo == null) return;
+        // 播放器已移交给全屏播放页：忽略后台迟到的预览回调，避免抢占播放器
+        if (handingToPlayer || MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())) return;
         String msg = info.optString("msg", "");
         if (!TextUtils.isEmpty(msg)) {
             return;
@@ -781,6 +800,11 @@ public class MobileDetailActivity extends BaseMobileActivity {
         previewUrl = direct;
         previewHeaders = extractHeaders(info);
         previewPrepared = true;
+        MobilePlayerShare.setContentKey(previewProgressKey);
+        if (!MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())) {
+            MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_DETAIL);
+        }
+        MobilePlayerShare.setCurrentMedia(previewUrl, previewHeaders);
         applyPreviewPlayerCfg();
         showPreviewVideo();
         try {
@@ -1130,7 +1154,90 @@ public class MobileDetailActivity extends BaseMobileActivity {
         RoomDataManger.insertVodRecord(sourceKey, vodInfo);
         // 进入全屏前落盘预览进度，确保全屏播放页从同一位置续播
         savePreviewProgress();
+        boolean share = fullscreen && previewPrepared && previewVideo != null
+                && !TextUtils.isEmpty(previewUrl)
+                && previewUsesTextureRender()
+                && MobilePlayerShare.peek() == previewVideo
+                && MobilePlayerShare.isUsableFor(previewProgressKey);
+        if (share) {
+            // 把正在播放的预览播放器移交给全屏播放页：不重新解析地址、不重新缓冲，画面无缝延续
+            try {
+                if (previewVideo.getWidth() > 0 && previewVideo.getHeight() > 0) {
+                    android.graphics.Bitmap frame = previewVideo.doScreenShot();
+                    if (frame != null && ivPreviewPoster != null) {
+                        ivPreviewPoster.setImageBitmap(frame);
+                        ivPreviewPoster.setVisibility(View.VISIBLE);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            MobilePlayerShare.setContentKey(previewProgressKey);
+            MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_PLAY);
+            MobilePlayerShare.setHandingOff(true);
+            MobilePlayerShare.setCurrentMedia(previewUrl, previewHeaders);
+            handingToPlayer = true;
+        } else {
+            handingToPlayer = false;
+            MobilePlayerShare.setHandingOff(false);
+            if (previewVideo != null && previewVideo.isPlaying()) {
+                try {
+                    previewVideo.pause();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
         startActivity(MobilePlayActivity.createIntent(this, fullscreen));
+        overridePendingTransition(0, 0);
+    }
+
+    /**
+     * 从全屏播放页返回时接管共享播放器：直接把播放器挂回预览容器继续播放，
+     * 不重新请求地址、不重新缓冲，退出全屏也能无缝衔接。
+     */
+    private boolean tryAdoptSharedPlayer() {
+        if (TextUtils.isEmpty(previewProgressKey)) return false;
+        if (previewVideo == null) previewVideo = MobilePlayerShare.getOrCreate(this);
+        if (previewVideo == null || previewContainer == null) return false;
+        if (previewVideo.getParent() == previewContainer) return false;
+        if (!previewUsesTextureRender()) return false;
+        if (!MobilePlayerShare.isUsableFor(previewProgressKey)) return false;
+        handingToPlayer = false;
+        MobilePlayerShare.attach(previewContainer, previewVideo);
+        MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_DETAIL);
+        MobilePlayerShare.setHandingOff(false);
+        if (TextUtils.isEmpty(previewUrl)) {
+            previewUrl = MobilePlayerShare.getCurrentUrl();
+            previewHeaders = MobilePlayerShare.getCurrentHeaders();
+        }
+        previewPrepared = true;
+        previewStarted = previewVideo.isPlaying();
+        try {
+            previewVideo.setProgressKey(previewProgressKey);
+            if (!previewStarted) {
+                int state = previewVideo.getCurrentPlayState();
+                if (state == VideoView.STATE_PAUSED) {
+                    previewVideo.resume();
+                } else if (state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
+                        || state == VideoView.STATE_BUFFERED) {
+                    previewVideo.start();
+                }
+                previewStarted = previewVideo.isPlaying()
+                        || previewVideo.getCurrentPlayState() == VideoView.STATE_PLAYING;
+            }
+        } catch (Throwable ignored) {
+        }
+        showPreviewVideo();
+        if (ivPreviewPoster != null) {
+            ivPreviewPoster.setImageDrawable(null);
+        }
+        ivPreviewPlay.setImageResource(previewStarted ? R.drawable.ic_mobile_pause : R.drawable.ic_mobile_play);
+        previewDuration = previewVideo.getDuration();
+        if (previewDuration > 0 && tvPreviewTotal != null) {
+            tvPreviewTotal.setText(MobileUi.formatTime(previewDuration));
+        }
+        updatePreviewProgress();
+        if (previewStarted) startPreviewTicker();
+        return true;
     }
 
     private void changeSource() {
@@ -1477,6 +1584,18 @@ public class MobileDetailActivity extends BaseMobileActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (previewVideo != null && previewStateListener != null) {
+            previewVideo.removeOnStateChangeListener(previewStateListener);
+            previewVideo.addOnStateChangeListener(previewStateListener);
+            previewVideo.setClickable(true);
+            previewVideo.setOnTouchListener(null);
+            previewVideo.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    togglePreviewPlay();
+                }
+            });
+        }
         if (vodInfo != null && vodInfo.seriesMap != null && !vodInfo.seriesMap.isEmpty()) {
             boolean changed = false;
             VodInfo record = RoomDataManger.getVodInfo(sourceKey, vodId);
@@ -1500,22 +1619,33 @@ public class MobileDetailActivity extends BaseMobileActivity {
             if (changed) {
                 previewResumeOnReturn = false;
                 requestPreviewUrl(false);
+            } else if (tryAdoptSharedPlayer()) {
+                // 全屏页把播放器交还：已无缝接管，无需重新解析/缓冲
+                previewResumeOnReturn = false;
             } else if (previewPrepared) {
                 boolean resume = previewResumeOnReturn;
                 previewResumeOnReturn = false;
                 syncPreviewProgress(resume);
             }
         }
+        handingToPlayer = false;
+        if (!MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())) {
+            MobilePlayerShare.setHandingOff(false);
+        }
     }
 
     @Override
     protected void onPause() {
         super.onPause();
+        boolean handing = handingToPlayer;
         previewResumeOnReturn = previewVideo != null && previewVideo.isPlaying();
         // 离开详情页（含进入全屏播放）前保存预览进度，供全屏播放页续播
         savePreviewProgress();
         savePreviewHistory();
-        if (previewVideo != null && previewVideo.isPlaying()) {
+        if (previewVideo != null && previewStateListener != null) {
+            previewVideo.removeOnStateChangeListener(previewStateListener);
+        }
+        if (!handing && previewVideo != null && previewVideo.isPlaying()) {
             try {
                 previewVideo.pause();
             } catch (Throwable ignored) {
@@ -1534,7 +1664,17 @@ public class MobileDetailActivity extends BaseMobileActivity {
         handler.removeCallbacksAndMessages(null);
         savePreviewProgress();
         savePreviewHistory();
-        releasePreview();
+        handler.removeCallbacks(previewTicker);
+        if (previewVideo != null && previewStateListener != null) {
+            previewVideo.removeOnStateChangeListener(previewStateListener);
+        }
+        boolean handedToPlayer = (handingToPlayer || MobilePlayerShare.isHandingOff())
+                && MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner());
+        if (!handedToPlayer && previewVideo != null && MobilePlayerShare.peek() == previewVideo) {
+            MobilePlayerShare.detach(previewVideo);
+            MobilePlayerShare.release();
+        }
+        previewVideo = null;
         if (castManager != null) {
             try {
                 castManager.release(getApplicationContext());
