@@ -54,7 +54,13 @@ import xyz.doikki.videoplayer.player.VideoView;
 public class MobileLivePlayActivity extends BaseMobileActivity {
     private static final String EXTRA_GROUP_INDEX = "group_index";
     private static final String EXTRA_CHANNEL_INDEX = "channel_index";
+    private static final String EXTRA_SOURCE_INDEX = "source_index";
     private static final String EXTRA_LANDSCAPE = "start_landscape";
+
+    /** 返回直播页时回传当前分组 / 频道 / 播放源索引，使直播页预览与全屏保持一致。 */
+    public static final String RESULT_GROUP_INDEX = EXTRA_GROUP_INDEX;
+    public static final String RESULT_CHANNEL_INDEX = EXTRA_CHANNEL_INDEX;
+    public static final String RESULT_SOURCE_INDEX = EXTRA_SOURCE_INDEX;
 
     private MyVideoView videoView;
     private TextView tvChannelName;
@@ -171,6 +177,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
         setContentView(R.layout.activity_mobile_live_play);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        MobileUi.resetWindowTransform(this);
 
         groupIndex = getIntent() == null ? 0 : getIntent().getIntExtra(EXTRA_GROUP_INDEX, 0);
         channelIndex = getIntent() == null ? 0 : getIntent().getIntExtra(EXTRA_CHANNEL_INDEX, 0);
@@ -771,6 +778,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (hasFocus) {
+            MobileUi.resetWindowTransform(this);
             hideSystemUi();
         }
     }
@@ -778,6 +786,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        MobileUi.resetWindowTransform(this);
+        hideSystemUi();
         updateFullscreenText();
         applyPanelWidth();
     }
@@ -792,6 +802,22 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             return;
         }
         super.onBackPressed();
+    }
+
+    @Override
+    public void finish() {
+        // 退出全屏 / 返回时回传当前频道与播放源，直播页据此同步内嵌预览
+        try {
+            Intent data = new Intent();
+            data.putExtra(EXTRA_GROUP_INDEX, groupIndex);
+            data.putExtra(EXTRA_CHANNEL_INDEX, channelIndex);
+            if (channels != null && channelIndex >= 0 && channelIndex < channels.size()) {
+                data.putExtra(EXTRA_SOURCE_INDEX, channels.get(channelIndex).getSourceIndex());
+            }
+            setResult(RESULT_OK, data);
+        } catch (Throwable ignored) {
+        }
+        super.finish();
     }
 
     @Override

@@ -28,6 +28,7 @@ import com.github.tvbox.osc.bean.AbsXml;
 import com.github.tvbox.osc.bean.Movie;
 import com.github.tvbox.osc.bean.SourceBean;
 import com.github.tvbox.osc.bean.VodInfo;
+import com.github.tvbox.osc.cache.CacheManager;
 import com.github.tvbox.osc.cache.RoomDataManger;
 import com.github.tvbox.osc.dlna.CastDevice;
 import com.github.tvbox.osc.dlna.CastVideo;
@@ -37,6 +38,7 @@ import com.github.tvbox.osc.player.MyVideoView;
 import com.github.tvbox.osc.util.DefaultConfig;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.ImgUtil;
+import com.github.tvbox.osc.util.MD5;
 import com.github.tvbox.osc.util.PlayerHelper;
 import com.github.tvbox.osc.viewmodel.SourceViewModel;
 import com.luoqi.mobile.R;
@@ -66,6 +68,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import xyz.doikki.videoplayer.player.ProgressManager;
 import xyz.doikki.videoplayer.player.VideoView;
 
 /**
@@ -605,6 +608,23 @@ public class MobileDetailActivity extends BaseMobileActivity {
 
     private void initPreviewPlayer() {
         if (previewVideo == null) return;
+        // 与全屏播放页共用同一份进度缓存（key 见 previewProgressKey），保证预览与全屏进度一体
+        previewVideo.setProgressManager(new ProgressManager() {
+            @Override
+            public void saveProgress(String url, long progress) {
+                if (!TextUtils.isEmpty(url) && progress > 0) {
+                    CacheManager.save(MD5.string2md5(url), progress);
+                }
+            }
+
+            @Override
+            public long getSavedProgress(String url) {
+                if (TextUtils.isEmpty(url)) return 0;
+                Object value = CacheManager.getCache(MD5.string2md5(url));
+                if (value instanceof Long) return (Long) value;
+                return 0;
+            }
+        });
         previewVideo.addOnStateChangeListener(new VideoView.SimpleOnStateChangeListener() {
             @Override
             public void onPlayStateChanged(int playState) {
@@ -703,6 +723,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
         List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
         if (series == null || vodInfo.playIndex < 0 || vodInfo.playIndex >= series.size()) return;
         VodInfo.VodSeries vs = series.get(vodInfo.playIndex);
+        // 切换剧集 / 重新解析前先保存当前预览进度（此时 previewProgressKey 仍是旧剧集的 key）
+        savePreviewProgress();
         previewAutoStart = autoStart;
         previewPrepared = false;
         previewStarted = false;
@@ -746,6 +768,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
         applyPreviewPlayerCfg();
         showPreviewVideo();
         try {
+            // 使用与全屏播放页一致的进度 key，startPlay 时会自动读取缓存进度续播
+            previewVideo.setProgressKey(previewProgressKey);
             if (previewHeaders != null && !previewHeaders.isEmpty()) {
                 previewVideo.setUrl(previewUrl, previewHeaders);
             } else {
@@ -879,6 +903,77 @@ public class MobileDetailActivity extends BaseMobileActivity {
         }
     }
 
+    /** 读取当前预览剧集已缓存的播放进度（与全屏播放页共用）。 */
+    private long loadPreviewProgress() {
+        if (TextUtils.isEmpty(previewProgressKey)) return 0;
+        try {
+            Object value = CacheManager.getCache(MD5.string2md5(previewProgressKey));
+            if (value instanceof Long) return (Long) value;
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    /** 保存当前预览播放进度到共享缓存。 */
+    private void savePreviewProgress() {
+        if (previewVideo == null || !previewPrepared || TextUtils.isEmpty(previewProgressKey)) return;
+        try {
+            long pos = previewVideo.getCurrentPosition();
+            if (pos > 0) {
+                CacheManager.save(MD5.string2md5(previewProgressKey), pos);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 从共享进度缓存同步预览播放器：退出全屏返回详情页后，
+     * 预览进度与全屏播放进度保持一致，必要时继续播放。
+     */
+    private void syncPreviewProgress(boolean resume) {
+        if (previewVideo == null || !previewPrepared) return;
+        try {
+            int state = previewVideo.getCurrentPlayState();
+            if (state == VideoView.STATE_IDLE) {
+                // 播放器尚未真正启动：start() 内部会自动读取缓存进度
+                if (resume) {
+                    previewVideo.start();
+                    previewStarted = true;
+                    ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
+                    startPreviewTicker();
+                }
+                return;
+            }
+            long saved = loadPreviewProgress();
+            if (saved > 0) {
+                long dur = previewVideo.getDuration();
+                if (dur <= 0) dur = previewDuration;
+                // 已接近结尾的进度视为播完，从头开始
+                if (dur > 0 && saved >= dur - 1000) saved = 0;
+                if (saved > 0) {
+                    previewVideo.seekTo(saved);
+                    if (tvPreviewCur != null) tvPreviewCur.setText(MobileUi.formatTime(saved));
+                    if (sbPreviewProgress != null && dur > 0) {
+                        sbPreviewProgress.setProgress((int) Math.min(saved, dur));
+                    }
+                }
+            }
+            if (resume) {
+                if (state == VideoView.STATE_PAUSED) {
+                    previewVideo.resume();
+                } else if (state == VideoView.STATE_PLAYBACK_COMPLETED) {
+                    previewVideo.replay(false);
+                } else {
+                    previewVideo.start();
+                }
+                previewStarted = true;
+                ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
+                startPreviewTicker();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     private String extractUrl(Object raw) {
         if (raw == null) return "";
         if (raw instanceof JSONArray) {
@@ -919,12 +1014,19 @@ public class MobileDetailActivity extends BaseMobileActivity {
 
     /* ==================== 线路 / 选集 / 收藏 ==================== */
 
-    /** 正序 / 倒序切换。 */
+    /** 正序 / 倒序切换：保持当前正在播放的剧集不变，仅翻转列表顺序。 */
     private void toggleReverse() {
         if (vodInfo == null || vodInfo.seriesMap == null || vodInfo.seriesMap.isEmpty()) return;
         boolean wasStarted = previewStarted || previewAutoStart;
+        List<VodInfo.VodSeries> before = vodInfo.seriesMap.get(vodInfo.playFlag);
+        int oldIndex = vodInfo.playIndex;
+        int oldSize = before == null ? 0 : before.size();
         vodInfo.reverseSort = !vodInfo.reverseSort;
         vodInfo.reverse();
+        // Collections.reverse 把原第 i 集移动到 size-1-i，同步映射 playIndex，避免播放集跳变
+        if (oldSize > 0) {
+            vodInfo.playIndex = Math.max(0, Math.min(oldSize - 1 - oldIndex, oldSize - 1));
+        }
         refreshFlags();
         refreshSeries();
         MobileUi.toast(this, vodInfo.reverseSort ? "已切换为倒序" : "已切换为正序");
@@ -995,6 +1097,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
         MobilePlayerSettingsSheet.syncVodPlayerCfg(vodInfo);
         App.getInstance().setVodInfo(vodInfo);
         RoomDataManger.insertVodRecord(sourceKey, vodInfo);
+        // 进入全屏前落盘预览进度，确保全屏播放页从同一位置续播
+        savePreviewProgress();
         startActivity(MobilePlayActivity.createIntent(this, fullscreen));
     }
 
@@ -1363,16 +1467,12 @@ public class MobileDetailActivity extends BaseMobileActivity {
             }
             updateCollectText();
             if (changed) {
-                requestPreviewUrl(false);
-            } else if (previewResumeOnReturn && previewPrepared) {
                 previewResumeOnReturn = false;
-                try {
-                    previewVideo.start();
-                    previewStarted = true;
-                    ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
-                    startPreviewTicker();
-                } catch (Throwable ignored) {
-                }
+                requestPreviewUrl(false);
+            } else if (previewPrepared) {
+                boolean resume = previewResumeOnReturn;
+                previewResumeOnReturn = false;
+                syncPreviewProgress(resume);
             }
         }
     }
@@ -1381,6 +1481,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
     protected void onPause() {
         super.onPause();
         previewResumeOnReturn = previewVideo != null && previewVideo.isPlaying();
+        // 离开详情页（含进入全屏播放）前保存预览进度，供全屏播放页续播
+        savePreviewProgress();
         if (previewVideo != null && previewVideo.isPlaying()) {
             try {
                 previewVideo.pause();
@@ -1398,6 +1500,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         } catch (Throwable ignored) {
         }
         handler.removeCallbacksAndMessages(null);
+        savePreviewProgress();
         releasePreview();
         if (castManager != null) {
             try {

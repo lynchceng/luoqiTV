@@ -1,7 +1,9 @@
 package com.luoqi.mobile.ui.fragment;
 
+import android.app.Activity;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
@@ -90,6 +92,11 @@ public class MobileLiveFragment extends Fragment {
     private boolean loading = false;
     private boolean loadedOnce = false;
     private int epgRequestSeq = 0;
+    private static final int REQUEST_LIVE_PLAYER = 2001;
+    /** 当前预览实际播放的 分组:频道:播放地址，用于判断全屏页是否切换了频道/源。 */
+    private String playingChannelKey = "";
+    /** 从全屏页返回后是否需要按最新频道/源重启预览。 */
+    private boolean pendingSelectionSync = false;
 
     @Nullable
     @Override
@@ -223,7 +230,58 @@ public class MobileLiveFragment extends Fragment {
         }
         int channel = selectedChannel;
         if (channel < 0 || channel >= list.size()) channel = 0;
-        startActivity(MobileLivePlayActivity.createIntent(requireContext(), selectedGroup, channel, true));
+        startActivityForResult(MobileLivePlayActivity.createIntent(requireContext(), selectedGroup, channel, true),
+                REQUEST_LIVE_PLAYER);
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_LIVE_PLAYER) return;
+        if (resultCode == Activity.RESULT_OK && data != null) {
+            int g = data.getIntExtra(MobileLivePlayActivity.RESULT_GROUP_INDEX, selectedGroup);
+            int c = data.getIntExtra(MobileLivePlayActivity.RESULT_CHANNEL_INDEX, selectedChannel);
+            int s = data.getIntExtra(MobileLivePlayActivity.RESULT_SOURCE_INDEX, -1);
+            applyExternalSelection(g, c, s);
+        } else {
+            pendingSelectionSync = false;
+        }
+    }
+
+    /** 同步全屏播放页切换后的分组 / 频道 / 播放源到直播页预览。 */
+    private void applyExternalSelection(int group, int channel, int sourceIndex) {
+        if (group < 0 || group >= groups.size()) return;
+        LiveChannelGroup targetGroup = groups.get(group);
+        List<LiveChannelItem> list = targetGroup.getLiveChannels();
+        if (list == null || list.isEmpty()) return;
+        if (channel < 0 || channel >= list.size()) channel = 0;
+        boolean changed = group != selectedGroup || channel != selectedChannel;
+        selectedGroup = group;
+        selectedChannel = channel;
+        LiveChannelItem target = list.get(channel);
+        if (sourceIndex >= 0 && target != null && target.getSourceNum() > 0) {
+            target.setSourceIndex(Math.max(0, Math.min(sourceIndex, target.getSourceNum() - 1)));
+        }
+        if (changed) {
+            if (groupAdapter != null) groupAdapter.setSelectedIndex(selectedGroup);
+            logoPattern = MobileLiveLogoHelper.readLogoPattern();
+            if (channelAdapter != null) {
+                channelAdapter.setLogoPattern(logoPattern);
+                channelAdapter.setData(list);
+                channelAdapter.setSelectedIndex(selectedChannel);
+            }
+            if (tvGroupName != null) {
+                tvGroupName.setText(TextUtils.isEmpty(targetGroup.getGroupName()) ? "直播分组" : targetGroup.getGroupName());
+            }
+            if (tvGroupCount != null) {
+                tvGroupCount.setText(list.size() + "个频道");
+            }
+            ApiConfig.setLiveGroupIndex(selectedGroup);
+        }
+        String targetKey = selectedGroup + ":" + selectedChannel + ":"
+                + (target == null || target.getUrl() == null ? "" : target.getUrl());
+        // 仅当全屏页切换了频道或播放源时才重启预览，否则保持当前预览续播
+        pendingSelectionSync = !targetKey.equals(playingChannelKey);
     }
 
     @Override
@@ -233,6 +291,14 @@ public class MobileLiveFragment extends Fragment {
             loadLive(false);
         } else if (ApiConfig.get().shouldReloadLiveConfig() || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
             loadLive(false);
+        } else if (pendingSelectionSync) {
+            pendingSelectionSync = false;
+            mainHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    if (isAdded() && !isHidden()) playPreview();
+                }
+            });
         } else {
             resumePreview();
         }
@@ -258,6 +324,14 @@ public class MobileLiveFragment extends Fragment {
                 loadLive(false);
             } else if (ApiConfig.get().shouldReloadLiveConfig() || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
                 loadLive(false);
+            } else if (pendingSelectionSync) {
+                pendingSelectionSync = false;
+                mainHandler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isAdded() && !isHidden()) playPreview();
+                    }
+                });
             } else {
                 resumePreview();
             }
@@ -377,6 +451,7 @@ public class MobileLiveFragment extends Fragment {
         updatePreviewOverlay(channel);
         String url = channel.getUrl();
         if (TextUtils.isEmpty(url)) {
+            playingChannelKey = "";
             showPreviewTip("该频道暂无播放地址");
             try {
                 previewVideo.release();
@@ -385,6 +460,7 @@ public class MobileLiveFragment extends Fragment {
             return;
         }
         if (isHidden() || !isResumed()) return;
+        playingChannelKey = selectedGroup + ":" + selectedChannel + ":" + url;
         showPreviewTip("加载中…");
         try {
             previewVideo.release();

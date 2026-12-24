@@ -213,6 +213,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         setContentView(R.layout.activity_mobile_play);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        MobileUi.resetWindowTransform(this);
 
         vodInfo = App.getInstance().getVodInfo();
         if (vodInfo == null || vodInfo.seriesMap == null || vodInfo.seriesMap.isEmpty()) {
@@ -1406,13 +1407,17 @@ public class MobilePlayActivity extends BaseMobileActivity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) hideSystemUi();
+        if (hasFocus) {
+            MobileUi.resetWindowTransform(this);
+            hideSystemUi();
+        }
     }
 
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
-        // 全屏下翻转手机（正向/反向横屏）保持沉浸式全屏与控件状态
+        // 全屏下翻转手机（正向/反向横屏）保持沉浸式全屏与控件状态，并复位残留的窗口缩放
+        MobileUi.resetWindowTransform(this);
         hideSystemUi();
         if (ivFullscreen != null) ivFullscreen.setImageResource(R.drawable.ic_mobile_fullscreen_exit);
     }
@@ -1436,6 +1441,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private boolean gestureSwiping = false;
     private boolean gestureSuppressClick = false;
     private float gestureSpeedBeforeLongPress = 1.0f;
+    private long gestureSeekBasePos;
+    private int gestureSeekSteps;
     private final Runnable longPressSpeedRunnable = new Runnable() {
         @Override
         public void run() {
@@ -1479,12 +1486,21 @@ public class MobilePlayActivity extends BaseMobileActivity {
                             if (gestureLongPressStarted) restoreSpeedAfterLongPress();
                             gestureSwiping = true;
                             gestureSuppressClick = true;
+                            gestureSeekBasePos = videoView != null ? videoView.getCurrentPosition() : 0;
+                            gestureSeekSteps = 0;
                         }
                         if (gestureSwiping && videoView != null) {
                             long dur = durationMs > 0 ? durationMs : videoView.getDuration();
                             if (dur > 0) {
-                                long delta = (long) (dx / (float) (getWidthOrDefault()) * dur);
-                                long target = videoView.getCurrentPosition() + delta;
+                                // 按设置中的「快进/快退步长」量化：每滑动一段固定距离推进一个步长，避免浮动过大
+                                int stepSeconds = MobilePrefs.getInt(HawkConfig.PLAY_TIME_STEP, 10);
+                                if (stepSeconds <= 0) stepSeconds = 10;
+                                float stepPx = MobileUi.dp(MobilePlayActivity.this, SWIPE_DISTANCE_DP);
+                                int steps = (int) (dx / stepPx);
+                                if (steps == gestureSeekSteps) return true;
+                                gestureSeekSteps = steps;
+                                long delta = steps * stepSeconds * 1000L;
+                                long target = gestureSeekBasePos + delta;
                                 videoView.seekTo((int) Math.max(0, Math.min(target, dur)));
                                 showGestureTip(false, delta);
                             }

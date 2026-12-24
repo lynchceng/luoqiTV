@@ -2,6 +2,7 @@ package com.luoqi.mobile.util;
 
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.app.Activity;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -845,6 +846,40 @@ public final class MobileUi {
         } catch (Throwable t) {
             toast(context, "无法弹出窗口，请重试");
             return null;
+        }
+    }
+
+    /**
+     * 复位窗口缩放/位移变换：部分机型在反复全屏与横竖屏切换时，
+     * 系统旋转过渡动画会把 DecorView 或内容根视图的 scaleX/scaleY 残留放大，
+     * 导致画面比例、字体、图标一起被放大很多倍。显式复位为 1x 可消除该残留。
+     */
+    public static void resetWindowTransform(Activity activity) {
+        if (activity == null) return;
+        try {
+            View decor = activity.getWindow().getDecorView();
+            if (decor != null) {
+                decor.setScaleX(1f);
+                decor.setScaleY(1f);
+                decor.setTranslationX(0f);
+                decor.setTranslationY(0f);
+                decor.setRotation(0f);
+            }
+            View content = activity.findViewById(android.R.id.content);
+            if (content != null) {
+                content.setScaleX(1f);
+                content.setScaleY(1f);
+                content.setTranslationX(0f);
+                content.setTranslationY(0f);
+                ViewGroup.LayoutParams lp = content.getLayoutParams();
+                if (lp != null && (lp.width != ViewGroup.LayoutParams.MATCH_PARENT
+                        || lp.height != ViewGroup.LayoutParams.MATCH_PARENT)) {
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                    lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
+                    content.setLayoutParams(lp);
+                }
+            }
+        } catch (Throwable ignored) {
         }
     }
 

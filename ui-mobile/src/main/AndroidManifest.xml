@@ -26,13 +26,13 @@
             android:name="com.luoqi.mobile.ui.MobilePlayActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
-            android:screenOrientation="sensor"
+            android:screenOrientation="sensorLandscape"
             android:theme="@style/MobileTheme.Player" />
         <activity
             android:name="com.luoqi.mobile.ui.MobileLivePlayActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
-            android:screenOrientation="sensor"
+            android:screenOrientation="sensorLandscape"
             android:theme="@style/MobileTheme.Player" />
         <activity
             android:name="com.luoqi.mobile.ui.MobilePushActivity"
