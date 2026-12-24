@@ -113,7 +113,8 @@ dependencies {
     api 'com.squareup.picasso:picasso:2.71828'
     api 'com.github.bumptech.glide:glide:4.16.0'
     annotationProcessor 'com.github.bumptech.glide:compiler:4.16.0'
-    api 'me.jessyan:autosize:1.2.1'
+    // 说明：autosize 仅 TV 端需要（1280x720 设计基准），依赖已移至 ui-tv/build.gradle，
+    // 避免手机端 APK 被其 manifest 中的 InitProvider 自动初始化，导致横屏全屏页整体密度被放大。
     api('com.thoughtworks.xstream:xstream:1.4.15') {
         exclude group: 'xmlpull', module: 'xmlpull'
     }

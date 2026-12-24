@@ -52,4 +52,6 @@ android {
 
 dependencies {
     api project(':core')
+    // TV 端屏幕适配（AutoSize 1280x720 设计基准），仅 TV 端 APK 引入
+    implementation 'me.jessyan:autosize:1.2.1'
 }

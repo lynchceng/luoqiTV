@@ -9,6 +9,7 @@ import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.widget.ImageView;
 
 import androidx.annotation.Nullable;
@@ -39,8 +40,6 @@ import java.net.URLDecoder;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Random;
-
-import me.jessyan.autosize.utils.AutoSizeUtils;
 
 public class ImgUtil {
     private static final Map<String, Drawable> drawableCache = new HashMap<>();
@@ -206,7 +205,11 @@ public class ImgUtil {
     }
 
     public static Drawable createTextDrawable(String text) {
-        return createTextDrawable(text, 0, 0, AutoSizeUtils.mm2px(App.getInstance(), 10));
+        // 等价于原 AutoSizeUtils.mm2px(App.getInstance(), 10)：按屏幕密度把 10mm 换算为 px。
+        // 不再依赖 AutoSize 库，避免其 InitProvider 自动初始化后影响手机端全屏横屏的密度换算。
+        float corner = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_MM, 10f,
+                App.getInstance().getResources().getDisplayMetrics());
+        return createTextDrawable(text, 0, 0, (int) (corner + 0.5f));
     }
 
     private static Drawable createTextDrawable(String text, int width, int height, float cornerRadius) {
