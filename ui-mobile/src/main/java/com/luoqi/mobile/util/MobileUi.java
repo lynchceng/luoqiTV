@@ -65,6 +65,8 @@ public final class MobileUi {
     }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static java.lang.ref.WeakReference<View> sToastViewRef;
+    private static Runnable sToastRemoveRunnable;
 
     private MobileUi() {
     }
@@ -78,12 +80,99 @@ public final class MobileUi {
         return Math.round(value * context.getResources().getDisplayMetrics().density);
     }
 
-    public static void toast(Context context, String msg) {
+    /**
+     * 手机端统一轻提示：使用 Activity 内部叠加层 + 固定 dp 字号渲染，
+     * 不走系统 Toast（系统 Toast 使用应用上下文/系统字体缩放，设置大字体时提示文字会被放得很大）。
+     * 找不到 Activity 时退回系统 Toast。
+     */
+    public static void toast(final Context context, final String msg) {
         if (context == null || TextUtils.isEmpty(msg)) return;
         try {
-            Toast.makeText(context.getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
-        } catch (Throwable ignored) {
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                MAIN.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        toast(context, msg);
+                    }
+                });
+                return;
+            }
+            Activity activity = findActivity(context);
+            if (activity == null || activity.isFinishing()) {
+                Toast.makeText(context.getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            View rootView = activity.findViewById(android.R.id.content);
+            if (!(rootView instanceof ViewGroup)) {
+                Toast.makeText(context.getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ViewGroup root = (ViewGroup) rootView;
+            View old = sToastViewRef == null ? null : sToastViewRef.get();
+            if (old != null && old.getParent() instanceof ViewGroup) {
+                ((ViewGroup) old.getParent()).removeView(old);
+            }
+            if (sToastRemoveRunnable != null) MAIN.removeCallbacks(sToastRemoveRunnable);
+
+            final TextView tv = new TextView(activity);
+            tv.setText(msg);
+            tv.setTextColor(0xFFFFFFFF);
+            // 固定 dp 字号，避免随系统字体大小被放大
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f);
+            tv.setGravity(Gravity.CENTER);
+            tv.setMaxLines(4);
+            tv.setEllipsize(TextUtils.TruncateAt.END);
+            int padH = dp(activity, 16);
+            int padV = dp(activity, 10);
+            tv.setPadding(padH, padV, padH, padV);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xE61E222B);
+            bg.setCornerRadius(dp(activity, 10));
+            tv.setBackground(bg);
+            int screenW = activity.getResources().getDisplayMetrics().widthPixels;
+            tv.setMaxWidth((int) (screenW * 0.78f));
+            android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            lp.bottomMargin = dp(activity, 100);
+            tv.setLayoutParams(lp);
+            tv.setAlpha(0f);
+            root.addView(tv);
+            sToastViewRef = new java.lang.ref.WeakReference<>(tv);
+            tv.animate().alpha(1f).setDuration(150).start();
+            sToastRemoveRunnable = new Runnable() {
+                @Override
+                public void run() {
+                    final View v = sToastViewRef == null ? null : sToastViewRef.get();
+                    if (v != null) {
+                        v.animate().alpha(0f).setDuration(180).withEndAction(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (v.getParent() instanceof ViewGroup) {
+                                    ((ViewGroup) v.getParent()).removeView(v);
+                                }
+                            }
+                        }).start();
+                    }
+                }
+            };
+            MAIN.postDelayed(sToastRemoveRunnable, 1800L);
+        } catch (Throwable t) {
+            try {
+                Toast.makeText(context.getApplicationContext(), msg, Toast.LENGTH_SHORT).show();
+            } catch (Throwable ignored) {
+            }
         }
+    }
+
+    private static Activity findActivity(Context context) {
+        Context c = context;
+        int guard = 0;
+        while (c instanceof android.content.ContextWrapper && guard++ < 10) {
+            if (c instanceof Activity) return (Activity) c;
+            c = ((android.content.ContextWrapper) c).getBaseContext();
+        }
+        return c instanceof Activity ? (Activity) c : null;
     }
 
     public static String formatTime(long ms) {

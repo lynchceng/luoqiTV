@@ -123,10 +123,18 @@ public final class MobilePlayerSettingsSheet {
                 : scale;
     }
 
-    /** 全屏播放页生效比例：未设置（默认）或填充统一使用裁剪铺满，消除黑边。 */
+    /**
+     * 全屏播放页生效比例：
+     * - 未设置 / 默认（0）保持视频原始宽高比自适应（SCREEN_SCALE_DEFAULT），
+     *   能铺满的视频（比例与屏幕一致的）自然铺满，比例不一致的保留正常黑边，不再默认裁剪/拉伸；
+     * - 仅当用户显式选择「填充」（MATCH_PARENT）时用裁剪等价铺满，规避 player 模块 MeasureSpec 缺陷。
+     */
     public static int playerScale(int savedScale) {
-        if (savedScale <= 0 || savedScale == VideoView.SCREEN_SCALE_MATCH_PARENT) {
+        if (savedScale == VideoView.SCREEN_SCALE_MATCH_PARENT) {
             return VideoView.SCREEN_SCALE_CENTER_CROP;
+        }
+        if (savedScale < 0 || savedScale > VideoView.SCREEN_SCALE_CENTER_CROP) {
+            return VideoView.SCREEN_SCALE_DEFAULT;
         }
         return savedScale;
     }

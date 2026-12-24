@@ -1113,7 +1113,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             if (!cfg.has("pl")) cfg.put("pl", MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2));
             if (!cfg.has("pr")) cfg.put("pr", MobilePrefs.getInt(HawkConfig.PLAY_RENDER, 0));
             if (!cfg.has("ijk")) cfg.put("ijk", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"));
-            // 全屏播放默认铺满画面（未设置或填充时用裁剪），避免黑边及 MATCH_PARENT 导致的异常放大
+            // 全屏播放默认保持视频原始比例自适应（仅显式选择填充/裁剪时才铺满），避免默认拉伸/裁剪画面
             cfg.put("sc", MobilePlayerSettingsSheet.playerScale(
                     MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0)));
         } catch (Throwable ignored) {
