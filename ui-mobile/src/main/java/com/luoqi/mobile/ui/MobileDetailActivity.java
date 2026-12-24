@@ -613,14 +613,14 @@ public class MobileDetailActivity extends BaseMobileActivity {
             @Override
             public void saveProgress(String url, long progress) {
                 if (!TextUtils.isEmpty(url) && progress > 0) {
-                    CacheManager.save(MD5.string2md5(url), progress);
+                    CacheManager.save(MD5.string2MD5(url), progress);
                 }
             }
 
             @Override
             public long getSavedProgress(String url) {
                 if (TextUtils.isEmpty(url)) return 0;
-                Object value = CacheManager.getCache(MD5.string2md5(url));
+                Object value = CacheManager.getCache(MD5.string2MD5(url));
                 if (value instanceof Long) return (Long) value;
                 return 0;
             }
@@ -907,7 +907,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private long loadPreviewProgress() {
         if (TextUtils.isEmpty(previewProgressKey)) return 0;
         try {
-            Object value = CacheManager.getCache(MD5.string2md5(previewProgressKey));
+            Object value = CacheManager.getCache(MD5.string2MD5(previewProgressKey));
             if (value instanceof Long) return (Long) value;
         } catch (Throwable ignored) {
         }
@@ -920,7 +920,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         try {
             long pos = previewVideo.getCurrentPosition();
             if (pos > 0) {
-                CacheManager.save(MD5.string2md5(previewProgressKey), pos);
+                CacheManager.save(MD5.string2MD5(previewProgressKey), pos);
             }
         } catch (Throwable ignored) {
         }
