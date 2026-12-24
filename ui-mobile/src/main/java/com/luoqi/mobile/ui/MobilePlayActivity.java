@@ -180,8 +180,14 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private String pendingDanmuName;
     private String pendingDanmuEpisode;
     private int retryCount = 0;
-    private static final int MAX_RETRY = 2;
+    private static final int MAX_RETRY = 8;
     private boolean autoSwitchLine;
+    /** 本轮自动换线已尝试过的线路，避免来回切同一线路形成死循环。 */
+    private final java.util.HashSet<String> triedLineFlags = new java.util.HashSet<>();
+    /** 本轮是否已尝试切换播放器（IJK <-> EXO）兜底。 */
+    private boolean autoRetryPlayerSwitched = false;
+    /** 自动换线切播放器时临时覆盖 buildPlayerCfg 的 pl，不污染用户持久配置。 */
+    private int retryPlayerOverride = -1;
 
     private final Runnable progressRunnable = new Runnable() {
         @Override
@@ -1063,7 +1069,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                             videoView.setSpeed(MobilePlayerSettingsSheet.getSpeed());
                         } catch (Throwable ignored) {
                         }
-                        retryCount = 0;
+                        resetAutoRetryState();
                         if (danmuController != null) danmuController.startIfReady();
                         if (subtitleView != null) subtitleView.start();
                         scheduleHideControls(CONTROLS_HIDE_DELAY);
@@ -1086,7 +1092,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         updatePlayIcon(false);
                         if (shouldAutoRetry()) {
                             retryCount++;
-                            tvTip.setText("播放失败，正在自动换线重试（" + retryCount + "/" + MAX_RETRY + "）…");
+                            tvTip.setText("播放失败，正在自动换线重试（第 " + retryCount + " 次）…");
                             tvTip.setVisibility(View.VISIBLE);
                             handler.postDelayed(new Runnable() {
                                 @Override
@@ -1095,6 +1101,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                                 }
                             }, 800);
                         } else {
+                            resetAutoRetryState();
                             tvTip.setText("播放失败，请切换线路或站点");
                             tvTip.setVisibility(View.VISIBLE);
                         }
@@ -1187,7 +1194,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
     }
 
     private void playEpisode(int index) {
+        playEpisode(index, false);
+    }
+
+    /** fromAutoRetry=true 时不重置自动换线状态，避免重试计数被清零导致无限循环。 */
+    private void playEpisode(int index, boolean fromAutoRetry) {
         if (vodInfo == null || TextUtils.isEmpty(vodInfo.playFlag)) return;
+        if (!fromAutoRetry) resetAutoRetryState();
         List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
         if (series == null || index < 0 || index >= series.size()) return;
         saveProgress();
@@ -1210,7 +1223,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
             videoView.setProgressKey(progressKey);
         }
         durationMs = 0;
-        retryCount = 0;
         pendingSubtUrl = "";
         pendingSubtKey = "";
         if (danmuController != null) danmuController.reset();
@@ -1239,6 +1251,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     cfg.put(key, saved.get(key));
                 }
             }
+            if (retryPlayerOverride > 0) cfg.put("pl", retryPlayerOverride);
             if (!cfg.has("pl")) cfg.put("pl", MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2));
             if (!cfg.has("pr")) cfg.put("pr", MobilePrefs.getInt(HawkConfig.PLAY_RENDER, 0));
             if (!cfg.has("ijk")) cfg.put("ijk", Hawk.get(HawkConfig.IJK_CODEC, "硬解码"));
@@ -1287,14 +1300,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
         String direct = playUrl + url;
         if (parse || jx) {
             if (DefaultConfig.isVideoFormat(direct)) {
-                retryCount = 0;
                 startPlay(direct, headers);
             } else {
                 startWebParse(direct, headers);
             }
             return;
         }
-        retryCount = 0;
         startPlay(direct, headers);
     }
 
@@ -1836,26 +1847,94 @@ public class MobilePlayActivity extends BaseMobileActivity {
 
     /* ==================== 扩展能力 ==================== */
 
-    private boolean shouldAutoRetry() {
-        return autoSwitchLine && retryCount < MAX_RETRY && !TextUtils.isEmpty(progressKey);
+    /** 重置单轮自动换线状态：用户主动选集/切线路/播放成功时调用。 */
+    private void resetAutoRetryState() {
+        retryCount = 0;
+        triedLineFlags.clear();
+        autoRetryPlayerSwitched = false;
+        retryPlayerOverride = -1;
     }
 
-    /** 重试当前剧集（自动换线由 core 的 getPlay 内部决定线路）。 */
-    private void retryPlay() {
-        if (released || vodInfo == null) return;
-        int index = vodInfo.playIndex;
-        int currentFlagIndex = currentFlagPosition();
-        if (autoSwitchLine && vodInfo.seriesFlags != null && vodInfo.seriesFlags.size() > 1) {
-            int next = (currentFlagIndex + 1) % vodInfo.seriesFlags.size();
-            String flag = vodInfo.seriesFlags.get(next).name;
-            if (!TextUtils.isEmpty(flag) && !flag.equals(vodInfo.playFlag)) {
-                vodInfo.playFlag = flag;
-                index = 0;
-                refreshFlags();
-                MobileUi.toast(this, "已切换到线路：" + flag);
+    private boolean shouldAutoRetry() {
+        if (!autoSwitchLine || released || TextUtils.isEmpty(progressKey)) return false;
+        if (retryCount >= MAX_RETRY) return false;
+        // 还有未尝试的线路，或尚未尝试切换播放器兜底时，才继续重试
+        return hasUntriedLine() || !autoRetryPlayerSwitched;
+    }
+
+    /** 是否存在本轮尚未尝试过、且有剧集数据的线路。 */
+    private boolean hasUntriedLine() {
+        if (vodInfo == null || vodInfo.seriesFlags == null || vodInfo.seriesMap == null) return false;
+        for (VodInfo.VodSeriesFlag flag : vodInfo.seriesFlags) {
+            if (flag == null || TextUtils.isEmpty(flag.name)) continue;
+            List<VodInfo.VodSeries> list = vodInfo.seriesMap.get(flag.name);
+            if (list == null || list.isEmpty()) continue;
+            if (!triedLineFlags.contains(flag.name)) return true;
+        }
+        return false;
+    }
+
+    /** 从当前线路往后找下一条未尝试过且有剧集的线路，找不到返回空串。 */
+    private String findNextUntriedLine() {
+        if (vodInfo == null || vodInfo.seriesFlags == null || vodInfo.seriesMap == null) return "";
+        int size = vodInfo.seriesFlags.size();
+        if (size <= 0) return "";
+        int curPos = currentFlagPosition();
+        for (int step = 1; step <= size; step++) {
+            VodInfo.VodSeriesFlag flag = vodInfo.seriesFlags.get((curPos + step) % size);
+            if (flag == null || TextUtils.isEmpty(flag.name) || triedLineFlags.contains(flag.name)) continue;
+            List<VodInfo.VodSeries> list = vodInfo.seriesMap.get(flag.name);
+            if (list != null && !list.isEmpty()) return flag.name;
+        }
+        return "";
+    }
+
+    /** 换线时按集名匹配尽量保留当前集数，匹配不到则退回同索引（越界则取首集）。 */
+    private int findSameEpisodeIndex(String fromFlag, int fromIndex, String toFlag) {
+        List<VodInfo.VodSeries> fromList = vodInfo.seriesMap == null ? null : vodInfo.seriesMap.get(fromFlag);
+        List<VodInfo.VodSeries> toList = vodInfo.seriesMap == null ? null : vodInfo.seriesMap.get(toFlag);
+        if (toList == null || toList.isEmpty()) return 0;
+        String epName = null;
+        if (fromList != null && fromIndex >= 0 && fromIndex < fromList.size() && fromList.get(fromIndex) != null) {
+            epName = fromList.get(fromIndex).name;
+        }
+        if (!TextUtils.isEmpty(epName)) {
+            for (int i = 0; i < toList.size(); i++) {
+                if (epName.equals(toList.get(i).name)) return i;
             }
         }
-        playEpisode(index);
+        return Math.min(Math.max(fromIndex, 0), toList.size() - 1);
+    }
+
+    /** 播放失败自动换线：优先逐条尝试未试过的线路并保留集数，线路耗尽后切换一次播放器兜底。 */
+    private void retryPlay() {
+        if (released || vodInfo == null || vodInfo.seriesMap == null) return;
+        String curFlag = vodInfo.playFlag;
+        if (!TextUtils.isEmpty(curFlag)) triedLineFlags.add(curFlag);
+
+        String nextFlag = findNextUntriedLine();
+        if (!TextUtils.isEmpty(nextFlag)) {
+            int nextIndex = findSameEpisodeIndex(curFlag, vodInfo.playIndex, nextFlag);
+            vodInfo.playFlag = nextFlag;
+            refreshFlags();
+            MobileUi.toast(this, "已切换到线路：" + nextFlag);
+            playEpisode(nextIndex, true);
+            return;
+        }
+
+        // 所有线路都已尝试：切换一次播放器内核（IJK <-> EXO）重放当前集
+        if (!autoRetryPlayerSwitched) {
+            autoRetryPlayerSwitched = true;
+            try {
+                JSONObject cfg = buildPlayerCfg();
+                int curPl = cfg.optInt("pl", 2);
+                retryPlayerOverride = (curPl == 1) ? 2 : 1;
+                MobileUi.toast(this, "已切换播放器重试（" + (retryPlayerOverride == 1 ? "IJK" : "EXO") + "）");
+            } catch (Throwable ignored) {
+                retryPlayerOverride = -1;
+            }
+            playEpisode(vodInfo.playIndex, true);
+        }
     }
 
     private int currentFlagPosition() {
@@ -1879,7 +1958,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     showTip("解析失败，请切换线路或站点");
                     return;
                 }
-                retryCount = 0;
                 startPlay(url, headers);
             }
         });
