@@ -421,23 +421,6 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        container.addView(MobileSettingRow.row(requireContext(), "解析内核", hawk(HawkConfig.PARSE_WEBVIEW, true) ? "系统自带" : "XWalkView", new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                List<String> items = new ArrayList<>();
-                items.add("系统自带");
-                items.add("XWalkView（低版本 Android）");
-                MobileUi.singleChoice(requireContext(), "解析内核", items,
-                        hawk(HawkConfig.PARSE_WEBVIEW, true) ? 0 : 1, new MobileUi.OnChoice() {
-                            @Override
-                            public void onChoice(int which) {
-                                Hawk.put(HawkConfig.PARSE_WEBVIEW, which == 0);
-                                buildSettings();
-                            }
-                        });
-            }
-        }));
-
         final View[] dnsRef = new View[1];
         dnsRef[0] = MobileSettingRow.row(requireContext(), "安全 DNS (DoH)", dnsName(), new View.OnClickListener() {
             @Override
@@ -596,17 +579,23 @@ public class MobileSettingsFragment extends Fragment {
         List<String> names = new ArrayList<>();
         names.add("不使用（自动嗅探）");
         int checked = 0;
+        String current = MobilePrefs.getString(HawkConfig.DEFAULT_PARSE, "");
         if (parses != null) {
             for (int i = 0; i < parses.size(); i++) {
                 ParseBean bean = parses.get(i);
                 names.add(TextUtils.isEmpty(bean.getName()) ? "解析 " + (i + 1) : bean.getName());
-                if (bean.isDefault()) checked = i + 1;
+                if (!TextUtils.isEmpty(current) && current.equals(bean.getName())) checked = i + 1;
             }
         }
         MobileUi.singleChoice(requireContext(), "默认解析", names, checked, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
-                ApiConfig.get().setDefaultParse(which == 0 ? null : parses.get(which - 1));
+                if (which == 0) {
+                    // 不使用默认解析：清空持久化值，避免 setDefaultParse(null) 触发空指针
+                    Hawk.put(HawkConfig.DEFAULT_PARSE, "");
+                } else {
+                    ApiConfig.get().setDefaultParse(parses.get(which - 1));
+                }
                 buildSettings();
                 MobileUi.toast(getContext(), "默认解析已设置");
             }
@@ -615,7 +604,7 @@ public class MobileSettingsFragment extends Fragment {
 
     private String defaultParseName() {
         try {
-            ParseBean bean = ApiConfig.get().getDefaultParse();
+            ParseBean bean = com.luoqi.mobile.util.MobileParseHelper.getDefaultParseBean();
             return bean == null || TextUtils.isEmpty(bean.getName()) ? "自动嗅探" : bean.getName();
         } catch (Throwable t) {
             return "自动嗅探";
@@ -937,13 +926,6 @@ public class MobileSettingsFragment extends Fragment {
             public void run() {
                 Hawk.put(HawkConfig.HOME_REC_STYLE, !hawk(HawkConfig.HOME_REC_STYLE, HawkConfig.DEFAULT_HOME_REC_STYLE));
                 EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_REFRESH));
-            }
-        }));
-
-        container.addView(toggleRow("M3U8 去广告", hawk(HawkConfig.M3U8_PURIFY, HawkConfig.DEFAULT_M3U8_PURIFY), new Runnable() {
-            @Override
-            public void run() {
-                Hawk.put(HawkConfig.M3U8_PURIFY, !hawk(HawkConfig.M3U8_PURIFY, HawkConfig.DEFAULT_M3U8_PURIFY));
             }
         }));
 
@@ -1280,49 +1262,6 @@ public class MobileSettingsFragment extends Fragment {
         });
         container.addView(delayRef[0]);
 
-        final View[] exoScaleRef = new View[1];
-        exoScaleRef[0] = MobileSettingRow.row(requireContext(), "EXO 字幕缩放(%)", String.valueOf(SubtitleHelper.getExoSubtitleScale()), new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                MobileUi.input(requireContext(), "EXO 字幕缩放", "范围 50 - 200", String.valueOf(SubtitleHelper.getExoSubtitleScale()), true, new MobileUi.OnText() {
-                    @Override
-                    public void onText(String text) {
-                        try {
-                            int value = Integer.parseInt(text);
-                            if (value < 50) value = 50;
-                            if (value > 200) value = 200;
-                            SubtitleHelper.setExoSubtitleScale(value);
-                            MobileSettingRow.setValue(exoScaleRef[0], String.valueOf(value));
-                        } catch (Throwable t) {
-                            MobileUi.toast(getContext(), "请输入数字");
-                        }
-                    }
-                });
-            }
-        });
-        container.addView(exoScaleRef[0]);
-
-        final View[] exoPositionRef = new View[1];
-        exoPositionRef[0] = MobileSettingRow.row(requireContext(), "EXO 字幕位置", String.valueOf(SubtitleHelper.getExoSubtitlePosition()), new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                MobileUi.input(requireContext(), "EXO 字幕位置", "范围 0.0 - 1.0", String.valueOf(SubtitleHelper.getExoSubtitlePosition()), false, new MobileUi.OnText() {
-                    @Override
-                    public void onText(String text) {
-                        try {
-                            float value = Float.parseFloat(text);
-                            if (value < 0f) value = 0f;
-                            if (value > 1f) value = 1f;
-                            SubtitleHelper.setExoSubtitlePosition(value);
-                            MobileSettingRow.setValue(exoPositionRef[0], String.valueOf(value));
-                        } catch (Throwable t) {
-                            MobileUi.toast(getContext(), "请输入数字");
-                        }
-                    }
-                });
-            }
-        });
-        container.addView(exoPositionRef[0]);
     }
 
     /* ---------------- 直播偏好 ---------------- */

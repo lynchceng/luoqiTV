@@ -226,7 +226,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         if (channelIndex < 0 || channelIndex >= channels.size()) channelIndex = 0;
 
         initViews();
-        PlayerHelper.updateCfg(videoView);
+        MobilePlayerSettingsSheet.applyLivePlayerCfg(videoView);
         // 直播全屏同样默认裁剪铺满，避免非屏幕比例的直播源在两侧/一侧留黑边
         try {
             videoView.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(

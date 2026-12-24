@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat;
 
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.util.HawkConfig;
+import com.github.tvbox.osc.util.PlayerHelper;
 import com.luoqi.mobile.R;
 import com.orhanobut.hawk.Hawk;
 
@@ -137,6 +138,28 @@ public final class MobilePlayerSettingsSheet {
             return VideoView.SCREEN_SCALE_DEFAULT;
         }
         return savedScale;
+    }
+
+    /**
+     * 手机端直播播放器配置：使用 LIVE_PLAY_TYPE（直播默认播放器）而非 PLAY_TYPE。
+     * core 的单参 PlayerHelper.updateCfg(VideoView) 只读取 PLAY_TYPE，会导致
+     * 「直播默认播放器」设置无效；此处显式读取 LIVE_PLAY_TYPE / IJK_CODEC / PLAY_RENDER
+     * 构造 cfg 并调用双参 updateCfg，仅影响手机端直播预览与全屏页。
+     */
+    public static void applyLivePlayerCfg(VideoView liveVideo) {
+        try {
+            JSONObject cfg = new JSONObject();
+            int pl = MobilePrefs.getInt(HawkConfig.LIVE_PLAY_TYPE,
+                    MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2));
+            if (pl == 0) pl = 2; // 0 非有效内核，回退 EXO
+            cfg.put("pl", pl);
+            cfg.put("ijk", MobilePrefs.getString(HawkConfig.IJK_CODEC, "硬解码"));
+            cfg.put("pr", MobilePrefs.getInt(HawkConfig.PLAY_RENDER, 0));
+            cfg.put("sc", MobilePrefs.getInt(HawkConfig.LIVE_PLAY_SCALE, 0));
+            PlayerHelper.updateCfg(liveVideo, cfg);
+        } catch (Throwable t) {
+            PlayerHelper.updateCfg(liveVideo);
+        }
     }
 
     public static float[] getSpeedValues() {

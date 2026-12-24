@@ -32,6 +32,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.github.tvbox.osc.base.App;
+import com.github.tvbox.osc.bean.ParseBean;
 import com.github.tvbox.osc.bean.Subtitle;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.cache.CacheManager;
@@ -1865,12 +1866,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
         return 0;
     }
 
-    /** 网页解析：打开隐藏 WebView 嗅探真实视频地址。 */
+    /** 网页解析：优先按设置中的「默认解析」处理，未设置则打开隐藏 WebView 嗅探真实视频地址。 */
     private void startWebParse(final String webUrl, final HashMap<String, String> headers) {
         showTip("正在解析播放地址…");
         if (parseHelper != null) parseHelper.destroy();
         parseHelper = new MobileParseHelper(this);
-        parseHelper.parse(webUrl, new MobileParseHelper.Callback() {
+        ParseBean defaultParse = MobileParseHelper.getDefaultParseBean();
+        parseHelper.parseWithBean(defaultParse, webUrl, headers, new MobileParseHelper.Callback() {
             @Override
             public void onResult(String url) {
                 if (TextUtils.isEmpty(url)) {

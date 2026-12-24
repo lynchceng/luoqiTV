@@ -200,7 +200,7 @@ public class MobileLiveFragment extends Fragment {
     private void initPreviewPlayer() {
         if (previewVideo == null) return;
         try {
-            PlayerHelper.updateCfg(previewVideo);
+            MobilePlayerSettingsSheet.applyLivePlayerCfg(previewVideo);
             // 直播预览同样裁剪铺满 16:9 容器，避免部分直播源四周留黑边
             previewVideo.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(
                     MobilePrefs.getInt(HawkConfig.LIVE_PLAY_SCALE, 0)));
