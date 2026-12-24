@@ -305,20 +305,9 @@
                 android:paddingRight="10dp">
 
                 <TextView
-                    android:id="@+id/tv_source_icon"
-                    android:layout_width="18dp"
-                    android:layout_height="18dp"
-                    android:gravity="center"
-                    android:includeFontPadding="false"
-                    android:textColor="@color/mobile_white"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
-
-                <TextView
                     android:id="@+id/tv_source"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="6dp"
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:singleLine="true"
@@ -572,19 +561,6 @@
                     android:focusable="true"
                     android:padding="6dp"
                     android:text="倒序"
-                    android:textColor="@color/mobile_detail_text_sub"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/tv_copy_url"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="2dp"
-                    android:background="?android:attr/selectableItemBackground"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:padding="6dp"
-                    android:text="复制地址"
                     android:textColor="@color/mobile_detail_text_sub"
                     android:textSize="12sp" />
             </LinearLayout>

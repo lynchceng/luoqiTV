@@ -1,6 +1,5 @@
 package com.luoqi.mobile.adapter;
 
-import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -22,17 +21,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 详情页「快搜」结果列表：方形圆角海报 + 片名 + 集数/状态 + 来源图标与来源名。
+ * 详情页「快搜」结果列表：方形圆角海报 + 片名 + 集数/状态 + 来源名。
  */
 public class QuickSearchAdapter extends RecyclerView.Adapter<QuickSearchAdapter.VH> {
     public interface OnItemClickListener {
         void onItemClick(Movie.Video video);
     }
-
-    private static final int[] ICON_COLORS = {
-            0xFFE57373, 0xFFF06292, 0xFFBA68C8, 0xFF9575CD, 0xFF7986CB,
-            0xFF64B5F6, 0xFF4DB6AC, 0xFF81C784, 0xFFFFB74D, 0xFFA1887F
-    };
 
     private final List<Movie.Video> data = new ArrayList<>();
     private OnItemClickListener listener;
@@ -97,14 +91,6 @@ public class QuickSearchAdapter extends RecyclerView.Adapter<QuickSearchAdapter.
         String label = TextUtils.isEmpty(typeLabel) ? sourceName : (sourceName + " | " + typeLabel);
         holder.tvSourceName.setText(label);
 
-        String first = sourceName.trim().isEmpty() ? "?" : sourceName.trim().substring(0, 1);
-        holder.tvSourceIcon.setText(first);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        int hash = sourceName == null ? 0 : Math.abs(sourceName.hashCode());
-        bg.setColor(ICON_COLORS[hash % ICON_COLORS.length]);
-        holder.tvSourceIcon.setBackgroundDrawable(bg);
-
         int radius = MobileUi.dp(holder.itemView.getContext(), 8);
         ImgUtil.load(MobileUi.safeUrl(video.pic), holder.ivPoster, radius, 0, 0,
                 video.name == null ? "" : video.name, ImageView.ScaleType.CENTER_CROP);
@@ -140,7 +126,6 @@ public class QuickSearchAdapter extends RecyclerView.Adapter<QuickSearchAdapter.
         ImageView ivPoster;
         TextView tvTitle;
         TextView tvNote;
-        TextView tvSourceIcon;
         TextView tvSourceName;
 
         VH(@NonNull View itemView) {
@@ -148,7 +133,6 @@ public class QuickSearchAdapter extends RecyclerView.Adapter<QuickSearchAdapter.
             ivPoster = itemView.findViewById(R.id.iv_poster);
             tvTitle = itemView.findViewById(R.id.tv_title);
             tvNote = itemView.findViewById(R.id.tv_note);
-            tvSourceIcon = itemView.findViewById(R.id.tv_source_icon);
             tvSourceName = itemView.findViewById(R.id.tv_source_name);
         }
     }

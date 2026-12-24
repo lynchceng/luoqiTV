@@ -15,20 +15,9 @@
     android:paddingBottom="3dp">
 
     <TextView
-        android:id="@+id/iv_source_icon"
-        android:layout_width="16dp"
-        android:layout_height="16dp"
-        android:gravity="center"
-        android:singleLine="true"
-        android:textColor="@color/mobile_white"
-        android:textSize="8sp"
-        android:textStyle="bold" />
-
-    <TextView
         android:id="@+id/tv_source_name"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginLeft="5dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:lineSpacingExtra="0dp"

@@ -2,7 +2,6 @@ package com.luoqi.mobile.ui;
 
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -85,11 +84,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private static final String EXTRA_TITLE = "title";
     private static final String EXTRA_PIC = "pic";
 
-    private static final int[] ICON_COLORS = {
-            0xFFE57373, 0xFFF06292, 0xFFBA68C8, 0xFF9575CD, 0xFF7986CB,
-            0xFF64B5F6, 0xFF4DB6AC, 0xFF81C784, 0xFFFFB74D, 0xFFA1887F
-    };
-
     // 预览播放器（跨页面共享实例，全屏切换时直接移交给全屏播放页，避免重新解析/缓冲）
     private MyVideoView previewVideo;
     private FrameLayout previewContainer;
@@ -114,7 +108,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private TextView tvActor;
     private TextView tvNote;
     private TextView tvCollect;
-    private TextView tvSourceIcon;
     private TextView tvSource;
     private TextView tvSeriesTitle;
     private TextView tvSeriesCount;
@@ -223,7 +216,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
         tvActor = findViewById(R.id.tv_actor);
         tvNote = findViewById(R.id.tv_note);
         tvCollect = findViewById(R.id.tv_collect);
-        tvSourceIcon = findViewById(R.id.tv_source_icon);
         tvSource = findViewById(R.id.tv_source);
         tvSeriesTitle = findViewById(R.id.tv_series_title);
         tvSeriesCount = findViewById(R.id.tv_series_count);
@@ -332,7 +324,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
             }
         });
 
-        // 收藏 / 简介 / 倒序 / 复制地址
+        // 收藏 / 简介 / 倒序
         tvCollect.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -356,12 +348,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
             }
         });
         tvReverse.setVisibility(View.GONE);
-        findViewById(R.id.tv_copy_url).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                copyCurrentUrl();
-            }
-        });
 
         // 功能入口：换源 / 快搜 / 播放器 / 投屏 / 设置
         findViewById(R.id.action_source).setOnClickListener(new View.OnClickListener() {
@@ -575,13 +561,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
         if (TextUtils.isEmpty(sourceName)) sourceName = "未知来源";
         String flag = vodInfo == null || TextUtils.isEmpty(vodInfo.playFlag) ? "" : vodInfo.playFlag;
         tvSource.setText(TextUtils.isEmpty(flag) ? sourceName : (sourceName + " | " + flag));
-        String first = sourceName.trim().isEmpty() ? "?" : sourceName.trim().substring(0, 1);
-        tvSourceIcon.setText(first);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setShape(GradientDrawable.OVAL);
-        int hash = Math.abs(sourceName.hashCode());
-        bg.setColor(ICON_COLORS[hash % ICON_COLORS.length]);
-        tvSourceIcon.setBackgroundDrawable(bg);
     }
 
     private void refreshFlags() {
@@ -1086,20 +1065,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
         refreshSeries();
         MobileUi.toast(this, vodInfo.reverseSort ? "已切换为倒序" : "已切换为正序");
         if (wasStarted) requestPreviewUrl(true);
-    }
-
-    /** 复制当前剧集的播放地址。 */
-    private void copyCurrentUrl() {
-        if (vodInfo == null || TextUtils.isEmpty(vodInfo.playFlag)) return;
-        List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
-        if (series == null || vodInfo.playIndex < 0 || vodInfo.playIndex >= series.size()) return;
-        String url = series.get(vodInfo.playIndex).url;
-        if (TextUtils.isEmpty(url)) {
-            MobileUi.toast(this, "当前剧集无播放地址");
-            return;
-        }
-        MobileUi.copyToClipboard(this, MobileUi.safeUrl(url));
-        MobileUi.toast(this, "播放地址已复制");
     }
 
     private void switchFlag(int position) {
