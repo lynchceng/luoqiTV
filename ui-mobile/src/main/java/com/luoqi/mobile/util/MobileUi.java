@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
@@ -878,6 +879,26 @@ public final class MobileUi {
                     lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
                     content.setLayoutParams(lp);
                 }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /**
+     * 允许播放页窗口延伸到刘海 / 水滴 / 挖孔区域。
+     * 否则横屏全屏时系统会把整个窗口限制在挖孔安全区之外，导致画面一侧出现无法消除的黑边。
+     */
+    public static void applyFullscreenCutout(Activity activity) {
+        if (activity == null) return;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = activity.getWindow().getAttributes();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                } else {
+                    lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                }
+                activity.getWindow().setAttributes(lp);
             }
         } catch (Throwable ignored) {
         }

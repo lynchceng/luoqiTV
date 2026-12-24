@@ -213,6 +213,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         setContentView(R.layout.activity_mobile_play);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        MobileUi.applyFullscreenCutout(this);
         MobileUi.resetWindowTransform(this);
 
         vodInfo = App.getInstance().getVodInfo();

@@ -23,6 +23,7 @@ import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.SimpleVodAdapter;
 import com.luoqi.mobile.model.SimpleVod;
 import com.luoqi.mobile.ui.MobileDetailActivity;
+import com.luoqi.mobile.ui.MobileSearchActivity;
 import com.luoqi.mobile.util.MobileUi;
 
 import java.util.ArrayList;
@@ -56,7 +57,7 @@ public class MobileCollectFragment extends Fragment {
             @Override
             public void onClick(SimpleVod item) {
                 if (item == null) return;
-                startActivity(MobileDetailActivity.createIntent(requireContext(), item.sourceKey, item.id, item.name, item.pic));
+                openDetail(item);
             }
 
             @Override
@@ -97,6 +98,18 @@ public class MobileCollectFragment extends Fragment {
                         .show();
             }
         });
+    }
+
+    /** 打开收藏影片：原站点在当前配置线路中已失效时，改为按影片名搜索。 */
+    private void openDetail(SimpleVod item) {
+        if (item == null) return;
+        if (TextUtils.isEmpty(item.id) || item.id.startsWith("msearch:")
+                || ApiConfig.get().getSource(item.sourceKey) == null) {
+            MobileUi.toast(getContext(), "原站点已失效，已为您搜索该影片");
+            startActivity(MobileSearchActivity.createIntent(requireContext(), item.name == null ? "" : item.name));
+            return;
+        }
+        startActivity(MobileDetailActivity.createIntent(requireContext(), item.sourceKey, item.id, item.name, item.pic));
     }
 
     @Override

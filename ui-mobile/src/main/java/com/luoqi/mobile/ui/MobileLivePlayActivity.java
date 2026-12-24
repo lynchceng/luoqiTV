@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -63,6 +64,10 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     public static final String RESULT_SOURCE_INDEX = EXTRA_SOURCE_INDEX;
 
     private MyVideoView videoView;
+    private View liveTop;
+    private View liveBottom;
+    private boolean controlsVisible = true;
+    private static final long CONTROLS_HIDE_DELAY = 4000L;
     private TextView tvChannelName;
     private TextView tvChannelSource;
     private TextView tvLiveTip;
@@ -136,6 +141,16 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
     };
 
+    private final Runnable hideControlsRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (isFinishing() || isPanelShowing()) return;
+            if (videoView != null && videoView.isPlaying()) {
+                setControlsVisible(false);
+            }
+        }
+    };
+
     private final Runnable timeoutRunnable = new Runnable() {
         @Override
         public void run() {
@@ -177,6 +192,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
         setContentView(R.layout.activity_mobile_live_play);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        MobileUi.applyFullscreenCutout(this);
         MobileUi.resetWindowTransform(this);
 
         groupIndex = getIntent() == null ? 0 : getIntent().getIntExtra(EXTRA_GROUP_INDEX, 0);
@@ -209,9 +225,11 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                         handler.removeCallbacks(timeoutRunnable);
                         timeoutSourceRetries = 0;
                         updateResolution();
+                        scheduleHideControls(CONTROLS_HIDE_DELAY);
                         break;
                     case VideoView.STATE_PAUSED:
                         tvPlayPause.setText("播放");
+                        setControlsVisible(true);
                         break;
                     case VideoView.STATE_BUFFERING:
                         tvLiveTip.setText("缓冲中…");
@@ -229,6 +247,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                         tvLiveTip.setText("播放失败，可尝试换源或切换频道");
                         tvLiveTip.setVisibility(View.VISIBLE);
                         tvPlayPause.setText("播放");
+                        setControlsVisible(true);
                         break;
                     default:
                         break;
@@ -241,12 +260,26 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
 
     private void initViews() {
         videoView = findViewById(R.id.video_view);
+        liveTop = findViewById(R.id.live_top);
+        liveBottom = findViewById(R.id.live_bottom);
         tvChannelName = findViewById(R.id.tv_channel_name);
         tvChannelSource = findViewById(R.id.tv_channel_source);
         tvLiveTip = findViewById(R.id.tv_live_tip);
         tvPlayPause = findViewById(R.id.tv_play_pause);
         tvFullscreen = findViewById(R.id.tv_fullscreen);
         ((ImageView) findViewById(R.id.iv_back)).setColorFilter(Color.WHITE);
+
+        videoView.setClickable(true);
+        videoView.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (isPanelShowing()) {
+                    hideAllPanels();
+                    return;
+                }
+                setControlsVisible(!controlsVisible);
+            }
+        });
 
         findViewById(R.id.iv_back).setOnClickListener(new View.OnClickListener() {
             @Override
@@ -386,6 +419,44 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         if (v != null) v.setOnClickListener(l);
     }
 
+    private void setControlsVisible(boolean visible) {
+        controlsVisible = visible;
+        applyControlsVisibility();
+        if (visible) {
+            scheduleHideControls(CONTROLS_HIDE_DELAY);
+        } else {
+            handler.removeCallbacks(hideControlsRunnable);
+        }
+    }
+
+    private void scheduleHideControls(long delay) {
+        handler.removeCallbacks(hideControlsRunnable);
+        if (controlsVisible && !isPanelShowing() && videoView != null && videoView.isPlaying()) {
+            handler.postDelayed(hideControlsRunnable, delay);
+        }
+    }
+
+    /** 统一刷新顶部频道栏与底部操作栏显隐，避免常驻遮挡直播画面。 */
+    private void applyControlsVisibility() {
+        int v = controlsVisible ? View.VISIBLE : View.GONE;
+        if (liveTop != null) liveTop.setVisibility(v);
+        if (liveBottom != null) liveBottom.setVisibility(v);
+    }
+
+    private boolean isPanelShowing() {
+        return (panelChannels != null && panelChannels.getVisibility() == View.VISIBLE)
+                || (panelEpg != null && panelEpg.getVisibility() == View.VISIBLE)
+                || (panelMenu != null && panelMenu.getVisibility() == View.VISIBLE);
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (ev.getAction() == MotionEvent.ACTION_DOWN && controlsVisible && !isPanelShowing()) {
+            scheduleHideControls(CONTROLS_HIDE_DELAY);
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
     private void initDrawers() {
         final List<LiveChannelGroup> groups = ApiConfig.get().getChannelGroupList();
         if (rvLiveGroups != null) {
@@ -500,6 +571,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         if (panelMenu != null) panelMenu.setVisibility(View.GONE);
         if (panelScrim != null) panelScrim.setVisibility(View.GONE);
         setOverlayDimmed(false);
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     /** 显示指定的右侧半透明面板（其余面板与遮罩同步处理）。 */
@@ -507,6 +579,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         if (panel == null) return;
         applyPanelWidth();
         setOverlayDimmed(true);
+        setControlsVisible(true);
+        handler.removeCallbacks(hideControlsRunnable);
         if (panelChannels != null) {
             panelChannels.setVisibility(panel == panelChannels ? View.VISIBLE : View.GONE);
         }
@@ -790,6 +864,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         hideSystemUi();
         updateFullscreenText();
         applyPanelWidth();
+        applyControlsVisibility();
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     @Override
@@ -824,6 +900,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     protected void onResume() {
         super.onResume();
         updateStatusOverlay();
+        setControlsVisible(true);
     }
 
     @Override
@@ -832,6 +909,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         handler.removeCallbacks(timeRunnable);
         handler.removeCallbacks(netSpeedRunnable);
         handler.removeCallbacks(timeoutRunnable);
+        handler.removeCallbacks(hideControlsRunnable);
         if (videoView != null && videoView.isPlaying()) {
             videoView.pause();
         }

@@ -15,12 +15,14 @@ import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.github.tvbox.osc.api.ApiConfig;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.cache.RoomDataManger;
 import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.SimpleVodAdapter;
 import com.luoqi.mobile.model.SimpleVod;
 import com.luoqi.mobile.ui.MobileDetailActivity;
+import com.luoqi.mobile.ui.MobileSearchActivity;
 import com.luoqi.mobile.util.MobileUi;
 
 import java.util.ArrayList;
@@ -54,7 +56,7 @@ public class MobileHistoryFragment extends Fragment {
             @Override
             public void onClick(SimpleVod item) {
                 if (item == null) return;
-                startActivity(MobileDetailActivity.createIntent(requireContext(), item.sourceKey, item.id, item.name, item.pic));
+                openDetail(item);
             }
 
             @Override
@@ -95,6 +97,18 @@ public class MobileHistoryFragment extends Fragment {
                         .show();
             }
         });
+    }
+
+    /** 打开历史影片：原站点在当前配置线路中已失效时，改为按影片名搜索。 */
+    private void openDetail(SimpleVod item) {
+        if (item == null) return;
+        if (TextUtils.isEmpty(item.id) || item.id.startsWith("msearch:")
+                || ApiConfig.get().getSource(item.sourceKey) == null) {
+            MobileUi.toast(getContext(), "原站点已失效，已为您搜索该影片");
+            startActivity(MobileSearchActivity.createIntent(requireContext(), item.name == null ? "" : item.name));
+            return;
+        }
+        startActivity(MobileDetailActivity.createIntent(requireContext(), item.sourceKey, item.id, item.name, item.pic));
     }
 
     @Override

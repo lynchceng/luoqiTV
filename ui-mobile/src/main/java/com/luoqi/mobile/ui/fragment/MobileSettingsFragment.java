@@ -1466,10 +1466,13 @@ public class MobileSettingsFragment extends Fragment {
 
         container.addView(MobileSettingRow.group(requireContext(), "其他"));
 
-        container.addView(toggleRow("调试模式", hawk(HawkConfig.DEBUG_OPEN, false), new Runnable() {
+        container.addView(MobileSettingRow.row(requireContext(), "关于", "", new View.OnClickListener() {
             @Override
-            public void run() {
-                Hawk.put(HawkConfig.DEBUG_OPEN, !hawk(HawkConfig.DEBUG_OPEN, false));
+            public void onClick(View v) {
+                MobileUi.info(requireContext(), "关于",
+                        "洛奇TV仅提供网络资源聚合展示服务，所有内容均来源于互联网公开渠道。"
+                                + "本软件不参与任何内容的制作、上传、存储及分发行为。"
+                                + "本软件仅供个人学习研究使用，请在安装后 24 小时内自行删除，请勿用于其他用途。");
             }
         }));
 

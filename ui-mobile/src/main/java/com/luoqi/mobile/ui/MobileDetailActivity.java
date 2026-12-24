@@ -408,6 +408,12 @@ public class MobileDetailActivity extends BaseMobileActivity {
 
     private void loadDetail() {
         if (TextUtils.isEmpty(vodId) || vodId.startsWith("msearch:")) {
+            String title = currentTitle();
+            if (!TextUtils.isEmpty(title)) {
+                startActivity(MobileSearchActivity.createIntent(this, title));
+                finish();
+                return;
+            }
             showStatus("无法打开该影片，请返回重试");
             return;
         }
@@ -421,6 +427,14 @@ public class MobileDetailActivity extends BaseMobileActivity {
                     return;
                 }
                 if (ApiConfig.get().getSource(sourceKey) == null) {
+                    // 切换配置线路后原站点 key 已失效：跳转搜索页按影片名重新查找，避免直接报错
+                    String title = currentTitle();
+                    if (!TextUtils.isEmpty(title)) {
+                        MobileUi.toast(MobileDetailActivity.this, "原站点已失效，已为您搜索该影片");
+                        startActivity(MobileSearchActivity.createIntent(MobileDetailActivity.this, title));
+                        finish();
+                        return;
+                    }
                     showStatus("无法打开该影片，请返回重试");
                     return;
                 }
