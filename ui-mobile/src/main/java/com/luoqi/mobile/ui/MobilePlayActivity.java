@@ -336,24 +336,34 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (durationMs > 0 && tvTotalTime != null) {
             tvTotalTime.setText(MobileUi.formatTime(durationMs));
         }
+        // 严格沿用预览页的播放/暂停状态：预览暂停时进入全屏保持暂停，不自动起播
+        boolean playWhenReady = MobilePlayerShare.isPlayWhenReady();
         try {
             int state = videoView.getCurrentPlayState();
-            if (state == VideoView.STATE_PAUSED) {
-                videoView.resume();
-            } else if (state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
-                    || state == VideoView.STATE_BUFFERED) {
-                videoView.start();
+            if (playWhenReady) {
+                if (state == VideoView.STATE_PAUSED) {
+                    videoView.resume();
+                } else if (state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
+                        || state == VideoView.STATE_BUFFERED) {
+                    videoView.start();
+                }
+            } else if (videoView.isPlaying()) {
+                videoView.pause();
             }
         } catch (Throwable ignored) {
         }
         boolean playing = videoView.isPlaying();
-        updatePlayIcon(playing);
+        updatePlayIcon(playWhenReady);
         if (playing) {
             if (tvTip != null) tvTip.setVisibility(View.GONE);
             try {
                 videoView.setSpeed(MobilePlayerSettingsSheet.getSpeed());
             } catch (Throwable ignored) {
             }
+        } else if (!playWhenReady) {
+            if (tvTip != null) tvTip.setVisibility(View.GONE);
+        } else {
+            showLoadingTip("开始缓存，请稍候…");
         }
         if (danmuController != null) danmuController.startIfReady();
         if (subtitleView != null) subtitleView.start();
@@ -1757,7 +1767,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             handler.removeCallbacks(sleepTicker);
             handler.postDelayed(sleepTicker, 1000);
         }
-        updatePlayIcon(videoView != null && videoView.isPlaying());
+        updatePlayIcon(videoView != null && isPlaybackActive());
         if (danmuView != null) danmuView.resume();
         if (subtitleView != null) subtitleView.resume();
         scheduleHideControls(CONTROLS_HIDE_DELAY);
@@ -1772,6 +1782,19 @@ public class MobilePlayActivity extends BaseMobileActivity {
         saveProgress();
         saveHistory();
         super.onBackPressed();
+    }
+
+    /** 当前是否处于“播放中/加载中”意图（暂停、结束、空闲、错误均视为非播放）。 */
+    private boolean isPlaybackActive() {
+        if (videoView == null) return false;
+        int state = videoView.getCurrentPlayState();
+        if (state == VideoView.STATE_PAUSED || state == VideoView.STATE_IDLE
+                || state == VideoView.STATE_ERROR || state == VideoView.STATE_PLAYBACK_COMPLETED) {
+            return false;
+        }
+        return state == VideoView.STATE_PLAYING || state == VideoView.STATE_PREPARING
+                || state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
+                || state == VideoView.STATE_BUFFERED || videoView.isPlaying();
     }
 
     @Override
@@ -1793,13 +1816,15 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 handedToDetail = true;
                 MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_DETAIL);
                 MobilePlayerShare.setHandingOff(true);
+                // 记录退出全屏时的播放/暂停状态，详情页按原状态接管
+                MobilePlayerShare.setPlayWhenReady(isPlaybackActive());
                 try {
                     videoView.setOnTouchListener(null);
                     videoView.setOnClickListener(null);
                     videoView.setClickable(false);
                 } catch (Throwable ignored) {
                 }
-                MobilePlayerShare.detach(videoView);
+                // 不在此处 detach：保留画面直到详情页接管（attach 时自动移走），避免退出瞬间黑屏
             } else {
                 MobilePlayerShare.setHandingOff(false);
             }
@@ -2314,8 +2339,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
             videoView.setDanmuView(null);
             videoView.setDanmuSeekListener(null);
         }
-        if (!handedToDetail) {
-            if (videoView != null && MobilePlayerShare.peek() == videoView) {
+        if (videoView != null && MobilePlayerShare.peek() == videoView) {
+            if (!handedToDetail) {
+                MobilePlayerShare.detach(videoView);
+                MobilePlayerShare.release();
+            } else if (videoView.getParent() == null || videoView.getParent() == playerContainer) {
+                // 详情页未接管（例如详情页已销毁或仍在重新解析），释放避免残留
                 MobilePlayerShare.detach(videoView);
                 MobilePlayerShare.release();
             }

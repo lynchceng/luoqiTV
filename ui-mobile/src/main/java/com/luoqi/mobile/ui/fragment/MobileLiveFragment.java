@@ -252,6 +252,8 @@ public class MobileLiveFragment extends Fragment {
             MobilePlayerShare.setContentKey(playingChannelKey);
             MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_LIVE_PLAY);
             MobilePlayerShare.setHandingOff(true);
+            // 记录当前播放/暂停状态，全屏页按该状态接管，不自动改变
+            MobilePlayerShare.setPlayWhenReady(previewVideo.getCurrentPlayState() != VideoView.STATE_PAUSED);
             handingToFullscreen = true;
         } else {
             handingToFullscreen = false;
@@ -373,13 +375,19 @@ public class MobileLiveFragment extends Fragment {
         MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_LIVE);
         MobilePlayerShare.setHandingOff(false);
         hidePreviewTip();
+        // 严格沿用全屏页退出时的播放/暂停状态，不自动起播暂停中的直播
+        boolean playWhenReady = MobilePlayerShare.isPlayWhenReady();
         try {
             int state = previewVideo.getCurrentPlayState();
-            if (state == VideoView.STATE_PAUSED) {
-                previewVideo.resume();
-            } else if (state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
-                    || state == VideoView.STATE_BUFFERED) {
-                previewVideo.start();
+            if (playWhenReady) {
+                if (state == VideoView.STATE_PAUSED) {
+                    previewVideo.resume();
+                } else if (state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
+                        || state == VideoView.STATE_BUFFERED) {
+                    previewVideo.start();
+                }
+            } else if (previewVideo.isPlaying()) {
+                previewVideo.pause();
             }
         } catch (Throwable ignored) {
         }

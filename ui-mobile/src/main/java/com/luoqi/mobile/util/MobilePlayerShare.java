@@ -33,6 +33,8 @@ public final class MobilePlayerShare {
     private static String owner = OWNER_NONE;
     /** 移交中：原页面 onPause 不暂停、不释放播放器，等新页面接管。 */
     private static boolean handingOff = false;
+    /** 播放意图：true=进入下一页应继续播放，false=保持暂停（全屏/退出全屏都不改变用户暂停状态）。 */
+    private static boolean playWhenReady = true;
     private static String currentUrl = "";
     private static HashMap<String, String> currentHeaders;
 
@@ -127,6 +129,14 @@ public final class MobilePlayerShare {
         handingOff = value;
     }
 
+    public static boolean isPlayWhenReady() {
+        return playWhenReady;
+    }
+
+    public static void setPlayWhenReady(boolean value) {
+        playWhenReady = value;
+    }
+
     public static String getCurrentUrl() {
         return currentUrl;
     }
@@ -159,6 +169,7 @@ public final class MobilePlayerShare {
         contentKey = "";
         owner = OWNER_NONE;
         handingOff = false;
+        playWhenReady = true;
         currentUrl = "";
         currentHeaders = null;
     }

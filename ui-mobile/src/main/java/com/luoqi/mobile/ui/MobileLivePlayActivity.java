@@ -67,6 +67,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     public static final String RESULT_SOURCE_INDEX = EXTRA_SOURCE_INDEX;
 
     private MyVideoView videoView;
+    private View livePlayRoot;
     private VideoView.SimpleOnStateChangeListener playStateListener;
     private boolean handedOff = false;
     private boolean handedToLive = false;
@@ -309,15 +310,25 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         tvPlayPause.setText("暂停");
         timeoutSourceRetries = 0;
         MobilePlayerShare.setContentKey(channelKey(channel));
+        // 严格沿用直播预览的播放/暂停状态，不自动起播暂停中的直播
+        boolean playWhenReady = MobilePlayerShare.isPlayWhenReady();
         try {
             int state = videoView.getCurrentPlayState();
-            if (state == VideoView.STATE_PAUSED) {
-                videoView.resume();
-            } else if (state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
-                    || state == VideoView.STATE_BUFFERED) {
-                videoView.start();
+            if (playWhenReady) {
+                if (state == VideoView.STATE_PAUSED) {
+                    videoView.resume();
+                } else if (state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
+                        || state == VideoView.STATE_BUFFERED) {
+                    videoView.start();
+                }
+            } else if (videoView.isPlaying()) {
+                videoView.pause();
             }
         } catch (Throwable ignored) {
+        }
+        if (!playWhenReady) {
+            tvPlayPause.setText("播放");
+            tvLiveTip.setVisibility(View.GONE);
         }
         updateResolution();
         scheduleHideControls(CONTROLS_HIDE_DELAY);
@@ -340,6 +351,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
 
     private void initViews() {
         View root = findViewById(R.id.live_play_root);
+        livePlayRoot = root;
         videoView = MobilePlayerShare.getOrCreate(this);
         if (root instanceof ViewGroup) {
             MobilePlayerShare.attach((ViewGroup) root, videoView);
@@ -980,6 +992,19 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         super.onBackPressed();
     }
 
+    /** 当前是否处于“播放中/加载中”意图（暂停、空闲、错误均视为非播放）。 */
+    private boolean isPlaybackActive() {
+        if (videoView == null) return false;
+        int state = videoView.getCurrentPlayState();
+        if (state == VideoView.STATE_PAUSED || state == VideoView.STATE_IDLE
+                || state == VideoView.STATE_ERROR || state == VideoView.STATE_PLAYBACK_COMPLETED) {
+            return false;
+        }
+        return state == VideoView.STATE_PLAYING || state == VideoView.STATE_PREPARING
+                || state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERING
+                || state == VideoView.STATE_BUFFERED || videoView.isPlaying();
+    }
+
     @Override
     public void finish() {
         // 退出全屏 / 返回时回传当前频道与播放源，直播页据此同步内嵌预览
@@ -1004,13 +1029,15 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                 handedToLive = true;
                 MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_LIVE);
                 MobilePlayerShare.setHandingOff(true);
+                // 记录退出全屏时的播放/暂停状态，直播页按原状态接管
+                MobilePlayerShare.setPlayWhenReady(isPlaybackActive());
                 try {
                     videoView.setOnClickListener(null);
                     videoView.setOnTouchListener(null);
                     videoView.setClickable(false);
                 } catch (Throwable ignored) {
                 }
-                MobilePlayerShare.detach(videoView);
+                // 不在此处 detach：保留画面直到直播页接管（attach 时自动移走），避免退出瞬间黑屏
             } else {
                 MobilePlayerShare.setHandingOff(false);
             }
@@ -1045,8 +1072,12 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         if (videoView != null && playStateListener != null) {
             videoView.removeOnStateChangeListener(playStateListener);
         }
-        if (!handedToLive) {
-            if (videoView != null && MobilePlayerShare.peek() == videoView) {
+        if (videoView != null && MobilePlayerShare.peek() == videoView) {
+            if (!handedToLive) {
+                MobilePlayerShare.detach(videoView);
+                MobilePlayerShare.release();
+            } else if (videoView.getParent() == null || videoView.getParent() == livePlayRoot) {
+                // 直播页未接管（例如直播页已销毁），释放避免残留
                 MobilePlayerShare.detach(videoView);
                 MobilePlayerShare.release();
             }
