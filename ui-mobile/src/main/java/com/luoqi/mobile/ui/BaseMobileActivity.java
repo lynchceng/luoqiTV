@@ -1,6 +1,7 @@
 package com.luoqi.mobile.ui;
 
 import android.content.Context;
+import android.content.res.Configuration;
 import android.os.Bundle;
 
 import androidx.annotation.Nullable;
@@ -20,7 +21,21 @@ public class BaseMobileActivity extends AppCompatActivity {
         // 必须在 super.attachBaseContext 之前设置默认夜间模式，
         // 这样 AppCompat 在 attachBaseContext2 中会按正确的 uiMode 包装资源上下文。
         MobileTheme.apply();
+        if (newBase != null && forceDefaultFontScale()) {
+            try {
+                // 全屏播放器等固定尺寸界面忽略系统超大字体缩放，避免横屏下文字被放大导致布局错乱、裁切
+                Configuration override = new Configuration(newBase.getResources().getConfiguration());
+                override.fontScale = 1.0f;
+                newBase = newBase.createConfigurationContext(override);
+            } catch (Throwable ignored) {
+            }
+        }
         super.attachBaseContext(newBase);
+    }
+
+    /** 子类返回 true 时，本 Activity 统一使用标准字体缩放（1.0），不随系统字体大小放大。 */
+    protected boolean forceDefaultFontScale() {
+        return false;
     }
 
     @Override

@@ -196,6 +196,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
     };
 
+    @Override
+    protected boolean forceDefaultFontScale() {
+        return true;
+    }
+
     public static Intent createIntent(Context context) {
         return createIntent(context, false);
     }
@@ -1411,6 +1416,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (hasFocus) {
             MobileUi.resetWindowTransform(this);
             hideSystemUi();
+            // 窗口焦点稳定后再复位一次，避免旋转/过渡动画结束后仍残留系统缩放
+            getWindow().getDecorView().post(new Runnable() {
+                @Override
+                public void run() {
+                    MobileUi.resetWindowTransform(MobilePlayActivity.this);
+                }
+            });
         }
     }
 
@@ -1608,6 +1620,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        MobileUi.resetWindowTransform(this);
         handler.removeCallbacks(progressRunnable);
         handler.post(progressRunnable);
         handler.removeCallbacks(clockTicker);

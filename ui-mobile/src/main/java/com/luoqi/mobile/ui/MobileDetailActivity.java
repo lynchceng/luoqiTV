@@ -661,6 +661,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
                         if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
                         previewStarted = true;
                         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
+                        // 非全屏预览开始播放即写入观看历史，避免只在全屏播放时才记录
+                        savePreviewHistory();
                         startPreviewTicker();
                         break;
                     case VideoView.STATE_PAUSED:
@@ -936,6 +938,21 @@ public class MobileDetailActivity extends BaseMobileActivity {
             if (pos > 0) {
                 CacheManager.save(MD5.string2MD5(previewProgressKey), pos);
             }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 预览播放时同步写入观看历史（与全屏播放共用同一份历史记录）。 */
+    private void savePreviewHistory() {
+        if (!previewStarted) return;
+        if (vodInfo == null || TextUtils.isEmpty(vodInfo.playFlag)) return;
+        try {
+            List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
+            if (series != null && vodInfo.playIndex >= 0 && vodInfo.playIndex < series.size()) {
+                vodInfo.playNote = series.get(vodInfo.playIndex).name;
+            }
+            vodInfo.sourceKey = sourceKey;
+            RoomDataManger.insertVodRecord(sourceKey, vodInfo);
         } catch (Throwable ignored) {
         }
     }
@@ -1497,6 +1514,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         previewResumeOnReturn = previewVideo != null && previewVideo.isPlaying();
         // 离开详情页（含进入全屏播放）前保存预览进度，供全屏播放页续播
         savePreviewProgress();
+        savePreviewHistory();
         if (previewVideo != null && previewVideo.isPlaying()) {
             try {
                 previewVideo.pause();
@@ -1515,6 +1533,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         }
         handler.removeCallbacksAndMessages(null);
         savePreviewProgress();
+        savePreviewHistory();
         releasePreview();
         if (castManager != null) {
             try {

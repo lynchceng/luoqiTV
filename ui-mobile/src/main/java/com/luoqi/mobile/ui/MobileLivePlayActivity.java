@@ -36,6 +36,8 @@ import com.luoqi.mobile.adapter.LiveChannelAdapter;
 import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.util.MobileEpgHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
+import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
+import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
 
@@ -170,6 +172,11 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
     };
 
+    @Override
+    protected boolean forceDefaultFontScale() {
+        return true;
+    }
+
     public static Intent createIntent(Context context, int groupIndex, int channelIndex) {
         return createIntent(context, groupIndex, channelIndex, false);
     }
@@ -215,6 +222,12 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
 
         initViews();
         PlayerHelper.updateCfg(videoView);
+        // 直播全屏同样默认裁剪铺满，避免非屏幕比例的直播源在两侧/一侧留黑边
+        try {
+            videoView.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(
+                    MobilePrefs.getInt(HawkConfig.LIVE_PLAY_SCALE, 0)));
+        } catch (Throwable ignored) {
+        }
         videoView.addOnStateChangeListener(new VideoView.SimpleOnStateChangeListener() {
             @Override
             public void onPlayStateChanged(int playState) {
@@ -899,6 +912,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        MobileUi.resetWindowTransform(this);
         updateStatusOverlay();
         setControlsVisible(true);
     }

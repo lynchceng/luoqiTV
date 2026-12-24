@@ -46,6 +46,7 @@ import com.luoqi.mobile.ui.MobileLivePlayActivity;
 import com.luoqi.mobile.util.MobileEpgHelper;
 import com.luoqi.mobile.util.MobileLiveHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
+import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
@@ -197,6 +198,9 @@ public class MobileLiveFragment extends Fragment {
         if (previewVideo == null) return;
         try {
             PlayerHelper.updateCfg(previewVideo);
+            // 直播预览同样裁剪铺满 16:9 容器，避免部分直播源四周留黑边
+            previewVideo.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(
+                    MobilePrefs.getInt(HawkConfig.LIVE_PLAY_SCALE, 0)));
         } catch (Throwable ignored) {
         }
         previewVideo.addOnStateChangeListener(new VideoView.SimpleOnStateChangeListener() {

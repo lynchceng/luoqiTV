@@ -357,105 +357,118 @@
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
-                android:paddingLeft="8dp"
+                android:paddingLeft="4dp"
                 android:paddingTop="2dp"
-                android:paddingRight="8dp"
-                android:paddingBottom="10dp">
+                android:paddingRight="4dp"
+                android:paddingBottom="8dp">
 
                 <TextView
                     android:id="@+id/btn_player"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:padding="4dp"
                     android:singleLine="true"
                     android:text="Exo"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/btn_refresh"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:padding="4dp"
                     android:singleLine="true"
                     android:text="刷新"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/btn_replay"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:padding="4dp"
                     android:singleLine="true"
                     android:text="重播"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/btn_speed"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:padding="4dp"
                     android:singleLine="true"
                     android:text="倍数"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13sp" />
-
-                <Space
-                    android:layout_width="0dp"
-                    android:layout_height="1dp"
-                    android:layout_weight="1" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/btn_subtitle"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:padding="4dp"
                     android:singleLine="true"
                     android:text="@string/mobile_subtitle"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/btn_intro"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:padding="4dp"
                     android:singleLine="true"
                     android:text="片头"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/btn_outro"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:padding="4dp"
                     android:singleLine="true"
                     android:text="片尾"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/btn_episodes"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:padding="4dp"
                     android:singleLine="true"
                     android:text="@string/mobile_episodes"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/btn_settings"
-                    android:layout_width="wrap_content"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="6dp"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:padding="4dp"
                     android:singleLine="true"
                     android:text="@string/mobile_settings"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
