@@ -17,7 +17,7 @@
         android:background="@drawable/mobile_bg_overlay_pill"
         android:padding="8dp"
         android:textColor="@color/mobile_white"
-        android:textSize="13sp"
+        android:textSize="13dp"
         android:visibility="gone" />
 
     <TextView
@@ -28,7 +28,7 @@
         android:layout_marginRight="12dp"
         android:layout_marginTop="56dp"
         android:textColor="@color/mobile_white"
-        android:textSize="12sp"
+        android:textSize="12dp"
         android:visibility="gone" />
 
     <LinearLayout
@@ -62,7 +62,7 @@
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:textColor="@color/mobile_white"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <TextView
@@ -72,7 +72,7 @@
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:textColor="#CCFFFFFF"
-                android:textSize="11sp" />
+                android:textSize="11dp" />
         </LinearLayout>
 
         <!-- 占位：把右侧操作按钮推到最右；时间/网速已独立为常显叠加层 -->
@@ -88,7 +88,7 @@
             android:padding="8dp"
             android:text="@string/mobile_channel_list"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
 
         <TextView
             android:id="@+id/tv_epg"
@@ -97,7 +97,7 @@
             android:padding="8dp"
             android:text="@string/mobile_epg"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
 
         <TextView
             android:id="@+id/tv_live_settings"
@@ -106,7 +106,7 @@
             android:padding="8dp"
             android:text="设置"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
     </LinearLayout>
 
     <!-- 时间与网速：透明无背景，顶部居中常显（不随顶部操作栏一起隐藏） -->
@@ -129,7 +129,7 @@
             android:shadowDy="1"
             android:shadowRadius="3"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
 
         <TextView
             android:id="@+id/tv_net_speed"
@@ -141,7 +141,7 @@
             android:shadowDy="1"
             android:shadowRadius="3"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp"
+            android:textSize="12dp"
             android:visibility="gone" />
     </LinearLayout>
 
@@ -162,7 +162,7 @@
             android:padding="10dp"
             android:text="@string/mobile_prev_channel"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
 
         <TextView
             android:id="@+id/tv_play_pause"
@@ -171,7 +171,7 @@
             android:padding="10dp"
             android:text="@string/mobile_pause"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
 
         <TextView
             android:id="@+id/tv_next"
@@ -180,7 +180,7 @@
             android:padding="10dp"
             android:text="@string/mobile_next_channel"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
 
         <TextView
             android:id="@+id/tv_switch_source"
@@ -189,7 +189,7 @@
             android:padding="10dp"
             android:text="@string/mobile_switch_source"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
 
         <View
             android:layout_width="0dp"
@@ -203,7 +203,7 @@
             android:padding="10dp"
             android:text="@string/mobile_fullscreen"
             android:textColor="@color/mobile_white"
-            android:textSize="12sp" />
+            android:textSize="12dp" />
     </LinearLayout>
 
     <!-- 右侧面板外部遮罩：点击空白处关闭面板 -->
@@ -242,7 +242,7 @@
                 android:layout_weight="1"
                 android:text="@string/mobile_channel_list"
                 android:textColor="@color/mobile_white"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <ImageView
@@ -312,7 +312,7 @@
                 android:layout_weight="1"
                 android:text="@string/mobile_epg"
                 android:textColor="@color/mobile_white"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <ImageView
@@ -367,7 +367,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textColor="@color/mobile_white"
-                android:textSize="15sp"
+                android:textSize="15dp"
                 android:textStyle="bold" />
 
             <ImageView

@@ -853,10 +853,17 @@ public final class MobileUi {
     /**
      * 复位窗口缩放/位移变换：部分机型在反复全屏与横竖屏切换时，
      * 系统旋转过渡动画会把 DecorView 或内容根视图的 scaleX/scaleY 残留放大，
-     * 导致画面比例、字体、图标一起被放大很多倍。显式复位为 1x 可消除该残留。
+     * 导致画面比例、字体、图标一起被放大很多倍。显式复位为 1x 可消除该残留，
+     * 并同步重新锁定播放页的标准字体缩放（避免配置变化后系统字体缩放被写回）。
      */
     public static void resetWindowTransform(Activity activity) {
         if (activity == null) return;
+        try {
+            if (activity instanceof com.luoqi.mobile.ui.BaseMobileActivity) {
+                ((com.luoqi.mobile.ui.BaseMobileActivity) activity).enforceDefaultFontScale();
+            }
+        } catch (Throwable ignored) {
+        }
         try {
             View decor = activity.getWindow().getDecorView();
             if (decor != null) {
@@ -868,10 +875,13 @@ public final class MobileUi {
             }
             View content = activity.findViewById(android.R.id.content);
             if (content != null) {
-                content.setScaleX(1f);
-                content.setScaleY(1f);
-                content.setTranslationX(0f);
-                content.setTranslationY(0f);
+                resetViewTransform(content);
+                if (content instanceof ViewGroup) {
+                    ViewGroup group = (ViewGroup) content;
+                    for (int i = 0; i < group.getChildCount(); i++) {
+                        resetViewTransform(group.getChildAt(i));
+                    }
+                }
                 ViewGroup.LayoutParams lp = content.getLayoutParams();
                 if (lp != null && (lp.width != ViewGroup.LayoutParams.MATCH_PARENT
                         || lp.height != ViewGroup.LayoutParams.MATCH_PARENT)) {
@@ -882,6 +892,15 @@ public final class MobileUi {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void resetViewTransform(View view) {
+        if (view == null) return;
+        view.setScaleX(1f);
+        view.setScaleY(1f);
+        view.setTranslationX(0f);
+        view.setTranslationY(0f);
+        view.setRotation(0f);
     }
 
     /**

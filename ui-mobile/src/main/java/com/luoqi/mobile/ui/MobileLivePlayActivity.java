@@ -867,6 +867,20 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         if (hasFocus) {
             MobileUi.resetWindowTransform(this);
             hideSystemUi();
+            // 焦点稳定后再复位，避免旋转/过渡动画结束后残留系统缩放或系统字体缩放
+            final View decor = getWindow().getDecorView();
+            decor.post(new Runnable() {
+                @Override
+                public void run() {
+                    MobileUi.resetWindowTransform(MobileLivePlayActivity.this);
+                }
+            });
+            decor.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isFinishing()) MobileUi.resetWindowTransform(MobileLivePlayActivity.this);
+                }
+            }, 300L);
         }
     }
 

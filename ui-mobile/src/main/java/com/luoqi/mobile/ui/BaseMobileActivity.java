@@ -2,7 +2,9 @@ package com.luoqi.mobile.ui;
 
 import android.content.Context;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
@@ -33,9 +35,56 @@ public class BaseMobileActivity extends AppCompatActivity {
         super.attachBaseContext(newBase);
     }
 
+    @Override
+    public Resources getResources() {
+        Resources res = super.getResources();
+        if (res != null && forceDefaultFontScale()) {
+            enforceDefaultFontScale(res);
+        }
+        return res;
+    }
+
     /** 子类返回 true 时，本 Activity 统一使用标准字体缩放（1.0），不随系统字体大小放大。 */
     protected boolean forceDefaultFontScale() {
         return false;
+    }
+
+    /**
+     * 再次强制把本 Activity 的字体缩放锁定为 1.0。
+     * 旋转、配置变更、AppCompat 重新包装主题上下文后，系统可能把系统字体缩放重新写回 Resources，
+     * 因此除 attachBaseContext 外，在 getResources() / onConfigurationChanged / 窗口焦点恢复时都要兜底重置。
+     */
+    public void enforceDefaultFontScale() {
+        if (!forceDefaultFontScale()) return;
+        try {
+            enforceDefaultFontScale(super.getResources());
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void enforceDefaultFontScale(Resources res) {
+        if (res == null) return;
+        try {
+            Configuration current = res.getConfiguration();
+            if (current == null) return;
+            DisplayMetrics dm = res.getDisplayMetrics();
+            boolean fontScaled = Math.abs(current.fontScale - 1.0f) > 0.001f;
+            boolean densityScaled = dm != null && Math.abs(dm.scaledDensity - dm.density) > 0.01f;
+            if (fontScaled || densityScaled) {
+                Configuration override = new Configuration(current);
+                override.fontScale = 1.0f;
+                if (dm != null) dm.scaledDensity = dm.density;
+                res.updateConfiguration(override, dm);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        // 横竖屏切换/折叠屏展开等配置变化后，重新锁定标准字体缩放
+        enforceDefaultFontScale();
     }
 
     @Override

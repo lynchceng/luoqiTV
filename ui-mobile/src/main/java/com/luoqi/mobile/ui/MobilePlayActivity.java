@@ -1416,13 +1416,20 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (hasFocus) {
             MobileUi.resetWindowTransform(this);
             hideSystemUi();
-            // 窗口焦点稳定后再复位一次，避免旋转/过渡动画结束后仍残留系统缩放
-            getWindow().getDecorView().post(new Runnable() {
+            // 窗口焦点稳定后再复位多次，避免旋转/过渡动画结束后仍残留系统缩放或系统字体缩放
+            final View decor = getWindow().getDecorView();
+            decor.post(new Runnable() {
                 @Override
                 public void run() {
                     MobileUi.resetWindowTransform(MobilePlayActivity.this);
                 }
             });
+            decor.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    if (!isFinishing()) MobileUi.resetWindowTransform(MobilePlayActivity.this);
+                }
+            }, 300L);
         }
     }
 
