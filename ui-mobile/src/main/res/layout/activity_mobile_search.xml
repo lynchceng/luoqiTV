@@ -5,7 +5,7 @@
     android:background="@color/mobile_bg"
     android:orientation="vertical">
 
-    <!-- 顶部栏：返回 + 圆角搜索框 + 模糊 + 视图切换 + 搜索源管理 + 搜索 -->
+    <!-- 顶部栏：返回 + 圆角搜索框 + 精确/模糊切换 + 视图切换 + 搜索源管理 + 搜索 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="54dp"

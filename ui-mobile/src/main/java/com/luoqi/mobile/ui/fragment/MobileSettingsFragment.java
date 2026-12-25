@@ -1000,7 +1000,7 @@ public class MobileSettingsFragment extends Fragment {
         });
         container.addView(searchViewRef[0]);
 
-        container.addView(toggleRow("聚合搜索模式", hawk(HawkConfig.FAST_SEARCH_MODE, true), new Runnable() {
+        container.addView(toggleRow("模糊搜索模式", hawk(HawkConfig.FAST_SEARCH_MODE, true), new Runnable() {
             @Override
             public void run() {
                 Hawk.put(HawkConfig.FAST_SEARCH_MODE, !hawk(HawkConfig.FAST_SEARCH_MODE, true));

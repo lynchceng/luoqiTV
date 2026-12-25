@@ -72,15 +72,21 @@ public final class MobileSearchHelper {
     }
 
     public static List<Movie.Video> sortSearchResults(List<Movie.Video> videos, String searchTitle) {
+        return sortSearchResults(videos, searchTitle, true);
+    }
+
+    /**
+     * 按相关度排序（保留全部结果，稳定排序）：完全一致 > 前缀匹配 > 包含关键词 > 模糊命中分词 > 不相关。
+     * fuzzy=true 时，标题命中关键词分词（长度≥2 的词）也视为相关，对应「模糊」模式。
+     */
+    public static List<Movie.Video> sortSearchResults(List<Movie.Video> videos, String searchTitle, final boolean fuzzy) {
         if (videos == null) return new ArrayList<>();
         List<Movie.Video> results = new ArrayList<>(videos);
         final String keyword = normalizeSearchText(searchTitle);
         if (keyword.isEmpty() || results.size() < 2) return results;
         final HashMap<Movie.Video, Integer> scores = new HashMap<>();
         for (Movie.Video video : results) {
-            String name = normalizeSearchText(video == null ? null : video.name);
-            int score = name.equals(keyword) ? 3 : name.startsWith(keyword) ? 2 : name.contains(keyword) ? 1 : 0;
-            scores.put(video, score);
+            scores.put(video, relevanceScore(video == null ? null : video.name, searchTitle, fuzzy));
         }
         Collections.sort(results, new Comparator<Movie.Video>() {
             @Override
@@ -89,6 +95,79 @@ public final class MobileSearchHelper {
             }
         });
         return results;
+    }
+
+    /**
+     * 过滤低质量结果：仅保留与搜索词相关的条目，并按相关度排序。
+     * 搜索词为空时不做过滤，避免误删。
+     */
+    public static List<Movie.Video> filterSearchResults(List<Movie.Video> videos, String searchTitle, boolean fuzzy) {
+        List<Movie.Video> sorted = sortSearchResults(videos, searchTitle, fuzzy);
+        String keyword = normalizeSearchText(searchTitle);
+        if (keyword.isEmpty()) return sorted;
+        List<Movie.Video> relevant = new ArrayList<>();
+        for (Movie.Video video : sorted) {
+            if (video == null) continue;
+            if (relevanceScore(video.name, searchTitle, fuzzy) > 0) {
+                relevant.add(video);
+            }
+        }
+        return relevant;
+    }
+
+    /** 相关度评分：4 完全一致 / 3 前缀匹配 / 2 包含关键词 / 1 模糊命中分词 / 0 不相关。 */
+    public static int relevanceScore(String name, String searchTitle, boolean fuzzy) {
+        String keyword = normalizeSearchText(searchTitle);
+        if (keyword.isEmpty()) return 1;
+        String target = normalizeSearchText(name);
+        if (target.isEmpty()) return 0;
+        if (target.equals(keyword)) return 4;
+        if (target.startsWith(keyword)) return 3;
+        if (target.contains(keyword)) return 2;
+        if (fuzzy) {
+            for (String word : splitWords(searchTitle)) {
+                String token = normalizeSearchText(word);
+                if (token.length() < 2 || token.equals(keyword)) continue;
+                if (target.contains(token)) return 1;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * 模糊模式分词兜底词：原词在某源无相关结果时，用该词再补搜一次。
+     * 优先取季数/序号后缀的主标题（「斗罗大陆 第二季」→「斗罗大陆」、「流浪地球2」→「流浪地球」），
+     * 其次取多词标题中最长的中文词；无法拆分时返回空串，不额外发起请求。
+     */
+    public static String fallbackSearchWord(String searchTitle) {
+        if (searchTitle == null) return "";
+        String title = searchTitle.trim();
+        if (title.isEmpty()) return "";
+        Matcher matcher = SEASON_SUFFIX_PATTERN.matcher(title);
+        if (matcher.matches()) {
+            String baseName = matcher.group(1) == null ? "" : matcher.group(1).trim();
+            if (baseName.length() >= 2 && !baseName.equals(title)) return baseName;
+        }
+        String best = "";
+        String[] parts = title.split("\\W+");
+        if (parts.length > 1) {
+            for (String part : parts) {
+                String token = part == null ? "" : part.trim();
+                if (token.length() < 2 || token.equals(title)) continue;
+                if (!containsChinese(token)) continue;
+                if (token.length() > best.length()) best = token;
+            }
+        }
+        return best;
+    }
+
+    private static boolean containsChinese(String text) {
+        if (text == null) return false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= '\u4e00' && c <= '\u9fff') return true;
+        }
+        return false;
     }
 
     private static String normalizeSearchText(String text) {

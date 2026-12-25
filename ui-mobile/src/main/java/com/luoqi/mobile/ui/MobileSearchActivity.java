@@ -120,7 +120,14 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private ImageView btnViewMode;
     private TextView btnFastSearch;
     private boolean thumbView;
-    private boolean fastSearch;
+    /** true=模糊搜索（分词补搜 + 保留相关结果），false=精确搜索（仅保留标题匹配关键词的结果）。 */
+    private boolean fuzzySearch;
+    /** 各源原始结果（未过滤），用于过滤后全局无结果时降级展示，避免译名/别名搜索搜不到内容。 */
+    private final Map<String, List<Movie.Video>> rawSourceResults = new HashMap<>();
+    /** 模糊模式下的分词兜底词，原词在某源无相关结果时用该词再补搜一次。 */
+    private String fallbackWord = "";
+    /** 已用兜底词补搜过的源，避免同一源重复补搜。 */
+    private final Set<String> fallbackSearchedKeys = new HashSet<>();
 
     public static Intent createIntent(Context context, String title) {
         Intent intent = new Intent(context, MobileSearchActivity.class);
@@ -238,7 +245,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
     /** 搜索页工具栏：搜索源选择、视图切换、模糊开关、清空历史。 */
     private void initToolbar() {
         thumbView = MobilePrefs.getInt(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 1;
-        fastSearch = MobilePrefs.getBool(HawkConfig.FAST_SEARCH_MODE, true);
+        fuzzySearch = MobilePrefs.getBool(HawkConfig.FAST_SEARCH_MODE, true);
         applyViewMode();
         btnViewMode = findViewById(R.id.btn_view_mode);
         btnFastSearch = findViewById(R.id.btn_fast_search);
@@ -262,10 +269,15 @@ public class MobileSearchActivity extends BaseMobileActivity {
         btnFastSearch.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                fastSearch = !fastSearch;
-                Hawk.put(HawkConfig.FAST_SEARCH_MODE, fastSearch);
+                fuzzySearch = !fuzzySearch;
+                Hawk.put(HawkConfig.FAST_SEARCH_MODE, fuzzySearch);
                 updateToolLabels();
-                MobileUi.toast(MobileSearchActivity.this, fastSearch ? "已开启模糊搜索" : "已关闭模糊搜索");
+                MobileUi.toast(MobileSearchActivity.this, fuzzySearch ? "已切换为模糊搜索" : "已切换为精确搜索");
+                // 已有搜索结果时立即按新模式重搜，让开关切换可见生效
+                if (resultView != null && resultView.getVisibility() == View.VISIBLE
+                        && !TextUtils.isEmpty(currentSearchWord)) {
+                    doSearch(currentSearchWord);
+                }
             }
         });
         bindClick(R.id.tv_clear_history, new View.OnClickListener() {
@@ -288,7 +300,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         if (rvResults == null) return;
         if (resultAdapter != null) resultAdapter.setListMode(!thumbView);
         rvResults.setLayoutManager(new GridLayoutManager(this, thumbView ? 2 : 1));
-        if (resultAdapter != null) resultAdapter.setData(new ArrayList<Movie.Video>(results));
+        if (resultAdapter != null) resultAdapter.setData(currentDisplayResults());
     }
 
     private void updateToolLabels() {
@@ -297,9 +309,10 @@ public class MobileSearchActivity extends BaseMobileActivity {
             btnViewMode.setContentDescription(thumbView ? "切换为列表" : "切换为网格");
         }
         if (btnFastSearch != null) {
-            btnFastSearch.setText(fastSearch ? "模糊" : "精确");
+            btnFastSearch.setText(fuzzySearch ? "模糊" : "精确");
             btnFastSearch.setTextColor(ContextCompat.getColor(this,
-                    fastSearch ? R.color.mobile_primary : R.color.mobile_text_secondary));
+                    fuzzySearch ? R.color.mobile_primary : R.color.mobile_text_secondary));
+            btnFastSearch.setContentDescription(fuzzySearch ? "当前模糊搜索，点击切换为精确搜索" : "当前精确搜索，点击切换为模糊搜索");
         }
     }
 
@@ -431,9 +444,13 @@ public class MobileSearchActivity extends BaseMobileActivity {
         results.clear();
         finishedSources.clear();
         sourceResults.clear();
+        rawSourceResults.clear();
+        fallbackSearchedKeys.clear();
         selectedSourceKey = null;
         resultAdapter.setData(new ArrayList<Movie.Video>());
         currentSearchWord = wd;
+        // 模糊模式：预先算出分词兜底词；精确模式只搜原词
+        fallbackWord = fuzzySearch ? MobileSearchHelper.fallbackSearchWord(wd) : "";
         currentToken = String.valueOf(searchTokenSeq.incrementAndGet());
 
         synchronized (pendingSearchKeys) {
@@ -495,18 +512,33 @@ public class MobileSearchActivity extends BaseMobileActivity {
         if (absXml == null) return;
         if (!isCurrentToken(absXml.searchToken)) return;
         String key = absXml.sourceKey == null ? "" : absXml.sourceKey;
-        if (!markSearchFinished(key)) return;
-        releaseSearchSlotAndStartNext(key, absXml.searchToken);
-        List<Movie.Video> sourceList = new ArrayList<>();
+        if (!isSearchPending(key, absXml.searchToken)) return;
+
+        List<Movie.Video> raw = new ArrayList<>();
         if (absXml.movie != null && absXml.movie.videoList != null) {
-            // 与 TV 端一致：单源结果先按相关度排序再追加；不做全局去重，避免 id 为空时误删结果。
-            List<Movie.Video> sorted = MobileSearchHelper.sortSearchResults(absXml.movie.videoList, currentSearchWord);
-            for (Movie.Video video : sorted) {
+            for (Movie.Video video : absXml.movie.videoList) {
                 if (video == null) continue;
                 if (video.sourceKey == null) video.sourceKey = key;
-                results.add(video);
-                sourceList.add(video);
+                raw.add(video);
             }
+        }
+        // 与 TV 端一致：单源结果先按相关度排序；再按模式过滤低质量结果（标题与搜索词不相关的条目）。
+        List<Movie.Video> relevant = MobileSearchHelper.filterSearchResults(raw, currentSearchWord, fuzzySearch);
+        // 模糊模式：原词在该源没有相关结果时，用分词主词兜底补搜一次（保持 pending，等待补搜结果）
+        if (relevant.isEmpty() && fuzzySearch && !TextUtils.isEmpty(fallbackWord)
+                && !fallbackSearchedKeys.contains(key)) {
+            fallbackSearchedKeys.add(key);
+            if (submitSearchTaskByKey(key, absXml.searchToken, fallbackWord)) {
+                return;
+            }
+        }
+        if (!markSearchFinished(key)) return;
+        releaseSearchSlotAndStartNext(key, absXml.searchToken);
+
+        rawSourceResults.put(key, raw);
+        List<Movie.Video> sourceList = new ArrayList<>(relevant);
+        for (Movie.Video video : sourceList) {
+            results.add(video);
         }
         sourceResults.put(key, sourceList);
         pendingCount = pendingSearchKeys.size();
@@ -599,7 +631,12 @@ public class MobileSearchActivity extends BaseMobileActivity {
     }
 
     private boolean submitSearchTask(final SourceBean bean, final String token, final String word) {
-        final String key = bean.getKey();
+        if (bean == null) return false;
+        return submitSearchTaskByKey(bean.getKey(), token, word);
+    }
+
+    private boolean submitSearchTaskByKey(final String key, final String token, final String word) {
+        if (TextUtils.isEmpty(key)) return false;
         if (!isSearchPending(key, token)) return false;
         if (searchExecutor == null || searchExecutor.isShutdown()) return false;
         try {
@@ -748,14 +785,17 @@ public class MobileSearchActivity extends BaseMobileActivity {
         refreshDisplayedResults();
     }
 
-    private void refreshDisplayedResults() {
-        List<Movie.Video> display;
+    /** 当前应展示的结果列表：「全部显示」跨源按相关度统一排序，单源则展示该源已排序结果。 */
+    private List<Movie.Video> currentDisplayResults() {
         if (selectedSourceKey == null) {
-            display = results;
-        } else {
-            List<Movie.Video> list = sourceResults.get(selectedSourceKey);
-            display = list == null ? new ArrayList<Movie.Video>() : list;
+            return MobileSearchHelper.sortSearchResults(results, currentSearchWord, fuzzySearch);
         }
+        List<Movie.Video> list = sourceResults.get(selectedSourceKey);
+        return list == null ? new ArrayList<Movie.Video>() : list;
+    }
+
+    private void refreshDisplayedResults() {
+        List<Movie.Video> display = currentDisplayResults();
         resultAdapter.setData(display);
         if (display.isEmpty()) {
             if (pendingCount > 0) {
@@ -782,8 +822,36 @@ public class MobileSearchActivity extends BaseMobileActivity {
         } catch (Throwable ignored) {
         }
         shutdownExecutor();
+        // 过滤后全局无结果时，降级展示各源原始结果（译名/别名等），避免用户搜不到任何内容
+        if (results.isEmpty() && applyUnfilteredFallback()) {
+            MobileUi.toast(this, fuzzySearch ? "未找到相关结果，已展示全部搜索结果" : "未找到精确匹配，已展示全部搜索结果");
+            rebuildSourceFilter();
+        }
         updateResultCount();
         refreshDisplayedResults();
+    }
+
+    /** 过滤后全局无结果时，把各源原始结果按相关度排序后降级展示。 */
+    private boolean applyUnfilteredFallback() {
+        boolean hasRaw = false;
+        for (SourceBean bean : sources) {
+            List<Movie.Video> raw = rawSourceResults.get(bean.getKey());
+            if (raw != null && !raw.isEmpty()) {
+                hasRaw = true;
+                break;
+            }
+        }
+        if (!hasRaw) return false;
+        results.clear();
+        sourceResults.clear();
+        for (SourceBean bean : sources) {
+            List<Movie.Video> raw = rawSourceResults.get(bean.getKey());
+            if (raw == null || raw.isEmpty()) continue;
+            List<Movie.Video> sorted = MobileSearchHelper.sortSearchResults(raw, currentSearchWord, fuzzySearch);
+            results.addAll(sorted);
+            sourceResults.put(bean.getKey(), new ArrayList<>(sorted));
+        }
+        return true;
     }
 
     private void showStatus(String text) {
