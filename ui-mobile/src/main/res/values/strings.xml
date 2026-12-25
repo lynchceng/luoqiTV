@@ -46,6 +46,7 @@
     <string name="mobile_epg">节目单</string>
     <string name="mobile_channel_list">频道</string>
     <string name="mobile_switch_source">换源</string>
+    <string name="mobile_refresh">刷新</string>
     <string name="mobile_prev_channel">上一台</string>
     <string name="mobile_next_channel">下一台</string>
     <string name="mobile_settings_title">设置</string>

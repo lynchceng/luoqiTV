@@ -400,6 +400,12 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                 switchSource();
             }
         });
+        findViewById(R.id.tv_refresh).setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                refreshChannel();
+            }
+        });
         findViewById(R.id.tv_prev).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -896,6 +902,18 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             header.put(ExoMediaSourceHelper.HEADER_FORMAT, channel.getChannelFormat());
         }
         return header.isEmpty() ? null : header;
+    }
+
+    /** 只重新拉取当前频道当前直播源（不换台、不换源），用于对齐最新直播进度与播放失败后恢复。 */
+    private void refreshChannel() {
+        if (channels.isEmpty() || channelIndex < 0 || channelIndex >= channels.size()) return;
+        LiveChannelItem channel = channels.get(channelIndex);
+        if (TextUtils.isEmpty(channel.getUrl())) {
+            MobileUi.toast(this, "该频道暂无播放地址");
+            return;
+        }
+        MobileUi.toast(this, "正在刷新当前直播流");
+        playChannel();
     }
 
     private void switchSource() {
