@@ -56,10 +56,14 @@ public class MobileDanmuController {
                 }
             });
         }
-        applySettings();
+        applySettings(false);
     }
 
     public void applySettings() {
+        applySettings(false);
+    }
+
+    public void applySettings(boolean reload) {
         if (danmuView == null) return;
         if (!DanmuHelper.isOpen()) {
             releaseView();
@@ -76,7 +80,14 @@ public class MobileDanmuController {
                 .setDanmakuTransparency(DanmuHelper.getAlpha())
                 .setScaleTextSize(DanmuHelper.getSizeScale());
         context.setDanmakuStyle(IDisplayer.DANMAKU_STYLE_STROKEN, 3).setDanmakuMargin(8);
-        if (!TextUtils.isEmpty(danmuText)) prepare(danmuText);
+        if (reload && !TextUtils.isEmpty(danmuText) && DanmuHelper.isOpen()) {
+            prepare(danmuText);
+        }
+    }
+
+    /** 当前是否已加载到弹幕源（含在线搜索结果）。 */
+    public boolean hasDanmu() {
+        return !TextUtils.isEmpty(danmuText);
     }
 
     public void check(String danmu) {
@@ -145,6 +156,7 @@ public class MobileDanmuController {
         temporarilyClosed = false;
         seq.incrementAndGet();
         seekGeneration++;
+        pendingSeekPosition = -1;
         startedSeq = -1;
         releaseView();
         pendingPrepare = !TextUtils.isEmpty(danmuText) && DanmuHelper.isOpen();
@@ -234,6 +246,12 @@ public class MobileDanmuController {
                                     startIfReady(current);
                                 }
                             }, 300);
+                            danmuView.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    startIfReady(current);
+                                }
+                            }, 1000);
                             appendRemaining(parser, current, generation);
                         } catch (Throwable t) {
                             danmuView.setVisibility(View.GONE);
@@ -261,7 +279,8 @@ public class MobileDanmuController {
         executor.execute(new Runnable() {
             @Override
             public void run() {
-                if (current != seq.get() || generation != seekGeneration || !DanmuHelper.isOpen()) return;
+                if (current != seq.get() || generation != seekGeneration || !DanmuHelper.isOpen()
+                        || danmuView == null) return;
                 List<BaseDanmaku> batch = parser.parseNextBatch();
                 if (batch.isEmpty()) return;
                 for (BaseDanmaku item : batch) {

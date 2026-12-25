@@ -587,7 +587,7 @@ public final class MobileUi {
         singleChoice(context, title, items, checked, 1, callback);
     }
 
-    /** 单选弹窗（columns=1 单列 / 2 两列网格，点击即选中）。 */
+    /** 单选弹窗（columns=1 单列 / 2 两列 / 4 四列网格，点击即选中）。 */
     public static void singleChoice(Context context, String title, List<String> items,
                                     int checked, int columns, final OnChoice callback) {
         if (context == null || callback == null) return;
@@ -597,7 +597,7 @@ public final class MobileUi {
         }
         final List<String> data = new ArrayList<>(items);
         if (checked < 0 || checked >= data.size()) checked = 0;
-        int col = columns >= 2 ? 2 : 1;
+        int col = Math.max(1, Math.min(columns, 4));
 
         DialogHolder holder = new DialogHolder();
         LinearLayout root = dialogRoot(context, title);

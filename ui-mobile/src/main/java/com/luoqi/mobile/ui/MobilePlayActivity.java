@@ -40,6 +40,7 @@ import com.github.tvbox.osc.cache.RoomDataManger;
 import com.github.tvbox.osc.dlna.CastDevice;
 import com.github.tvbox.osc.dlna.CastVideo;
 import com.github.tvbox.osc.dlna.DLNACastManager;
+import com.github.tvbox.osc.event.RefreshEvent;
 import com.github.tvbox.osc.player.MyVideoView;
 import com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView;
 import com.github.tvbox.osc.util.DanmuHelper;
@@ -62,6 +63,10 @@ import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSubtitleHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
+
+import org.greenrobot.eventbus.EventBus;
+import org.greenrobot.eventbus.Subscribe;
+import org.greenrobot.eventbus.ThreadMode;
 
 import master.flame.danmaku.ui.widget.DanmakuView;
 
@@ -230,6 +235,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!EventBus.getDefault().isRegistered(this)) EventBus.getDefault().register(this);
         // 播放页即全屏播放：使用 SENSOR_LANDSCAPE 跟随手机横屏左右翻转（正向/反向横屏）。
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         setContentView(R.layout.activity_mobile_play);
@@ -1461,10 +1467,40 @@ public class MobilePlayActivity extends BaseMobileActivity {
         videoView.start();
     }
 
+    private int tipHideSeq = 0;
+    private Runnable tipHideRunnable = null;
+
+    private void cancelTipHide() {
+        tipHideSeq++;
+        if (tvTip != null && tipHideRunnable != null) tvTip.removeCallbacks(tipHideRunnable);
+        tipHideRunnable = null;
+    }
+
+    private void hideTip() {
+        cancelTipHide();
+        if (tvTip != null) tvTip.setVisibility(View.GONE);
+    }
+
     private void showTip(String text) {
         if (tvTip == null) return;
+        cancelTipHide();
         tvTip.setText(text);
         tvTip.setVisibility(View.VISIBLE);
+    }
+
+    /** 限时提示：显示一段时间后自动消失，避免播放中搜索类提示常驻不消失。 */
+    private void showTipTimed(final String text, long delayMillis) {
+        if (tvTip == null) return;
+        showTip(text);
+        final int seq = tipHideSeq;
+        tipHideRunnable = new Runnable() {
+            @Override
+            public void run() {
+                if (seq != tipHideSeq || tvTip == null) return;
+                tvTip.setVisibility(View.GONE);
+            }
+        };
+        tvTip.postDelayed(tipHideRunnable, delayMillis);
     }
 
     /** 加载 / 缓冲中提示（带省略号的友好文案，避免视频未就绪时黑屏）。 */
@@ -2008,16 +2044,19 @@ public class MobilePlayActivity extends BaseMobileActivity {
             if (!closed) danmuController.toggle();
             on = false;
         } else {
-            // 开启弹幕：若全局弹幕开关为关，则一并打开
+            // 开启弹幕：若全局弹幕开关为关，则一并打开并重新加载
             if (!globalOpen) {
                 DanmuHelper.setOpen(true);
-                danmuController.applySettings();
+                danmuController.applySettings(true);
             }
             if (closed) {
                 danmuController.toggle();
             } else {
                 danmuController.reloadForPlayback();
                 danmuController.startIfReady();
+            }
+            if (!danmuController.hasDanmu() && !TextUtils.isEmpty(pendingDanmuName)) {
+                searchDanmu(pendingDanmuName, pendingDanmuEpisode);
             }
             on = true;
         }
@@ -2032,6 +2071,29 @@ public class MobilePlayActivity extends BaseMobileActivity {
         ivPlayerDanmu.setImageResource(on ? R.drawable.ic_mobile_danmu : R.drawable.ic_mobile_danmu_off);
         ivPlayerDanmu.setAlpha(on ? 1f : 0.55f);
         ivPlayerDanmu.setColorFilter(Color.WHITE);
+    }
+
+    /** 接收设置页弹幕设置变更与远程弹幕刷新事件，实时作用到当前播放（与 TV 端 PlayFragment 一致）。 */
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onDanmuRefreshEvent(RefreshEvent event) {
+        if (event == null || released || danmuController == null) return;
+        if (event.type == RefreshEvent.TYPE_SET_DANMU_SETTINGS) {
+            boolean reload = event.obj instanceof Boolean && (Boolean) event.obj;
+            danmuController.applySettings(reload);
+            updateDanmuIcon();
+            if (reload && DanmuHelper.isOpen() && !danmuController.hasDanmu()
+                    && !TextUtils.isEmpty(pendingDanmuName)) {
+                searchDanmu(pendingDanmuName, pendingDanmuEpisode);
+            }
+        } else if (event.type == RefreshEvent.TYPE_DANMU_REFRESH) {
+            String path = event.obj instanceof String ? (String) event.obj : "";
+            if (!TextUtils.isEmpty(path)) {
+                danmuController.check(path);
+            } else if (DanmuHelper.isOpen() && !TextUtils.isEmpty(pendingDanmuName)) {
+                updateDanmuSearchInfo("");
+            }
+            updateDanmuIcon();
+        }
     }
 
     /** 显示/收起右侧选集面板（半透明，不遮挡左侧播放器，点击空白处或关闭按钮可收起）。 */
@@ -2149,8 +2211,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
         MobileSubtitleHelper.search(title, new MobileSubtitleHelper.Callback<List<Subtitle>>() {
             @Override
             public void onResult(final List<Subtitle> result) {
+                hideTip();
                 if (result == null || result.isEmpty()) {
-                    showTip("未找到匹配字幕");
+                    showTipTimed("未找到匹配字幕", 2000L);
                     return;
                 }
                 List<String> names = new ArrayList<>();
@@ -2279,6 +2342,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
 
     private void showCastDevices() {
         if (castManager == null || isFinishing()) return;
+        hideTip();
         List<CastDevice> devices = castManager.getDevices();
         if (devices == null || devices.isEmpty()) {
             MobileUi.toast(this, "未发现投屏设备，请确保在同一局域网");
@@ -2417,6 +2481,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
 
     @Override
     protected void onDestroy() {
+        if (EventBus.getDefault().isRegistered(this)) EventBus.getDefault().unregister(this);
         MediaInfoBridge.clearProvider(mediaProvider);
         released = true;
         handler.removeCallbacksAndMessages(null);

@@ -1084,12 +1084,13 @@ public class MobileSettingsFragment extends Fragment {
         container.addView(danmuApiRef[0]);
 
         final View[] maxLineRef = new View[1];
-        maxLineRef[0] = MobileSettingRow.row(requireContext(), "弹幕显示行数", String.valueOf(DanmuHelper.getMaxLine()), new View.OnClickListener() {
+        maxLineRef[0] = MobileSettingRow.row(requireContext(), "弹幕显示行数", String.valueOf(Math.min(DanmuHelper.getMaxLine(), 8)), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 List<String> items = new ArrayList<>();
-                for (int i = 1; i <= 15; i++) items.add(String.valueOf(i));
-                MobileUi.singleChoice(requireContext(), "弹幕显示行数", items, DanmuHelper.getMaxLine() - 1, new MobileUi.OnChoice() {
+                for (int i = 1; i <= 8; i++) items.add(String.valueOf(i));
+                int checked = Math.max(1, Math.min(DanmuHelper.getMaxLine(), 8)) - 1;
+                MobileUi.singleChoice(requireContext(), "弹幕显示行数", items, checked, 4, new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         DanmuHelper.setMaxLine(which + 1);
