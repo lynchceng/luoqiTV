@@ -102,7 +102,7 @@ public final class MobileSettingRow {
         List<View> rows = new ArrayList<>();
         for (int i = 0; i < card.getChildCount(); i++) {
             View child = card.getChildAt(i);
-            if (child != null && child.getTag(android.R.id.text1) != null) {
+            if (child != null && child.getTag(R.id.mobile_row_title) != null) {
                 rows.add(child);
             }
         }
@@ -150,7 +150,7 @@ public final class MobileSettingRow {
     public static View row(Context context, String title, String value, boolean danger,
                            View.OnClickListener listener) {
         LinearLayout row = baseRow(context);
-        row.setTag(android.R.id.text1, title == null ? "" : title);
+        row.setTag(R.id.mobile_row_title, title == null ? "" : title);
 
         int textColor = color(context, danger ? R.color.setting_danger : R.color.setting_text_primary);
         int arrowColor = color(context, danger ? R.color.setting_danger : R.color.setting_arrow);
@@ -239,7 +239,7 @@ public final class MobileSettingRow {
     public static View switchRow(Context context, String title, String subtitle, boolean checked,
                                  final Runnable onToggle) {
         LinearLayout row = baseRow(context);
-        row.setTag(android.R.id.text1, title == null ? "" : title);
+        row.setTag(R.id.mobile_row_title, title == null ? "" : title);
 
         LinearLayout texts = new LinearLayout(context);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -316,7 +316,7 @@ public final class MobileSettingRow {
         lp.rightMargin = MobileUi.dp(context, 16);
         lp.bottomMargin = MobileUi.dp(context, 12);
         card.setLayoutParams(lp);
-        card.setTag(android.R.id.text1, title == null ? "" : title);
+        card.setTag(R.id.mobile_row_title, title == null ? "" : title);
 
         card.addView(iconBox(context, iconRes));
 

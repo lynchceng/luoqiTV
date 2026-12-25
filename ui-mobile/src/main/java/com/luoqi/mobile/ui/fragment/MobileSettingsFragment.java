@@ -716,7 +716,7 @@ public class MobileSettingsFragment extends Fragment {
 
     private View findRowByTitle(View view, String title) {
         if (view == null) return null;
-        Object tag = view.getTag(android.R.id.text1);
+        Object tag = view.getTag(R.id.mobile_row_title);
         if (tag instanceof String && TextUtils.equals((String) tag, title)) return view;
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
