@@ -187,13 +187,13 @@
                 android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:paddingLeft="16dp"
-                android:paddingTop="14dp"
+                android:paddingTop="10dp"
                 android:paddingRight="16dp">
 
                 <com.luoqi.mobile.widget.MobileRoundedImageView
                     android:id="@+id/iv_pic"
-                    android:layout_width="100dp"
-                    android:layout_height="150dp"
+                    android:layout_width="92dp"
+                    android:layout_height="138dp"
                     android:background="@drawable/mobile_bg_poster"
                     android:contentDescription="@string/mobile_app_name"
                     android:scaleType="centerCrop"
@@ -220,7 +220,7 @@
                         android:id="@+id/tv_area"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="6dp"
+                        android:layout_marginTop="4dp"
                         android:ellipsize="end"
                         android:singleLine="true"
                         android:textColor="@color/mobile_detail_text_sub"
@@ -300,7 +300,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
+                android:layout_marginTop="6dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingLeft="16dp"
@@ -325,7 +325,7 @@
                     android:focusable="true"
                     android:gravity="center_vertical"
                     android:orientation="horizontal"
-                    android:minHeight="40dp"
+                    android:minHeight="32dp"
                     android:paddingLeft="8dp"
                     android:paddingRight="8dp">
 
@@ -347,20 +347,15 @@
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- 功能入口：换源 / 快搜 / 播放器 / 投屏 / 设置 -->
+            <!-- 功能入口：换源 / 快搜 / 播放器 / 投屏 / 设置（无底色，直接铺在页面上） -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginLeft="16dp"
-                android:layout_marginTop="10dp"
-                android:layout_marginRight="16dp"
-                android:background="@drawable/mobile_bg_card"
+                android:layout_marginLeft="12dp"
+                android:layout_marginTop="4dp"
+                android:layout_marginRight="12dp"
                 android:baselineAligned="false"
                 android:orientation="horizontal"
-                android:paddingLeft="4dp"
-                android:paddingTop="4dp"
-                android:paddingRight="4dp"
-                android:paddingBottom="4dp"
                 android:weightSum="5">
 
                 <LinearLayout
@@ -368,25 +363,25 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:background="@android:color/transparent"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:orientation="vertical"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp">
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp">
 
                     <ImageView
                         android:id="@+id/iv_action_source"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@string/mobile_change_source"
                         android:src="@drawable/ic_mobile_swap" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="2dp"
                         android:text="换源"
                         android:textColor="@color/mobile_detail_text_primary"
                         android:textSize="11sp" />
@@ -397,25 +392,25 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:background="@android:color/transparent"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:orientation="vertical"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp">
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp">
 
                     <ImageView
                         android:id="@+id/iv_action_quick"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@string/mobile_quick_search"
                         android:src="@drawable/ic_mobile_search" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="2dp"
                         android:text="快搜"
                         android:textColor="@color/mobile_detail_text_primary"
                         android:textSize="11sp" />
@@ -426,18 +421,18 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:background="@android:color/transparent"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:orientation="vertical"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp">
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp">
 
                     <ImageView
                         android:id="@+id/iv_action_player"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="播放器"
                         android:src="@drawable/ic_mobile_engine" />
 
@@ -445,7 +440,7 @@
                         android:id="@+id/tv_action_player"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="2dp"
                         android:singleLine="true"
                         android:text="Exo"
                         android:textColor="@color/mobile_detail_text_primary"
@@ -457,25 +452,25 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:background="@android:color/transparent"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:orientation="vertical"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp">
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp">
 
                     <ImageView
                         android:id="@+id/iv_action_cast"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@string/mobile_cast"
                         android:src="@drawable/ic_mobile_cast" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="2dp"
                         android:text="投屏"
                         android:textColor="@color/mobile_detail_text_primary"
                         android:textSize="11sp" />
@@ -486,25 +481,25 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:background="@android:color/transparent"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
                     android:orientation="vertical"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="6dp">
+                    android:paddingTop="2dp"
+                    android:paddingBottom="2dp">
 
                     <ImageView
                         android:id="@+id/iv_action_settings"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
                         android:contentDescription="@string/mobile_settings"
                         android:src="@drawable/ic_mobile_settings" />
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
+                        android:layout_marginTop="2dp"
                         android:text="@string/mobile_settings"
                         android:textColor="@color/mobile_detail_text_primary"
                         android:textSize="11sp" />
@@ -516,7 +511,7 @@
                 android:id="@+id/tv_line_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="8dp"
                 android:fontFamily="sans-serif-medium"
                 android:paddingLeft="16dp"
                 android:text="线路"
@@ -526,8 +521,8 @@
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rv_flags"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
-                android:layout_marginTop="8dp"
+                android:layout_height="38dp"
+                android:layout_marginTop="4dp"
                 android:clipToPadding="false"
                 android:overScrollMode="never"
                 android:paddingLeft="12dp"
@@ -537,7 +532,7 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="4dp"
                 android:gravity="center_vertical"
                 android:orientation="horizontal"
                 android:paddingLeft="16dp"
@@ -569,7 +564,7 @@
                     android:clickable="true"
                     android:focusable="true"
                     android:gravity="center"
-                    android:minHeight="40dp"
+                    android:minHeight="30dp"
                     android:minWidth="44dp"
                     android:paddingLeft="8dp"
                     android:paddingRight="8dp"
@@ -582,12 +577,12 @@
                 android:id="@+id/rv_series"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="2dp"
                 android:nestedScrollingEnabled="false"
                 android:overScrollMode="never"
                 android:paddingLeft="12dp"
                 android:paddingRight="12dp"
-                android:paddingBottom="24dp" />
+                android:paddingBottom="16dp" />
 
             <TextView
                 android:id="@+id/tv_play_url"

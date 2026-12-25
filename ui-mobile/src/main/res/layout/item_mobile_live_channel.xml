@@ -3,24 +3,24 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginLeft="2dp"
-    android:layout_marginTop="3dp"
+    android:layout_marginTop="2dp"
     android:layout_marginRight="2dp"
-    android:layout_marginBottom="3dp"
+    android:layout_marginBottom="2dp"
     android:background="@drawable/mobile_bg_channel"
     android:clickable="true"
     android:focusable="true"
     android:gravity="center_vertical"
-    android:minHeight="52dp"
+    android:minHeight="46dp"
     android:orientation="horizontal"
     android:paddingLeft="12dp"
-    android:paddingTop="8dp"
+    android:paddingTop="6dp"
     android:paddingRight="12dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="6dp">
 
     <FrameLayout
         android:id="@+id/logo_box"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
         android:background="@drawable/mobile_bg_logo_box"
         android:padding="2dp">
 
@@ -47,7 +47,7 @@
         android:id="@+id/tv_name"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginLeft="10dp"
+        android:layout_marginLeft="8dp"
         android:layout_weight="1"
         android:ellipsize="end"
         android:singleLine="true"
