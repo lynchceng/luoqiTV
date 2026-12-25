@@ -59,16 +59,24 @@
     <color name="mobile_sheet_text_primary">#FF1C1C1E</color>
     <color name="mobile_sheet_text_sub">#FF6B6B73</color>
 
-    <!-- 设置页浅色卡片风格 -->
-    <color name="setting_bg">#FFF2F2F7</color>
+    <!-- 设置页浅色卡片风格（并入全局语义 token：bg 与 mobile_bg 对齐，主色/开关统一品牌蓝） -->
+    <color name="setting_bg">#FFF5F6F8</color>
     <color name="setting_card">#FFFFFFFF</color>
+    <color name="setting_card_pressed">#FFF2F4F9</color>
+    <color name="setting_row_pressed">#FFF0F2F7</color>
     <color name="setting_text_primary">#FF1C1C1E</color>
-    <color name="setting_text_secondary">#FF8E8E93</color>
-    <color name="setting_text_desc">#FFB4B4BA</color>
-    <color name="setting_group_title">#FF8E8E93</color>
-    <color name="setting_divider">#FFE5E5EA</color>
+    <color name="setting_text_secondary">#FF6B6B73</color>
+    <color name="setting_text_desc">#FF8E8E93</color>
+    <color name="setting_text_hint">#FF9A9AA2</color>
+    <color name="setting_group_title">#FF6B6B73</color>
+    <color name="setting_divider">#FFECECF0</color>
     <color name="setting_arrow">#FFC7C7CC</color>
-    <color name="setting_switch_on">#FFFF9500</color>
+    <color name="setting_switch_on">#FF2563EB</color>
     <color name="setting_switch_off">#FFE5E5EA</color>
     <color name="setting_thumb">#FFFFFFFF</color>
+    <color name="setting_danger">#FFE5484D</color>
+    <color name="setting_danger_soft">#FFFDECEC</color>
+    <color name="setting_icon_bg">#FFE8F0FF</color>
+    <color name="setting_status_border">#FFE6E8EE</color>
+    <color name="setting_input_bg">#FFF0F1F5</color>
 </resources>
