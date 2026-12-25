@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- 搜索页文字列表模式：紧凑横排（小海报 + 片名 + 来源），参考搜索-文字列表设计稿 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginLeft="3dp"
@@ -12,13 +13,14 @@
     android:orientation="horizontal"
     android:padding="6dp">
 
-    <ImageView
+    <com.luoqi.mobile.widget.MobileRoundedImageView
         android:id="@+id/iv_pic"
         android:layout_width="46dp"
         android:layout_height="62dp"
-        android:background="@drawable/mobile_bg_poster"
+        android:background="@drawable/mobile_bg_poster_sm"
         android:contentDescription="@string/mobile_app_name"
-        android:scaleType="centerCrop" />
+        android:scaleType="centerCrop"
+        app:mobileCornerRadius="8dp" />
 
     <LinearLayout
         android:layout_width="0dp"

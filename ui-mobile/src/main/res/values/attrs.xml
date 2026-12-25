@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="MobileRoundedImageView">
+        <!-- 海报圆角半径，默认 10dp -->
+        <attr name="mobileCornerRadius" format="dimension" />
+    </declare-styleable>
+</resources>

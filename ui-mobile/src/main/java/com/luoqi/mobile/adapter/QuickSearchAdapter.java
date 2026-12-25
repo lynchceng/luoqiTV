@@ -91,7 +91,7 @@ public class QuickSearchAdapter extends RecyclerView.Adapter<QuickSearchAdapter.
         String label = TextUtils.isEmpty(typeLabel) ? sourceName : (sourceName + " | " + typeLabel);
         holder.tvSourceName.setText(label);
 
-        int radius = MobileUi.dp(holder.itemView.getContext(), 8);
+        int radius = MobileUi.dp(holder.itemView.getContext(), 12);
         ImgUtil.load(MobileUi.safeUrl(video.pic), holder.ivPoster, radius, 0, 0,
                 video.name == null ? "" : video.name, ImageView.ScaleType.CENTER_CROP);
         holder.itemView.setOnClickListener(new View.OnClickListener() {

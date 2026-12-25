@@ -97,7 +97,7 @@ public class SearchVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
             }
             vh.tvSource.setText(label);
             vh.tvSource.setVisibility(TextUtils.isEmpty(label) ? View.GONE : View.VISIBLE);
-            int radius = MobileUi.dp(vh.itemView.getContext(), 6);
+            int radius = MobileUi.dp(vh.itemView.getContext(), 8);
             ImgUtil.load(MobileUi.safeUrl(video.pic), vh.ivPic, radius, 0, 0, title, ImageView.ScaleType.CENTER_CROP);
         } else {
             GridVH vh = (GridVH) holder;
@@ -116,7 +116,7 @@ public class SearchVideoAdapter extends RecyclerView.Adapter<RecyclerView.ViewHo
                 vh.tvSource.setVisibility(View.VISIBLE);
                 vh.tvSource.setText(label);
             }
-            int radius = MobileUi.dp(vh.itemView.getContext(), 8);
+            int radius = MobileUi.dp(vh.itemView.getContext(), 12);
             ImgUtil.load(MobileUi.safeUrl(video.pic), vh.ivPic, radius, 0, 0, title, ImageView.ScaleType.CENTER_CROP);
         }
         holder.itemView.setOnClickListener(new View.OnClickListener() {

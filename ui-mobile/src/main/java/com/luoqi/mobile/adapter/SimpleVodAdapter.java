@@ -56,7 +56,7 @@ public class SimpleVodAdapter extends RecyclerView.Adapter<SimpleVodAdapter.VH> 
         holder.tvSub.setText(hasSub ? item.sub : "");
         holder.tvSub.setVisibility(hasSub ? View.VISIBLE : View.GONE);
         holder.viewSubBg.setVisibility(hasSub ? View.VISIBLE : View.GONE);
-        int radius = MobileUi.dp(holder.itemView.getContext(), 8);
+        int radius = MobileUi.dp(holder.itemView.getContext(), 12);
         ImgUtil.load(MobileUi.safeUrl(item.pic), holder.ivPic, radius, 0, 0, item.name, ImageView.ScaleType.CENTER_CROP);
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override

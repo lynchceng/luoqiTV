@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_marginLeft="14dp"
@@ -11,18 +12,19 @@
     android:orientation="horizontal"
     android:padding="8dp">
 
-    <ImageView
+    <com.luoqi.mobile.widget.MobileRoundedImageView
         android:id="@+id/iv_poster"
         android:layout_width="64dp"
         android:layout_height="64dp"
         android:background="@drawable/mobile_bg_poster"
         android:contentDescription="@string/mobile_app_name"
-        android:scaleType="centerCrop" />
+        android:scaleType="centerCrop"
+        app:mobileCornerRadius="12dp" />
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
-        android:layout_marginLeft="10dp"
+        android:layout_marginLeft="12dp"
         android:layout_weight="1"
         android:orientation="vertical">
 

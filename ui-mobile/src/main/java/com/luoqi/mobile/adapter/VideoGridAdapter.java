@@ -84,7 +84,7 @@ public class VideoGridAdapter extends RecyclerView.Adapter<VideoGridAdapter.VH> 
             holder.tvNote.setText(note);
         }
         String label = video.name == null ? "" : video.name;
-        int radius = MobileUi.dp(holder.itemView.getContext(), 8);
+        int radius = MobileUi.dp(holder.itemView.getContext(), 12);
         ImgUtil.load(MobileUi.safeUrl(video.pic), holder.ivPic, radius, 0, 0, label, ImageView.ScaleType.CENTER_CROP);
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override

@@ -500,7 +500,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         desText = MobileUi.stripHtml(mVideo.des);
 
         String pic = MobileUi.safeUrl(mVideo.pic);
-        ImgUtil.load(pic, ivPic, MobileUi.dp(this, 8), 0, 0, name, ImageView.ScaleType.CENTER_CROP);
+        ImgUtil.load(pic, ivPic, MobileUi.dp(this, 12), 0, 0, name, ImageView.ScaleType.CENTER_CROP);
         ImgUtil.load(pic, ivPreviewPoster, 0, 0, 0, name, ImageView.ScaleType.FIT_CENTER);
         updateCollectText();
 
