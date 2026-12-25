@@ -36,6 +36,7 @@ public class MobileCollectFragment extends Fragment {
     private SimpleVodAdapter adapter;
     private RecyclerView rvList;
     private TextView tvStatus;
+    private View emptyView;
 
     @Nullable
     @Override
@@ -48,6 +49,7 @@ public class MobileCollectFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         rvList = view.findViewById(R.id.rv_list);
         tvStatus = view.findViewById(R.id.tv_status);
+        emptyView = view.findViewById(R.id.empty_view);
         TextView tvClear = view.findViewById(R.id.tv_clear);
 
         adapter = new SimpleVodAdapter();
@@ -63,39 +65,29 @@ public class MobileCollectFragment extends Fragment {
             @Override
             public void onLongClick(final SimpleVod item) {
                 if (item == null) return;
-                new AlertDialog.Builder(requireContext())
-                        .setTitle("取消收藏")
-                        .setMessage(item.name == null ? "" : item.name)
-                        .setPositiveButton("取消收藏", new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                if (item.tag instanceof VodCollect) {
-                                    RoomDataManger.deleteVodCollect(((VodCollect) item.tag).getId());
-                                }
-                                reload();
-                            }
-                        })
-                        .setNegativeButton("返回", null)
-                        .show();
+                MobileUi.confirmDanger(requireContext(), "取消收藏", item.name == null ? "" : item.name, "取消收藏", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (item.tag instanceof VodCollect) {
+                            RoomDataManger.deleteVodCollect(((VodCollect) item.tag).getId());
+                        }
+                        reload();
+                    }
+                });
             }
         });
 
         tvClear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                new AlertDialog.Builder(requireContext())
-                        .setTitle("清空收藏夹")
-                        .setMessage("确定要清空全部收藏吗？")
-                        .setPositiveButton("清空", new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                RoomDataManger.deleteVodCollectAll();
-                                reload();
-                                MobileUi.toast(getContext(), "已清空收藏夹");
-                            }
-                        })
-                        .setNegativeButton("取消", null)
-                        .show();
+                MobileUi.confirmDanger(requireContext(), "清空收藏夹", "确定要清空全部收藏吗？", "清空", new Runnable() {
+                    @Override
+                    public void run() {
+                        RoomDataManger.deleteVodCollectAll();
+                        reload();
+                        MobileUi.toast(getContext(), "已清空收藏夹");
+                    }
+                });
             }
         });
     }
@@ -147,7 +139,7 @@ public class MobileCollectFragment extends Fragment {
         adapter.setData(items);
         boolean empty = items.isEmpty();
         tvStatus.setText("还没有收藏影片");
-        tvStatus.setVisibility(empty ? View.VISIBLE : View.GONE);
+        if (emptyView != null) emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
         rvList.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
 }

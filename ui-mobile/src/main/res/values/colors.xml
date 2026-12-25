@@ -30,26 +30,26 @@
     <color name="mobile_overlay_pill">#C4000000</color>
 
     <color name="mobile_poster_bg">#FFE8EAF0</color>
-    <color name="mobile_live_group_bg">#FFF0F1F5</color>
+    <color name="mobile_live_group_bg">#FFF5F6F8</color>
     <color name="mobile_channel_bg">#FFFFFFFF</color>
-    <color name="mobile_selected_bg">#FFE4ECFF</color>
+    <color name="mobile_selected_bg">#FFE8F0FF</color>
     <color name="mobile_fab">#FF2563EB</color>
     <color name="mobile_danger">#FFE5484D</color>
     <color name="mobile_success">#FF2FA36B</color>
 
-    <!-- 影片详情页（参考影视详情风格：浅色为柔和蓝灰渐变 + 金色点缀） -->
-    <color name="mobile_detail_bg_top">#FFE6EEFB</color>
+    <!-- 影片详情页（浅色为柔和主色渐变，强调色统一为品牌蓝） -->
+    <color name="mobile_detail_bg_top">#FFEAF1FF</color>
     <color name="mobile_detail_bg_bottom">#FFF5F6F8</color>
     <color name="mobile_detail_text_primary">#FF1C1C1E</color>
     <color name="mobile_detail_text_sub">#FF6B6B73</color>
-    <color name="mobile_detail_gold">#FFB47A1E</color>
-    <color name="mobile_detail_gold_pill_start">#FFF7D47A</color>
-    <color name="mobile_detail_gold_pill_end">#FFE8B44A</color>
-    <color name="mobile_detail_gold_pill_text">#FF3A2600</color>
-    <color name="mobile_detail_chip_bg">#FFE7EAF1</color>
-    <color name="mobile_detail_chip_selected_bg">#FFFFF1D6</color>
-    <color name="mobile_episode_bg">#FFECEEF4</color>
-    <color name="mobile_episode_selected_bg">#FFFFF1D6</color>
+    <color name="mobile_detail_gold">#FF2563EB</color>
+    <color name="mobile_detail_gold_pill_start">#FF2563EB</color>
+    <color name="mobile_detail_gold_pill_end">#FF1D4ED8</color>
+    <color name="mobile_detail_gold_pill_text">#FFFFFFFF</color>
+    <color name="mobile_detail_chip_bg">#FFF0F1F5</color>
+    <color name="mobile_detail_chip_selected_bg">#FFE8F0FF</color>
+    <color name="mobile_episode_bg">#FFF0F1F5</color>
+    <color name="mobile_episode_selected_bg">#FFE8F0FF</color>
 
     <!-- 底部弹层（快搜 / 播放设置 / 选集面板） -->
     <color name="mobile_sheet_bg">#FFFFFFFF</color>

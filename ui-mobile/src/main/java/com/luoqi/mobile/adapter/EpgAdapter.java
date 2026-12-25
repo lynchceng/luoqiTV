@@ -60,14 +60,14 @@ public class EpgAdapter extends RecyclerView.Adapter<EpgAdapter.VH> {
         boolean past = endMs > 0 && now > endMs;
         if (dark) {
             holder.itemView.setBackgroundResource(R.drawable.mobile_bg_channel_dark);
-            holder.time.setTextColor(0xFFF5C451);
-            holder.title.setTextColor(playing ? 0xFFF5C451 : 0xFFE8E8EC);
-            holder.action.setTextColor(0xFFF5C451);
+            holder.time.setTextColor(0xFF4C8DFF);
+            holder.title.setTextColor(playing ? 0xFF4C8DFF : 0xFFE8E8EC);
+            holder.action.setTextColor(0xFF4C8DFF);
         } else {
             holder.itemView.setBackgroundResource(R.drawable.mobile_bg_card);
-            holder.time.setTextColor(holder.itemView.getResources().getColor(R.color.mobile_accent));
+            holder.time.setTextColor(holder.itemView.getResources().getColor(R.color.mobile_primary));
             holder.title.setTextColor(playing
-                    ? holder.itemView.getResources().getColor(R.color.mobile_accent)
+                    ? holder.itemView.getResources().getColor(R.color.mobile_primary)
                     : holder.itemView.getResources().getColor(R.color.mobile_text_primary));
             holder.action.setTextColor(holder.itemView.getResources().getColor(R.color.mobile_primary));
         }

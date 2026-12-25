@@ -74,7 +74,7 @@ public final class MobilePlayerSettingsSheet {
     private static final int DARK_SHEET = 0xFF1E222B;
     private static final int DARK_GROUP = 0xFF2B303A;
     private static final int DARK_TEXT = 0xFFE8E8EC;
-    private static final int DARK_GOLD = 0xFFF5C451;
+    private static final int DARK_PRIMARY = 0xFF4C8DFF;
 
     private MobilePlayerSettingsSheet() {
     }
@@ -232,7 +232,7 @@ public final class MobilePlayerSettingsSheet {
         if (dialog == null) return null;
 
         final int colorNormal = forceDark ? DARK_TEXT : ContextCompat.getColor(activity, R.color.mobile_sheet_text_primary);
-        final int colorSelected = forceDark ? DARK_GOLD : ContextCompat.getColor(activity, R.color.mobile_detail_gold);
+        final int colorSelected = forceDark ? DARK_PRIMARY : ContextCompat.getColor(activity, R.color.mobile_primary);
         final int groupBg = forceDark ? DARK_GROUP : ContextCompat.getColor(activity, R.color.mobile_sheet_option_bg);
 
         if (forceDark) {
@@ -424,6 +424,15 @@ public final class MobilePlayerSettingsSheet {
     private static void applyOptionState(TextView tv, boolean selected, int colorNormal, int colorSelected) {
         tv.setTextColor(selected ? colorSelected : colorNormal);
         tv.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+        if (selected) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0x334C8DFF);
+            bg.setStroke(MobileUi.dp(tv.getContext(), 1.5f), colorSelected);
+            bg.setCornerRadius(MobileUi.dp(tv.getContext(), 8));
+            tv.setBackgroundDrawable(bg);
+        } else {
+            tv.setBackgroundDrawable(null);
+        }
     }
 
     private static void refreshSelection(List<TextView> views, int selected, int colorNormal, int colorSelected) {

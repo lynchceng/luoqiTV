@@ -6,9 +6,9 @@
     android:layout_margin="4dp"
     android:orientation="vertical">
 
-    <FrameLayout
+    <com.luoqi.mobile.widget.MobilePosterFrameLayout
         android:layout_width="match_parent"
-        android:layout_height="150dp">
+        android:layout_height="wrap_content">
 
         <com.luoqi.mobile.widget.MobileRoundedImageView
             android:id="@+id/iv_pic"
@@ -39,7 +39,7 @@
             android:singleLine="true"
             android:textColor="@color/mobile_white"
             android:textSize="10sp" />
-    </FrameLayout>
+    </com.luoqi.mobile.widget.MobilePosterFrameLayout>
 
     <TextView
         android:id="@+id/tv_name"

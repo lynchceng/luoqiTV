@@ -310,6 +310,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
         }
         if (btnFastSearch != null) {
             btnFastSearch.setText(fuzzySearch ? "模糊" : "精确");
+            btnFastSearch.setBackgroundResource(fuzzySearch
+                    ? R.drawable.mobile_bg_search_chip_on : R.drawable.mobile_bg_search_chip);
             btnFastSearch.setTextColor(ContextCompat.getColor(this,
                     fuzzySearch ? R.color.mobile_primary : R.color.mobile_text_secondary));
             btnFastSearch.setContentDescription(fuzzySearch ? "当前模糊搜索，点击切换为精确搜索" : "当前精确搜索，点击切换为模糊搜索");

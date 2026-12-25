@@ -66,13 +66,13 @@ public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
             holder.tv.setBackgroundResource(selected
                     ? R.drawable.mobile_bg_episode_dark_selected
                     : R.drawable.mobile_bg_episode_dark);
-            holder.tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
+            holder.tv.setTextColor(selected ? 0xFF4C8DFF : 0xFFE8E8EC);
         } else {
             holder.tv.setBackgroundResource(selected
                     ? R.drawable.mobile_bg_episode_selected
                     : R.drawable.mobile_bg_episode);
             holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
-                    selected ? R.color.mobile_detail_gold : R.color.mobile_detail_text_primary));
+                    selected ? R.color.mobile_primary : R.color.mobile_detail_text_primary));
         }
         holder.tv.getPaint().setFakeBoldText(selected);
         holder.tv.setOnClickListener(new View.OnClickListener() {

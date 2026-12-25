@@ -33,10 +33,11 @@
                 android:id="@+id/tv_section_player"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+
                 android:text="播放器"
-                android:textColor="@color/mobile_sheet_text_primary"
-                android:textSize="14dp"
-                android:textStyle="bold" />
+                android:textColor="@color/mobile_sheet_text_secondary"
+                android:textSize="13sp" />
 
             <LinearLayout
                 android:id="@+id/ll_player_types"
@@ -52,10 +53,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:fontFamily="sans-serif-medium"
+
                 android:text="画面缩放"
-                android:textColor="@color/mobile_sheet_text_primary"
-                android:textSize="14dp"
-                android:textStyle="bold" />
+                android:textColor="@color/mobile_sheet_text_secondary"
+                android:textSize="13sp" />
 
             <LinearLayout
                 android:id="@+id/ll_scales"
@@ -71,10 +73,11 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:fontFamily="sans-serif-medium"
+
                 android:text="倍速播放"
-                android:textColor="@color/mobile_sheet_text_primary"
-                android:textSize="14dp"
-                android:textStyle="bold" />
+                android:textColor="@color/mobile_sheet_text_secondary"
+                android:textSize="13sp" />
 
             <HorizontalScrollView
                 android:layout_width="match_parent"
@@ -101,54 +104,54 @@
                 <TextView
                     android:id="@+id/btn_intro"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_margin="3dp"
+                    android:layout_height="44dp"
+                    android:layout_margin="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/mobile_bg_sheet_button"
                     android:gravity="center"
                     android:singleLine="true"
                     android:text="片头"
                     android:textColor="@color/mobile_sheet_text_primary"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_outro"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_margin="3dp"
+                    android:layout_height="44dp"
+                    android:layout_margin="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/mobile_bg_sheet_button"
                     android:gravity="center"
                     android:singleLine="true"
                     android:text="片尾"
                     android:textColor="@color/mobile_sheet_text_primary"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_replay"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_margin="3dp"
+                    android:layout_height="44dp"
+                    android:layout_margin="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/mobile_bg_sheet_button"
                     android:gravity="center"
                     android:singleLine="true"
                     android:text="重播"
                     android:textColor="@color/mobile_sheet_text_primary"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_refresh"
                     android:layout_width="0dp"
-                    android:layout_height="42dp"
-                    android:layout_margin="3dp"
+                    android:layout_height="44dp"
+                    android:layout_margin="4dp"
                     android:layout_weight="1"
                     android:background="@drawable/mobile_bg_sheet_button"
                     android:gravity="center"
                     android:singleLine="true"
                     android:text="刷新"
                     android:textColor="@color/mobile_sheet_text_primary"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -163,10 +166,10 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
+                    android:fontFamily="sans-serif-medium"
                     android:text="更多功能"
-                    android:textColor="@color/mobile_sheet_text_primary"
-                    android:textSize="14dp"
-                    android:textStyle="bold" />
+                    android:textColor="@color/mobile_sheet_text_secondary"
+                    android:textSize="13sp" />
 
                 <HorizontalScrollView
                     android:layout_width="match_parent"

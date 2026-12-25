@@ -100,7 +100,7 @@ public class MobileLocalFileActivity extends BaseMobileActivity {
         String label = (parent != null && item.equals(parent)) ? "..  返回上级" : (item.isDirectory() ? "[目录] " : "") + item.getName();
         row.setText(label);
         row.setTextColor(item.isDirectory()
-                ? getResources().getColor(R.color.mobile_accent)
+                ? getResources().getColor(R.color.mobile_primary)
                 : getResources().getColor(R.color.mobile_text_primary));
         row.setTextSize(14);
         row.setGravity(Gravity.CENTER_VERTICAL);

@@ -7,26 +7,42 @@
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="50dp"
+        android:layout_height="56dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingLeft="4dp">
+        android:paddingLeft="4dp"
+        android:paddingRight="4dp">
 
         <ImageView
             android:id="@+id/iv_back"
             android:layout_width="44dp"
             android:layout_height="44dp"
+            android:background="@drawable/mobile_bg_icon_button"
+            android:contentDescription="返回"
             android:padding="10dp"
             android:src="@drawable/ic_mobile_back" />
 
         <TextView
-            android:layout_width="wrap_content"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:singleLine="true"
             android:text="@string/mobile_transfer"
             android:textColor="@color/mobile_text_primary"
-            android:textSize="17sp"
-            android:textStyle="bold" />
+            android:textSize="17sp" />
+
+        <View
+            android:layout_width="44dp"
+            android:layout_height="44dp" />
     </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/mobile_divider" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -42,19 +58,21 @@
 
             <ImageView
                 android:id="@+id/iv_qr"
-                android:layout_width="200dp"
-                android:layout_height="200dp"
+                android:layout_width="232dp"
+                android:layout_height="232dp"
                 android:layout_gravity="center_horizontal"
-                android:background="@color/mobile_white"
-                android:contentDescription="二维码" />
+                android:layout_marginTop="8dp"
+                android:background="@drawable/mobile_bg_card"
+                android:contentDescription="二维码"
+                android:padding="16dp" />
 
             <TextView
                 android:id="@+id/tv_address"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:background="@drawable/mobile_bg_card"
-                android:padding="12dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/setting_bg_input"
+                android:padding="14dp"
                 android:textColor="@color/mobile_text_primary"
                 android:textIsSelectable="true"
                 android:textSize="13sp" />
@@ -63,10 +81,10 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:fontFamily="sans-serif-medium"
                 android:text="已传输文件"
-                android:textColor="@color/mobile_text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textColor="@color/mobile_text_secondary"
+                android:textSize="13sp" />
 
             <LinearLayout
                 android:id="@+id/file_container"

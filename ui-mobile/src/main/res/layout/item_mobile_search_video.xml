@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<com.luoqi.mobile.widget.MobilePosterFrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
-    android:layout_height="158dp"
+    android:layout_height="wrap_content"
     android:layout_margin="3dp">
 
     <com.luoqi.mobile.widget.MobileRoundedImageView
@@ -45,4 +45,4 @@
         android:singleLine="true"
         android:textColor="@color/mobile_white"
         android:textSize="12sp" />
-</FrameLayout>
+</com.luoqi.mobile.widget.MobilePosterFrameLayout>

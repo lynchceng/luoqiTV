@@ -15,24 +15,25 @@
             android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingLeft="12dp"
-            android:paddingTop="8dp"
-            android:paddingRight="6dp"
-            android:paddingBottom="2dp">
+            android:paddingLeft="16dp"
+            android:paddingTop="12dp"
+            android:paddingRight="8dp"
+            android:paddingBottom="4dp">
 
             <TextView
                 android:id="@+id/tv_source"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginRight="8dp"
-                android:background="?android:attr/selectableItemBackground"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
                 android:ellipsize="end"
-                android:maxWidth="230dp"
-                android:padding="4dp"
+                android:fontFamily="sans-serif-medium"
+                android:maxWidth="240dp"
+                android:paddingTop="2dp"
+                android:paddingBottom="2dp"
                 android:singleLine="true"
                 android:textColor="@color/mobile_text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
+                android:textSize="26sp" />
 
             <View
                 android:layout_width="0dp"
@@ -41,11 +42,11 @@
 
             <ImageView
                 android:id="@+id/iv_search_btn"
-                android:layout_width="42dp"
-                android:layout_height="42dp"
-                android:background="@android:color/transparent"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/mobile_bg_icon_button"
                 android:contentDescription="@string/mobile_search"
-                android:padding="9dp"
+                android:padding="10dp"
                 android:src="@drawable/ic_mobile_search" />
         </LinearLayout>
 
@@ -53,11 +54,11 @@
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_sort"
             android:layout_width="match_parent"
-            android:layout_height="40dp"
+            android:layout_height="44dp"
             android:clipToPadding="false"
             android:overScrollMode="never"
-            android:paddingLeft="10dp"
-            android:paddingRight="10dp" />
+            android:paddingLeft="12dp"
+            android:paddingRight="12dp" />
 
         <FrameLayout
             android:layout_width="match_parent"
@@ -85,12 +86,12 @@
                             android:id="@+id/tv_grid_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:layout_marginLeft="14dp"
+                            android:layout_marginLeft="16dp"
                             android:layout_marginTop="8dp"
                             android:layout_marginBottom="4dp"
+                            android:fontFamily="sans-serif-medium"
                             android:textColor="@color/mobile_text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold"
+                            android:textSize="16sp"
                             android:visibility="gone" />
 
                         <!-- 推荐横向列表（首页推荐多行显示=否时使用） -->
@@ -100,8 +101,8 @@
                             android:layout_height="wrap_content"
                             android:nestedScrollingEnabled="false"
                             android:overScrollMode="never"
-                            android:paddingLeft="6dp"
-                            android:paddingRight="6dp"
+                            android:paddingLeft="12dp"
+                            android:paddingRight="12dp"
                             android:visibility="gone" />
 
                         <!-- 影片网格（分类列表 / 推荐多行网格共用，只展示一类数据） -->
@@ -111,8 +112,8 @@
                             android:layout_height="wrap_content"
                             android:nestedScrollingEnabled="false"
                             android:overScrollMode="never"
-                            android:paddingLeft="6dp"
-                            android:paddingRight="6dp" />
+                            android:paddingLeft="12dp"
+                            android:paddingRight="12dp" />
                     </LinearLayout>
                 </androidx.core.widget.NestedScrollView>
             </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
@@ -132,14 +133,14 @@
     <!-- 右下角悬浮按钮：筛选当前分类影片（排序/地区等条件） -->
     <ImageView
         android:id="@+id/iv_source_fab"
-        android:layout_width="48dp"
-        android:layout_height="48dp"
+        android:layout_width="52dp"
+        android:layout_height="52dp"
         android:layout_gravity="bottom|end"
-        android:layout_marginRight="18dp"
-        android:layout_marginBottom="20dp"
+        android:layout_marginRight="16dp"
+        android:layout_marginBottom="16dp"
         android:background="@drawable/mobile_bg_fab"
         android:contentDescription="筛选影片"
-        android:elevation="4dp"
-        android:padding="13dp"
+        android:elevation="6dp"
+        android:padding="14dp"
         android:src="@drawable/ic_mobile_filter" />
 </FrameLayout>

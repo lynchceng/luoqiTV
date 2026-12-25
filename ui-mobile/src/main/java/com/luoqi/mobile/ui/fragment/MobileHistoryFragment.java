@@ -35,6 +35,7 @@ public class MobileHistoryFragment extends Fragment {
     private SimpleVodAdapter adapter;
     private RecyclerView rvList;
     private TextView tvStatus;
+    private View emptyView;
 
     @Nullable
     @Override
@@ -47,6 +48,7 @@ public class MobileHistoryFragment extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         rvList = view.findViewById(R.id.rv_list);
         tvStatus = view.findViewById(R.id.tv_status);
+        emptyView = view.findViewById(R.id.empty_view);
         TextView tvClear = view.findViewById(R.id.tv_clear);
 
         adapter = new SimpleVodAdapter();
@@ -62,39 +64,29 @@ public class MobileHistoryFragment extends Fragment {
             @Override
             public void onLongClick(final SimpleVod item) {
                 if (item == null) return;
-                new AlertDialog.Builder(requireContext())
-                        .setTitle("删除观看历史")
-                        .setMessage(item.name == null ? "" : item.name)
-                        .setPositiveButton("删除", new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                if (item.tag instanceof VodInfo) {
-                                    RoomDataManger.deleteVodRecord(item.sourceKey, (VodInfo) item.tag);
-                                }
-                                reload();
-                            }
-                        })
-                        .setNegativeButton("取消", null)
-                        .show();
+                MobileUi.confirmDanger(requireContext(), "删除观看历史", item.name == null ? "" : item.name, "删除", new Runnable() {
+                    @Override
+                    public void run() {
+                        if (item.tag instanceof VodInfo) {
+                            RoomDataManger.deleteVodRecord(item.sourceKey, (VodInfo) item.tag);
+                        }
+                        reload();
+                    }
+                });
             }
         });
 
         tvClear.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                new AlertDialog.Builder(requireContext())
-                        .setTitle("清空观看历史")
-                        .setMessage("确定要清空全部观看历史吗？")
-                        .setPositiveButton("清空", new DialogInterface.OnClickListener() {
-                            @Override
-                            public void onClick(DialogInterface dialog, int which) {
-                                RoomDataManger.deleteVodRecordAll();
-                                reload();
-                                MobileUi.toast(getContext(), "已清空观看历史");
-                            }
-                        })
-                        .setNegativeButton("取消", null)
-                        .show();
+                MobileUi.confirmDanger(requireContext(), "清空观看历史", "确定要清空全部观看历史吗？", "清空", new Runnable() {
+                    @Override
+                    public void run() {
+                        RoomDataManger.deleteVodRecordAll();
+                        reload();
+                        MobileUi.toast(getContext(), "已清空观看历史");
+                    }
+                });
             }
         });
     }
@@ -144,7 +136,7 @@ public class MobileHistoryFragment extends Fragment {
         adapter.setData(items);
         boolean empty = items.isEmpty();
         tvStatus.setText("暂无观看历史");
-        tvStatus.setVisibility(empty ? View.VISIBLE : View.GONE);
+        if (emptyView != null) emptyView.setVisibility(empty ? View.VISIBLE : View.GONE);
         rvList.setVisibility(empty ? View.GONE : View.VISIBLE);
     }
 }

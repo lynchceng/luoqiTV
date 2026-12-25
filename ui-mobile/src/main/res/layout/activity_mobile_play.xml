@@ -25,7 +25,7 @@
             android:paddingLeft="24dp"
             android:paddingRight="24dp"
             android:textColor="@color/mobile_white"
-            android:textSize="18dp"
+            android:textSize="18sp"
             android:visibility="gone" />
 
         <TextView
@@ -36,7 +36,7 @@
             android:background="@drawable/mobile_bg_overlay_pill"
             android:padding="8dp"
             android:textColor="@color/mobile_white"
-            android:textSize="13dp"
+            android:textSize="13sp"
             android:visibility="gone" />
 
         <!-- 手势提示：长按 3 倍速 / 左右滑动快进快退时居中显示状态与进度 -->
@@ -52,7 +52,7 @@
             android:paddingRight="14dp"
             android:paddingBottom="7dp"
             android:textColor="@color/mobile_white"
-            android:textSize="13dp"
+            android:textSize="13sp"
             android:visibility="gone" />
 
         <!-- 顶部信息栏：返回 / 搜索 / 标题+分辨率 / 定时 / 音轨 / 时间 / 电量 -->
@@ -104,7 +104,7 @@
                     android:shadowRadius="3"
                     android:singleLine="true"
                     android:textColor="@color/mobile_white"
-                    android:textSize="15dp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -117,7 +117,7 @@
                     android:shadowRadius="3"
                     android:singleLine="true"
                     android:textColor="#CCFFFFFF"
-                    android:textSize="11dp" />
+                    android:textSize="11sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -144,7 +144,7 @@
                     android:singleLine="true"
                     android:text="00:00"
                     android:textColor="@color/mobile_white"
-                    android:textSize="11dp" />
+                    android:textSize="11sp" />
 
                 <ImageView
                     android:id="@+id/iv_player_audio"
@@ -163,7 +163,7 @@
                     android:singleLine="true"
                     android:text=""
                     android:textColor="@color/mobile_white"
-                    android:textSize="11dp" />
+                    android:textSize="11sp" />
 
                 <ImageView
                     android:id="@+id/iv_player_battery"
@@ -187,8 +187,8 @@
 
             <ImageView
                 android:id="@+id/iv_player_danmu"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:background="@drawable/mobile_bg_circle"
                 android:contentDescription="弹幕开关"
                 android:padding="9dp"
@@ -196,8 +196,8 @@
 
             <ImageView
                 android:id="@+id/iv_player_lock"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:layout_marginTop="14dp"
                 android:background="@drawable/mobile_bg_circle"
                 android:contentDescription="锁定/解锁"
@@ -216,8 +216,8 @@
 
             <ImageView
                 android:id="@+id/iv_player_scale"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:background="@drawable/mobile_bg_circle"
                 android:contentDescription="画面缩放"
                 android:padding="9dp"
@@ -225,8 +225,8 @@
 
             <ImageView
                 android:id="@+id/iv_player_cast"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
                 android:layout_marginTop="14dp"
                 android:background="@drawable/mobile_bg_circle"
                 android:contentDescription="@string/mobile_cast"
@@ -308,7 +308,7 @@
                     android:minWidth="40dp"
                     android:text="00:00"
                     android:textColor="@color/mobile_white"
-                    android:textSize="11dp" />
+                    android:textSize="11sp" />
 
                 <SeekBar
                     android:id="@+id/sb_progress"
@@ -334,7 +334,7 @@
                     android:minWidth="40dp"
                     android:text="00:00"
                     android:textColor="@color/mobile_white"
-                    android:textSize="11dp" />
+                    android:textSize="11sp" />
 
                 <ImageView
                     android:id="@+id/iv_fullscreen"
@@ -365,7 +365,7 @@
                     android:singleLine="true"
                     android:text="Exo"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_refresh"
@@ -375,7 +375,7 @@
                     android:singleLine="true"
                     android:text="刷新"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_replay"
@@ -385,7 +385,7 @@
                     android:singleLine="true"
                     android:text="重播"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_speed"
@@ -395,7 +395,7 @@
                     android:singleLine="true"
                     android:text="倍数"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <Space
                     android:layout_width="0dp"
@@ -410,7 +410,7 @@
                     android:singleLine="true"
                     android:text="@string/mobile_subtitle"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_intro"
@@ -420,7 +420,7 @@
                     android:singleLine="true"
                     android:text="片头"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_outro"
@@ -430,7 +430,7 @@
                     android:singleLine="true"
                     android:text="片尾"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_episodes"
@@ -440,7 +440,7 @@
                     android:singleLine="true"
                     android:text="@string/mobile_episodes"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
 
                 <TextView
                     android:id="@+id/btn_settings"
@@ -450,7 +450,7 @@
                     android:singleLine="true"
                     android:text="@string/mobile_settings"
                     android:textColor="@color/mobile_white"
-                    android:textSize="13dp" />
+                    android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
     </FrameLayout>
@@ -491,7 +491,7 @@
                 android:layout_weight="1"
                 android:text="@string/mobile_episodes"
                 android:textColor="@color/mobile_white"
-                android:textSize="16dp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <ImageView
@@ -551,7 +551,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:textColor="@color/mobile_white"
-                android:textSize="16dp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
 
             <ImageView

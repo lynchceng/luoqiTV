@@ -151,7 +151,7 @@ public class MobileHomeFragment extends Fragment {
         RecyclerView rvSort = view.findViewById(R.id.rv_sort);
         ImageView searchBtn = view.findViewById(R.id.iv_search_btn);
         if (searchBtn != null) {
-            searchBtn.setColorFilter(getResources().getColor(R.color.mobile_text_primary));
+            searchBtn.setColorFilter(getResources().getColor(R.color.mobile_primary));
         }
 
         initHotRecycler();

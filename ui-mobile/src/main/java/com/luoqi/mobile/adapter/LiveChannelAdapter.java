@@ -98,7 +98,7 @@ public class LiveChannelAdapter extends RecyclerView.Adapter<LiveChannelAdapter.
             holder.itemView.setBackgroundResource(selected
                     ? R.drawable.mobile_bg_live_selected_dark
                     : R.drawable.mobile_bg_channel_dark);
-            holder.tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
+            holder.tv.setTextColor(selected ? 0xFF4C8DFF : 0xFFE8E8EC);
             holder.tvFallback.setTextColor(0xFFE8E8EC);
             holder.logoBox.setBackgroundResource(R.drawable.mobile_bg_logo_box_dark);
         } else {

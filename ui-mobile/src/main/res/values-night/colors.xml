@@ -30,26 +30,26 @@
     <color name="mobile_overlay_pill">#C4000000</color>
 
     <color name="mobile_poster_bg">#FF202027</color>
-    <color name="mobile_live_group_bg">#FF131317</color>
+    <color name="mobile_live_group_bg">#FF0A0A0D</color>
     <color name="mobile_channel_bg">#FF202027</color>
-    <color name="mobile_selected_bg">#FF2C2C34</color>
+    <color name="mobile_selected_bg">#FF1A2A45</color>
     <color name="mobile_fab">#FF4C8DFF</color>
     <color name="mobile_danger">#FFFF6B6B</color>
     <color name="mobile_success">#FF4ADE80</color>
 
-    <!-- 影片详情页（深色参考图风格：暗红棕渐变 + 金色点缀） -->
-    <color name="mobile_detail_bg_top">#FF3B1714</color>
+    <!-- 影片详情页（深色为深灰蓝渐变，强调色统一为品牌蓝） -->
+    <color name="mobile_detail_bg_top">#FF141A24</color>
     <color name="mobile_detail_bg_bottom">#FF0A0A0D</color>
     <color name="mobile_detail_text_primary">#FFF5F5F7</color>
-    <color name="mobile_detail_text_sub">#FFBDB0AE</color>
-    <color name="mobile_detail_gold">#FFF5C451</color>
-    <color name="mobile_detail_gold_pill_start">#FFF7D47A</color>
-    <color name="mobile_detail_gold_pill_end">#FFE7B34A</color>
-    <color name="mobile_detail_gold_pill_text">#FF2A1D00</color>
-    <color name="mobile_detail_chip_bg">#FF2A2A31</color>
-    <color name="mobile_detail_chip_selected_bg">#FF3B2F1C</color>
+    <color name="mobile_detail_text_sub">#FFA6A6AE</color>
+    <color name="mobile_detail_gold">#FF4C8DFF</color>
+    <color name="mobile_detail_gold_pill_start">#FF4C8DFF</color>
+    <color name="mobile_detail_gold_pill_end">#FF2563EB</color>
+    <color name="mobile_detail_gold_pill_text">#FFFFFFFF</color>
+    <color name="mobile_detail_chip_bg">#FF26272E</color>
+    <color name="mobile_detail_chip_selected_bg">#FF1A2A45</color>
     <color name="mobile_episode_bg">#FF23232A</color>
-    <color name="mobile_episode_selected_bg">#FF3B2F1C</color>
+    <color name="mobile_episode_selected_bg">#FF1A2A45</color>
 
     <!-- 底部弹层（快搜 / 播放设置 / 选集面板） -->
     <color name="mobile_sheet_bg">#FF1C1C22</color>

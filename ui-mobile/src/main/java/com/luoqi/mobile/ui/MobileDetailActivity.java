@@ -236,7 +236,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         ((ImageView) findViewById(R.id.iv_preview_fullscreen)).setColorFilter(white);
 
         // 功能入口图标跟随主题
-        int actionTint = ContextCompat.getColor(this, R.color.mobile_detail_text_primary);
+        int actionTint = ContextCompat.getColor(this, R.color.mobile_primary);
         int[] actionIcons = {R.id.iv_action_source, R.id.iv_action_quick, R.id.iv_action_player,
                 R.id.iv_action_cast, R.id.iv_action_settings};
         for (int id : actionIcons) {
@@ -1298,6 +1298,13 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private void updateCollectText() {
         boolean collect = RoomDataManger.isVodCollect(sourceKey, vodId);
         tvCollect.setText(collect ? "已收藏" : "加入收藏");
+        if (collect) {
+            tvCollect.setBackgroundResource(R.drawable.mobile_bg_collect_pill_on);
+            tvCollect.setTextColor(ContextCompat.getColor(this, R.color.mobile_primary));
+        } else {
+            tvCollect.setBackgroundResource(R.drawable.mobile_bg_collect_pill);
+            tvCollect.setTextColor(ContextCompat.getColor(this, R.color.mobile_white));
+        }
     }
 
     /* ==================== 播放器设置 ==================== */

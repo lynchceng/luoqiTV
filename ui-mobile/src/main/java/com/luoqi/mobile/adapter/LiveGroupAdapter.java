@@ -68,12 +68,12 @@ public class LiveGroupAdapter extends RecyclerView.Adapter<LiveGroupAdapter.VH> 
             // 深色半透明抽屉：分组右对齐纯文字 + 选中金色高亮，对齐电视端样式
             holder.tv.setGravity(android.view.Gravity.END | android.view.Gravity.CENTER_VERTICAL);
             holder.tv.setBackgroundResource(selected ? R.drawable.mobile_bg_live_selected_dark : 0);
-            holder.tv.setTextColor(selected ? 0xFFF5C451 : 0xFFC8CAD4);
+            holder.tv.setTextColor(selected ? 0xFF4C8DFF : 0xFFA6A6AE);
         } else {
             holder.tv.setGravity(android.view.Gravity.CENTER);
             holder.tv.setBackgroundResource(selected ? R.drawable.mobile_bg_live_selected : 0);
             holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
-                    selected ? R.color.mobile_accent : R.color.mobile_text_secondary));
+                    selected ? R.color.mobile_primary : R.color.mobile_text_secondary));
         }
         holder.tv.getPaint().setFakeBoldText(selected);
         holder.tv.setOnClickListener(new View.OnClickListener() {

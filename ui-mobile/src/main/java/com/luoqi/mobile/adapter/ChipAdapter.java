@@ -93,7 +93,7 @@ public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.VH> {
             holder.tv.setPadding(pad, 0, pad, 0);
             holder.tv.setTextSize(13);
             holder.tv.setTextColor(ContextCompat.getColor(holder.tv.getContext(),
-                    selected ? R.color.mobile_detail_gold : R.color.mobile_detail_text_primary));
+                    selected ? R.color.mobile_primary : R.color.mobile_detail_text_primary));
         } else if (style == STYLE_PLAYER_CHIP) {
             holder.tv.setBackgroundResource(selected
                     ? R.drawable.mobile_bg_episode_dark_selected
@@ -101,11 +101,11 @@ public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.VH> {
             int pad = (int) (14 * density);
             holder.tv.setPadding(pad, 0, pad, 0);
             holder.tv.setTextSize(13);
-            holder.tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
+            holder.tv.setTextColor(selected ? 0xFF4C8DFF : 0xFFE8E8EC);
         } else {
             holder.tv.setBackgroundResource(selected
                     ? R.drawable.mobile_bg_chip_selected
-                    : R.drawable.mobile_bg_chip_dark);
+                    : R.drawable.mobile_bg_chip_pill);
             int pad = (int) (14 * density);
             holder.tv.setPadding(pad, 0, pad, 0);
             holder.tv.setTextSize(13);

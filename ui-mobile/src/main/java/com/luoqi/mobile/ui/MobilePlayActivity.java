@@ -1019,7 +1019,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             tv.setEllipsize(TextUtils.TruncateAt.END);
             tv.setGravity(Gravity.CENTER_VERTICAL);
             tv.setPadding(MobileUi.dp(this, 14), 0, MobileUi.dp(this, 14), 0);
-            tv.setTextColor(selected ? 0xFFF5C451 : 0xFFE8E8EC);
+            tv.setTextColor(selected ? 0xFF4C8DFF : 0xFFE8E8EC);
             tv.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
             tv.setBackgroundResource(selected
                     ? R.drawable.mobile_bg_panel_item_selected

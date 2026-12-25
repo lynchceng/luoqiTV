@@ -157,11 +157,12 @@ public class MobileMainActivity extends BaseMobileActivity {
             ImageView icon = findViewById(ICON_IDS[i]);
             if (icon != null) {
                 icon.setColorFilter(selected ? selectedIconColor : normalColor);
+                icon.setBackgroundResource(selected ? R.drawable.mobile_bg_nav_pill : 0);
             }
             TextView label = findViewById(LABEL_IDS[i]);
             if (label != null) {
                 label.setTextColor(selected ? selectedTextColor : normalColor);
-                label.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+                label.setTypeface(null, Typeface.NORMAL);
             }
         }
     }

@@ -761,8 +761,8 @@ public class MobileLiveFragment extends Fragment {
         TextView title = new TextView(ctx);
         title.setText("直播设置");
         title.setTextColor(color(ctx, R.color.mobile_sheet_text_primary));
-        title.setTextSize(16);
-        title.setTypeface(null, Typeface.BOLD);
+        title.setTextSize(17);
+        title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setPadding(MobileUi.dp(ctx, 16), MobileUi.dp(ctx, 12), MobileUi.dp(ctx, 16), MobileUi.dp(ctx, 4));
         root.addView(title);
 
