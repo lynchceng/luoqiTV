@@ -370,13 +370,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
         boolean playing = videoView.isPlaying();
         updatePlayIcon(playWhenReady);
         if (playing) {
-            if (tvTip != null) tvTip.setVisibility(View.GONE);
+            hideTip();
             try {
                 videoView.setSpeed(MobilePlayerSettingsSheet.getSpeed());
             } catch (Throwable ignored) {
             }
         } else if (!playWhenReady) {
-            if (tvTip != null) tvTip.setVisibility(View.GONE);
+            hideTip();
         } else {
             showLoadingTip("开始缓存，请稍候…");
         }
@@ -1071,7 +1071,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         showLoadingTip("开始缓存，请稍候…");
                         break;
                     case VideoView.STATE_PLAYING:
-                        tvTip.setVisibility(View.GONE);
+                        hideTip();
                         updatePlayIcon(true);
                         try {
                             videoView.setSpeed(MobilePlayerSettingsSheet.getSpeed());
@@ -1091,7 +1091,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     case VideoView.STATE_BUFFERED:
                         // 缓冲完成到真正出画面之间仍可能有短暂黑屏；仅在已播放时才隐藏
                         if (videoView.isPlaying()) {
-                            tvTip.setVisibility(View.GONE);
+                            hideTip();
                         } else {
                             showLoadingTip("开始缓存，请稍候…");
                         }
@@ -1100,8 +1100,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         updatePlayIcon(false);
                         if (shouldAutoRetry()) {
                             retryCount++;
-                            tvTip.setText("播放失败，正在自动换线重试（第 " + retryCount + " 次）…");
-                            tvTip.setVisibility(View.VISIBLE);
+                            showTipTimed("播放失败，正在自动换线重试（第 " + retryCount + " 次）…", 3000L);
                             handler.postDelayed(new Runnable() {
                                 @Override
                                 public void run() {
@@ -1110,8 +1109,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                             }, 800);
                         } else {
                             resetAutoRetryState();
-                            tvTip.setText("播放失败，请切换线路或站点");
-                            tvTip.setVisibility(View.VISIBLE);
+                            showTip("播放失败，请切换线路或站点");
                         }
                         break;
                     case VideoView.STATE_PLAYBACK_COMPLETED:
@@ -1278,8 +1276,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         handler.removeCallbacks(longPressSpeedRunnable);
         gestureLongPressStarted = false;
         gestureSwiping = false;
-        tvTip.setText("正在获取播放地址…");
-        tvTip.setVisibility(View.VISIBLE);
+        showTipTimed("正在获取播放地址…", 20000L);
         sourceViewModel.getPlay(sourceKey, vodInfo.playFlag, progressKey, vs.url, "");
     }
 
@@ -1488,7 +1485,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
         tvTip.setVisibility(View.VISIBLE);
     }
 
-    /** 限时提示：显示一段时间后自动消失，避免播放中搜索类提示常驻不消失。 */
+    /** 限时提示（默认 2.5 秒）：用于搜索、解析等操作反馈，避免播放中常驻不消失。 */
+    private void showTipTimed(String text) {
+        showTipTimed(text, 2500L);
+    }
+
+    /** 限时提示：显示一段时间后自动消失，代际校验防止旧计时器误隐藏新提示。 */
     private void showTipTimed(final String text, long delayMillis) {
         if (tvTip == null) return;
         showTip(text);
@@ -2000,7 +2002,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
 
     /** 网页解析：优先按设置中的「默认解析」处理，未设置则打开隐藏 WebView 嗅探真实视频地址。 */
     private void startWebParse(final String webUrl, final HashMap<String, String> headers) {
-        showTip("正在解析播放地址…");
+        startWebParse(webUrl, headers, false);
+    }
+
+    /** manual=true 表示用户从设置中主动点击「解析」，提示文案与安全超时略有区别。 */
+    private void startWebParse(final String webUrl, final HashMap<String, String> headers, final boolean manual) {
+        // 限时兜底：解析回调若因异常/超时未触发，提示也不会永久停留在画面中央
+        showTipTimed(manual ? "正在重新解析…" : "正在解析播放地址…", 15000L);
         if (parseHelper != null) parseHelper.destroy();
         parseHelper = new MobileParseHelper(this);
         ParseBean defaultParse = MobileParseHelper.getDefaultParseBean();
@@ -2008,7 +2016,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
             @Override
             public void onResult(String url) {
                 if (TextUtils.isEmpty(url)) {
-                    showTip("解析失败，请切换线路或站点");
+                    showTipTimed("解析失败，请切换线路或站点");
+                    MobileUi.toast(MobilePlayActivity.this, "解析失败，请切换线路或站点");
                     return;
                 }
                 startPlay(url, headers);
@@ -2022,12 +2031,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
             MobileUi.toast(this, "当前没有播放地址");
             return;
         }
-        showTip("正在重新解析…");
-        if (!DefaultConfig.isVideoFormat(currentPlayUrl)) {
-            startWebParse(currentPlayUrl, currentHeaders);
-        } else {
+        if (DefaultConfig.isVideoFormat(currentPlayUrl)) {
+            hideTip();
             MobileUi.toast(this, "当前已是直链，无需解析");
+            return;
         }
+        startWebParse(currentPlayUrl, currentHeaders, true);
     }
 
     private void toggleDanmu() {
@@ -2207,7 +2216,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             MobileUi.toast(this, "暂无片名，无法搜索字幕");
             return;
         }
-        showTip("正在搜索字幕…");
+        showTipTimed("正在搜索字幕…", 15000L);
         MobileSubtitleHelper.search(title, new MobileSubtitleHelper.Callback<List<Subtitle>>() {
             @Override
             public void onResult(final List<Subtitle> result) {
@@ -2330,7 +2339,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 });
             }
         });
-        showTip("正在搜索投屏设备…");
+        showTipTimed("正在搜索投屏设备…", 5000L);
         castManager.search();
         handler.postDelayed(new Runnable() {
             @Override
@@ -2482,6 +2491,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     @Override
     protected void onDestroy() {
         if (EventBus.getDefault().isRegistered(this)) EventBus.getDefault().unregister(this);
+        cancelTipHide();
         MediaInfoBridge.clearProvider(mediaProvider);
         released = true;
         handler.removeCallbacksAndMessages(null);
