@@ -36,7 +36,7 @@
                 android:fontFamily="sans-serif-medium"
 
                 android:text="播放器"
-                android:textColor="@color/mobile_sheet_text_secondary"
+                android:textColor="@color/mobile_sheet_text_sub"
                 android:textSize="13sp" />
 
             <LinearLayout
@@ -56,7 +56,7 @@
                 android:fontFamily="sans-serif-medium"
 
                 android:text="画面缩放"
-                android:textColor="@color/mobile_sheet_text_secondary"
+                android:textColor="@color/mobile_sheet_text_sub"
                 android:textSize="13sp" />
 
             <LinearLayout
@@ -76,7 +76,7 @@
                 android:fontFamily="sans-serif-medium"
 
                 android:text="倍速播放"
-                android:textColor="@color/mobile_sheet_text_secondary"
+                android:textColor="@color/mobile_sheet_text_sub"
                 android:textSize="13sp" />
 
             <HorizontalScrollView
@@ -168,7 +168,7 @@
                     android:layout_marginTop="16dp"
                     android:fontFamily="sans-serif-medium"
                     android:text="更多功能"
-                    android:textColor="@color/mobile_sheet_text_secondary"
+                    android:textColor="@color/mobile_sheet_text_sub"
                     android:textSize="13sp" />
 
                 <HorizontalScrollView
