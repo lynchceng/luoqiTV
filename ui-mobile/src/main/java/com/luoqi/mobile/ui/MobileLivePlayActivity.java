@@ -108,6 +108,15 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     private int timeoutSourceRetries = 0;
     private long lastNetBytes = 0;
     private long lastNetTime = 0;
+    private int resolutionRetryCount = 0;
+    private static final int RESOLUTION_MAX_RETRY = 10;
+    private static final long RESOLUTION_RETRY_DELAY = 300L;
+    private final Runnable resolutionRunnable = new Runnable() {
+        @Override
+        public void run() {
+            updateResolution();
+        }
+    };
 
     private final Runnable timeRunnable = new Runnable() {
         @Override
@@ -187,9 +196,15 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     }
 
     public static Intent createIntent(Context context, int groupIndex, int channelIndex, boolean landscape) {
+        return createIntent(context, groupIndex, channelIndex, -1, landscape);
+    }
+
+    public static Intent createIntent(Context context, int groupIndex, int channelIndex,
+                                      int sourceIndex, boolean landscape) {
         Intent intent = new Intent(context, MobileLivePlayActivity.class);
         intent.putExtra(EXTRA_GROUP_INDEX, groupIndex);
         intent.putExtra(EXTRA_CHANNEL_INDEX, channelIndex);
+        if (sourceIndex >= 0) intent.putExtra(EXTRA_SOURCE_INDEX, sourceIndex);
         if (landscape) intent.putExtra(EXTRA_LANDSCAPE, true);
         return intent;
     }
@@ -224,6 +239,14 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
         channels = list;
         if (channelIndex < 0 || channelIndex >= channels.size()) channelIndex = 0;
+        // 与直播页预览保持同一直播源，避免多源频道在全屏页重置到默认源导致流接不上
+        int sourceIndex = getIntent() == null ? -1 : getIntent().getIntExtra(EXTRA_SOURCE_INDEX, -1);
+        if (sourceIndex >= 0 && channelIndex < channels.size()) {
+            LiveChannelItem initChannel = channels.get(channelIndex);
+            if (initChannel != null && initChannel.getSourceNum() > 0) {
+                initChannel.setSourceIndex(Math.max(0, Math.min(sourceIndex, initChannel.getSourceNum() - 1)));
+            }
+        }
 
         initViews();
         MobilePlayerSettingsSheet.applyLivePlayerCfg(videoView);
@@ -332,21 +355,9 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
         updateResolution();
         scheduleHideControls(CONTROLS_HIDE_DELAY);
-        // 兜底：个别机型跨页面移动 TextureView 后画面未继续推进时，自动重新连接直播流
-        final long posAtReuse = videoView.getCurrentPosition();
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                if (isFinishing() || handedOff || videoView == null) return;
-                try {
-                    if (videoView.getCurrentPlayState() == VideoView.STATE_PLAYING
-                            && videoView.getCurrentPosition() <= posAtReuse) {
-                        playChannel();
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        }, 1500L);
+        // 直播流不复用点播的「position 不推进即重连」兜底：直播的 getCurrentPosition()
+        // 在不少源上不递增或随分片回退，会误判并重新拉流，导致全屏与预览画面接不上。
+        // 真正的断流由 playStateListener 的 STATE_ERROR / STATE_BUFFERING 超时换源接管。
     }
 
     private void initViews() {
@@ -804,7 +815,9 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                         boolean showRes = !Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false);
                         Hawk.put(HawkConfig.LIVE_SHOW_RESOLUTION, showRes);
                         if (tvResolution != null) tvResolution.setVisibility(showRes ? View.VISIBLE : View.GONE);
-                        if (showRes) updateResolution();
+                        resolutionRetryCount = 0;
+                        handler.removeCallbacks(resolutionRunnable);
+                        if (showRes) handler.postDelayed(resolutionRunnable, RESOLUTION_RETRY_DELAY);
                         break;
                     default:
                         break;
@@ -813,19 +826,29 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         });
     }
 
+    /** 读取当前直播分辨率（对齐 TV 端：用内核视频尺寸 + 延迟重试，避免依赖具体播放器反射方法）。 */
     private void updateResolution() {
-        if (tvResolution == null || !Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false)) return;
-        try {
-            // 通过内核视频轨读取分辨率，避免依赖具体播放器 API
-            Object player = videoView.getMediaPlayer();
-            java.lang.reflect.Method m = player.getClass().getMethod("getVideoWidth");
-            Object r = m.invoke(player);
-            int w = r instanceof Integer ? (Integer) r : 0;
-            java.lang.reflect.Method mh = player.getClass().getMethod("getVideoHeight");
-            Object rh = mh.invoke(player);
-            int h = rh instanceof Integer ? (Integer) rh : 0;
-            tvResolution.setText(w > 0 && h > 0 ? (w + "x" + h) : "");
-        } catch (Throwable ignored) {
+        if (tvResolution == null || videoView == null) return;
+        if (!Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false)) {
+            tvResolution.setVisibility(View.GONE);
+            return;
+        }
+        int state = videoView.getCurrentPlayState();
+        if (state != VideoView.STATE_PREPARED && state != VideoView.STATE_BUFFERED
+                && state != VideoView.STATE_PLAYING) {
+            return;
+        }
+        int[] size = videoView.getVideoSize();
+        if (size != null && size.length >= 2 && size[0] > 0 && size[1] > 0) {
+            tvResolution.setText(size[0] + " x " + size[1]);
+            tvResolution.setVisibility(View.VISIBLE);
+            resolutionRetryCount = 0;
+            handler.removeCallbacks(resolutionRunnable);
+        } else if (resolutionRetryCount++ < RESOLUTION_MAX_RETRY) {
+            tvResolution.setVisibility(View.GONE);
+            handler.postDelayed(resolutionRunnable, RESOLUTION_RETRY_DELAY);
+        } else {
+            tvResolution.setVisibility(View.GONE);
         }
     }
 
@@ -835,6 +858,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         String url = channel.getUrl();
         tvChannelName.setText(channel.getChannelName() == null ? "" : channel.getChannelName());
         timeoutSourceRetries = 0;
+        resolutionRetryCount = 0;
+        handler.removeCallbacks(resolutionRunnable);
         if (channel.getSourceNum() > 1) {
             tvChannelSource.setText(channel.getSourceName() + "  (" + (channel.getSourceIndex() + 1) + "/" + channel.getSourceNum() + ")");
         } else {
@@ -1026,6 +1051,13 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         super.onResume();
         MobileUi.resetWindowTransform(this);
         updateStatusOverlay();
+        resolutionRetryCount = 0;
+        handler.removeCallbacks(resolutionRunnable);
+        if (Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false)) {
+            handler.postDelayed(resolutionRunnable, RESOLUTION_RETRY_DELAY);
+        } else if (tvResolution != null) {
+            tvResolution.setVisibility(View.GONE);
+        }
         setControlsVisible(true);
     }
 
@@ -1036,6 +1068,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         handler.removeCallbacks(netSpeedRunnable);
         handler.removeCallbacks(timeoutRunnable);
         handler.removeCallbacks(hideControlsRunnable);
+        handler.removeCallbacks(resolutionRunnable);
         if (!handedToLive && videoView != null && videoView.isPlaying()) {
             videoView.pause();
         }

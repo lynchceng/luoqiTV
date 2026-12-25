@@ -259,8 +259,11 @@ public class MobileLiveFragment extends Fragment {
             handingToFullscreen = false;
             MobilePlayerShare.setHandingOff(false);
         }
-        startActivityForResult(MobileLivePlayActivity.createIntent(requireContext(), selectedGroup, channel, true),
-                REQUEST_LIVE_PLAYER);
+        List<LiveChannelItem> fullList = currentChannels();
+        int sourceIndex = (fullList != null && channel >= 0 && channel < fullList.size()
+                && fullList.get(channel) != null) ? fullList.get(channel).getSourceIndex() : -1;
+        startActivityForResult(MobileLivePlayActivity.createIntent(
+                requireContext(), selectedGroup, channel, sourceIndex, true), REQUEST_LIVE_PLAYER);
         if (getActivity() != null) getActivity().overridePendingTransition(0, 0);
     }
 

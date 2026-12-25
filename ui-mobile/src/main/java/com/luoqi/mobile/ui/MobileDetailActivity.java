@@ -143,6 +143,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private boolean previewResumeOnReturn = false;
     private long previewDuration = 0;
     private String previewProgressKey = "";
+    private String inheritPreviewProgressKey = "";
+    private long inheritPreviewProgress = 0;
 
     // 快搜
     private AlertDialog quickDialog;
@@ -434,6 +436,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         sourceViewModel.detailResult.observe(this, new Observer<AbsXml>() {
             @Override
             public void onChanged(AbsXml absXml) {
+                if (isFinishing()) return;
                 if (absXml != null && !TextUtils.isEmpty(absXml.sourceKey)
                         && !absXml.sourceKey.equals(sourceKey)
                         && !"push_fallback".equals(absXml.sourceKey)) {
@@ -453,6 +456,14 @@ public class MobileDetailActivity extends BaseMobileActivity {
                     loaded = true;
                     bindDetail();
                 } else {
+                    // 切换配置地址/线路后，站点 key 可能仍存在但影片 id 已失效：降级按片名搜索，避免直接报错
+                    String title = currentTitle();
+                    if (!TextUtils.isEmpty(title)) {
+                        MobileUi.toast(MobileDetailActivity.this, "原影片已失效，已为您搜索该影片");
+                        startActivity(MobileSearchActivity.createIntent(MobileDetailActivity.this, title));
+                        finish();
+                        return;
+                    }
                     showStatus("加载失败，请返回重试");
                 }
             }
@@ -753,7 +764,37 @@ public class MobileDetailActivity extends BaseMobileActivity {
         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_play);
         showPreviewPoster();
         previewProgressKey = sourceKey + vodInfo.id + vodInfo.playFlag + vodInfo.playIndex + vs.name;
+        inheritPreviewProgressIfNeeded();
         sourceViewModel.getPlay(sourceKey, vodInfo.playFlag, previewProgressKey, vs.url, "");
+    }
+
+    /** 详情页换线前记录当前预览进度。 */
+    private void capturePreviewInheritProgress() {
+        try {
+            long saved = loadPreviewProgress();
+            long cur = previewVideo == null ? 0 : Math.max(0, previewVideo.getCurrentPosition());
+            inheritPreviewProgressKey = previewProgressKey;
+            inheritPreviewProgress = Math.max(saved, cur);
+        } catch (Throwable ignored) {
+            inheritPreviewProgressKey = "";
+            inheritPreviewProgress = 0;
+        }
+    }
+
+    /** 详情页换线后把旧进度继承到新线路（新线路无进度时），与全屏播放页共用同一缓存。 */
+    private void inheritPreviewProgressIfNeeded() {
+        try {
+            if (TextUtils.isEmpty(inheritPreviewProgressKey) || TextUtils.isEmpty(previewProgressKey)
+                    || inheritPreviewProgressKey.equals(previewProgressKey) || inheritPreviewProgress <= 0) return;
+            Object target = CacheManager.getCache(MD5.string2MD5(previewProgressKey));
+            if (target == null) {
+                CacheManager.save(MD5.string2MD5(previewProgressKey), inheritPreviewProgress);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            inheritPreviewProgressKey = "";
+            inheritPreviewProgress = 0;
+        }
     }
 
     private void handlePreviewPlayResult(JSONObject info) {
@@ -1071,6 +1112,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         if (vodInfo == null || vodInfo.seriesFlags == null || position < 0 || position >= vodInfo.seriesFlags.size()) return;
         String newFlag = vodInfo.seriesFlags.get(position).name;
         if (newFlag == null || newFlag.equals(vodInfo.playFlag)) return;
+        capturePreviewInheritProgress();
         boolean wasStarted = previewStarted || previewAutoStart;
         String oldEpisodeName = null;
         List<VodInfo.VodSeries> oldList = vodInfo.seriesMap.get(vodInfo.playFlag);

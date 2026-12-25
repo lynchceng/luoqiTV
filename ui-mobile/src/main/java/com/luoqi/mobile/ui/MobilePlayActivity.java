@@ -134,6 +134,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private VodInfo vodInfo;
     private String sourceKey;
     private String progressKey;
+    private String inheritProgressKey = "";
+    private long inheritProgress = 0;
     private long durationMs = 0;
     private boolean userSeeking = false;
     private boolean released = false;
@@ -1168,10 +1170,44 @@ public class MobilePlayActivity extends BaseMobileActivity {
         seriesAdapter.setData(series, vodInfo.playIndex);
     }
 
+    /** 换线前记录当前播放进度（缓存与实时位置取较大值），供换线后继承到新线路。 */
+    private void captureInheritProgress() {
+        try {
+            long saved = 0;
+            if (!TextUtils.isEmpty(progressKey)) {
+                Object v = CacheManager.getCache(MD5.string2MD5(progressKey));
+                if (v instanceof Long) saved = (Long) v;
+            }
+            long cur = videoView == null ? 0 : Math.max(0, videoView.getCurrentPosition());
+            inheritProgressKey = progressKey;
+            inheritProgress = Math.max(saved, cur);
+        } catch (Throwable ignored) {
+            inheritProgressKey = "";
+            inheritProgress = 0;
+        }
+    }
+
+    /** 换线生成新 progressKey 后，若新线路无进度则继承旧线路进度，避免切换线路丢失播放进度。 */
+    private void inheritProgressIfNeeded() {
+        try {
+            if (TextUtils.isEmpty(inheritProgressKey) || TextUtils.isEmpty(progressKey)
+                    || inheritProgressKey.equals(progressKey) || inheritProgress <= 0) return;
+            Object target = CacheManager.getCache(MD5.string2MD5(progressKey));
+            if (target == null) {
+                CacheManager.save(MD5.string2MD5(progressKey), inheritProgress);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            inheritProgressKey = "";
+            inheritProgress = 0;
+        }
+    }
+
     private void switchFlag(int position) {
         if (vodInfo == null || vodInfo.seriesFlags == null || position < 0 || position >= vodInfo.seriesFlags.size()) return;
         String newFlag = vodInfo.seriesFlags.get(position).name;
         if (newFlag == null || newFlag.equals(vodInfo.playFlag)) return;
+        captureInheritProgress();
         String oldEpisodeName = null;
         List<VodInfo.VodSeries> oldList = vodInfo.seriesMap.get(vodInfo.playFlag);
         if (oldList != null && vodInfo.playIndex >= 0 && vodInfo.playIndex < oldList.size()) {
@@ -1212,6 +1248,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         vodInfo.playIndex = index;
         VodInfo.VodSeries vs = series.get(index);
         progressKey = sourceKey + vodInfo.id + vodInfo.playFlag + vodInfo.playIndex + vs.name;
+        inheritProgressIfNeeded();
         MobilePlayerShare.setContentKey(progressKey);
         vodInfo.playNote = vs.name;
         String name = vodInfo.name == null ? "" : vodInfo.name;
@@ -1332,44 +1369,23 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
     }
 
-    /** 根据片名与集数搜索弹幕，拿到弹幕 xml 地址后下载内容交给控制器。 */
+    /** 根据片名与集数搜索弹幕；内置接口返回 XML 内容、自定义接口可能返回 URL，统一交给 Parser 处理（与 TV 端一致）。 */
     private void searchDanmu(String name, String episode) {
         if (danmuController == null || TextUtils.isEmpty(name)) return;
+        final String progressKeyAtSearch = progressKey;
         com.github.tvbox.osc.api.DanmakuApi.search(name, episode,
                 new com.github.tvbox.osc.api.DanmakuApi.SearchCallback() {
                     @Override
-                    public void onFound(String url) {
-                        downloadDanmu(url);
+                    public void onFound(String result) {
+                        // 换集/换线后忽略迟到的弹幕结果，避免把上一集的弹幕加载到当前集
+                        if (!TextUtils.equals(progressKeyAtSearch, progressKey)) return;
+                        if (danmuController != null) danmuController.check(result);
                     }
 
                     @Override
                     public void onNotFound() {
                     }
                 });
-    }
-
-    private void downloadDanmu(final String url) {
-        if (TextUtils.isEmpty(url) || danmuController == null) return;
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    okhttp3.Request req = new okhttp3.Request.Builder().url(url).build();
-                    okhttp3.Response resp = new okhttp3.OkHttpClient().newCall(req).execute();
-                    final String xml = resp.body() == null ? "" : resp.body().string();
-                    resp.close();
-                    if (!TextUtils.isEmpty(xml)) {
-                        MobileUi.post(new Runnable() {
-                            @Override
-                            public void run() {
-                                if (danmuController != null) danmuController.check(xml);
-                            }
-                        });
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-        }).start();
     }
 
     private String extractUrl(Object raw) {
@@ -1914,6 +1930,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
 
         String nextFlag = findNextUntriedLine();
         if (!TextUtils.isEmpty(nextFlag)) {
+            captureInheritProgress();
             int nextIndex = findSameEpisodeIndex(curFlag, vodInfo.playIndex, nextFlag);
             vodInfo.playFlag = nextFlag;
             refreshFlags();
@@ -2046,9 +2063,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
             public void onChoice(int which) {
                 String flag = names.get(which);
                 if (vodInfo != null && !TextUtils.isEmpty(flag) && !flag.equals(vodInfo.playFlag)) {
+                    captureInheritProgress();
+                    String oldFlag = vodInfo.playFlag;
+                    int keepIndex = findSameEpisodeIndex(oldFlag, vodInfo.playIndex, flag);
                     vodInfo.playFlag = flag;
                     refreshFlags();
-                    playEpisode(0);
+                    playEpisode(keepIndex);
                     MobileUi.toast(MobilePlayActivity.this, "已切换到：" + flag);
                 }
             }
