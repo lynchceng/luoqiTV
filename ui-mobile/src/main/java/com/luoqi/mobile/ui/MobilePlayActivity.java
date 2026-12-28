@@ -1215,8 +1215,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
             inheritProgress = Math.max(saved, cur);
             List<VodInfo.VodSeries> series = vodInfo == null || vodInfo.seriesMap == null ? null
                     : vodInfo.seriesMap.get(vodInfo.playFlag);
+            long duration = 0;
+            try {
+                if (videoView != null) duration = videoView.getDuration();
+            } catch (Throwable ignored) {
+            }
             inheritAnchor = MobilePlayProgressSync.fromCurrent(series,
-                    vodInfo == null ? -1 : vodInfo.playIndex, inheritProgress);
+                    vodInfo == null ? -1 : vodInfo.playIndex, inheritProgress, duration);
         } catch (Throwable ignored) {
             inheritProgressKey = "";
             inheritProgress = 0;
@@ -1224,14 +1229,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
     }
 
-    /** 换线生成新 progressKey 后，仅在精确对应同一集且新线路无进度时继承旧线路进度。 */
+    /** 换线生成新 progressKey 后把当前进度继承到新线路（不要求清晰度/集名完全一致）。 */
     private void inheritProgressIfNeeded() {
         try {
             if (TextUtils.isEmpty(inheritProgressKey) || TextUtils.isEmpty(progressKey)
                     || inheritProgressKey.equals(progressKey) || inheritProgress <= 0) return;
-            List<VodInfo.VodSeries> series = vodInfo == null || vodInfo.seriesMap == null ? null
-                    : vodInfo.seriesMap.get(vodInfo.playFlag);
-            if (!MobilePlayProgressSync.isExactMatch(series, vodInfo.playIndex, inheritAnchor)) return;
             MobilePlayProgressSync.applyProgress(progressKey, inheritProgress);
         } catch (Throwable ignored) {
         } finally {
@@ -1250,7 +1252,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         List<VodInfo.VodSeries> newList = vodInfo.seriesMap.get(newFlag);
         if (newList == null || newList.isEmpty()) return;
         vodInfo.playFlag = newFlag;
-        int newIndex = MobilePlayProgressSync.findEpisodeIndex(newList, inheritAnchor, oldIndex);
+        int newIndex = MobilePlayProgressSync.findBestItemIndex(newList, inheritAnchor, oldIndex);
         refreshFlags();
         playEpisode(newIndex);
     }
@@ -1983,20 +1985,25 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
     }
 
-    /** 以归一化片名为 key 写入统一锚点，供换源/换线路时恢复集数与进度。 */
+    /** 以归一化片名为 key 写入统一锚点（播放项名称 + 位置比例 + 进度，不按内容类型分类）。 */
     private void saveUnifiedAnchor(long pos) {
         try {
             if (vodInfo == null || pos <= 0) return;
             List<VodInfo.VodSeries> series = vodInfo.seriesMap == null ? null
                     : vodInfo.seriesMap.get(vodInfo.playFlag);
-            String epName = "";
-            int total = 0;
+            String itemName = "";
+            int total = series == null ? 0 : series.size();
             if (series != null && vodInfo.playIndex >= 0 && vodInfo.playIndex < series.size()) {
-                epName = series.get(vodInfo.playIndex).name == null ? "" : series.get(vodInfo.playIndex).name;
-                total = series.size();
+                VodInfo.VodSeries item = series.get(vodInfo.playIndex);
+                itemName = item == null || item.name == null ? "" : item.name;
             }
-            MobilePlayProgressSync.save(vodInfo.name,
-                    MobilePlayProgressSync.extractEpisodeNumber(epName), epName, pos, total);
+            long duration = 0;
+            try {
+                if (videoView != null) duration = videoView.getDuration();
+            } catch (Throwable ignored) {
+            }
+            MobilePlayProgressSync.save(vodInfo.name, vodInfo.year, itemName,
+                    vodInfo.playIndex, total, pos, duration);
         } catch (Throwable ignored) {
         }
     }
@@ -2152,13 +2159,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
         return "";
     }
 
-    /** 自动换线时优先按集号、其次按归一化集名保留当前集数，匹配不到则退回同索引（越界则取首集）。 */
+    /** 自动换线时按播放项通用打分 + 位置比例兜底定位，不区分内容类型。 */
     private int findSameEpisodeIndex(String fromFlag, int fromIndex, String toFlag) {
         List<VodInfo.VodSeries> fromList = vodInfo.seriesMap == null ? null : vodInfo.seriesMap.get(fromFlag);
         List<VodInfo.VodSeries> toList = vodInfo.seriesMap == null ? null : vodInfo.seriesMap.get(toFlag);
         if (toList == null || toList.isEmpty()) return 0;
-        MobilePlayProgressSync.Anchor anchor = MobilePlayProgressSync.fromCurrent(fromList, fromIndex, 0);
-        return MobilePlayProgressSync.findEpisodeIndex(toList, anchor, fromIndex);
+        MobilePlayProgressSync.Anchor anchor = MobilePlayProgressSync.fromCurrent(fromList, fromIndex, 0, 0);
+        return MobilePlayProgressSync.findBestItemIndex(toList, anchor, fromIndex);
     }
 
     /** 播放失败自动换线：优先逐条尝试未试过的线路并保留集数，线路耗尽后切换一次播放器兜底。 */
