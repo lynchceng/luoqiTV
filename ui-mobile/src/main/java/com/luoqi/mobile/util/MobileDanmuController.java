@@ -1,5 +1,8 @@
 package com.luoqi.mobile.util;
 
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.View;
 
@@ -24,24 +27,53 @@ import master.flame.danmaku.ui.widget.DanmakuView;
 /**
  * 手机端弹幕控制器：复用 core 的 Parser / DanmakuView / DanmakuContext，
  * 与 TV 端 DanmuLoadController 行为一致（按顺序加载、分批追加、seek 重载）。
+ *
+ * 说明：手机端详情页预览与全屏播放页共用同一个 DanmakuView 与同一个控制器
+ * （由 MobilePlayerShare 持有并随播放器跨页面移动），因此全屏/退出全屏不会重建弹幕。
+ * 另外内置一个轻量看门狗：当播放器处于播放中而弹幕未准备/未启动时自动补一次准备与启动，
+ * 避免因页面切换、seek、播放器 release 等时序问题导致弹幕偶发不显示。
  */
 public class MobileDanmuController {
     public interface LoadCallback {
         void onFailed();
     }
 
+    /** 看门狗轮询间隔：发现弹幕未启动时补启动。 */
+    private static final long WATCHDOG_INTERVAL_MS = 400L;
+    /** 弹幕准备失败/被中断后的最小重试间隔，避免高频重复解析。 */
+    private static final long REPREPARE_MIN_INTERVAL_MS = 2000L;
+
     private final MyVideoView videoView;
     private final DanmakuView danmuView;
     private final DanmakuContext context;
     private final AtomicInteger seq = new AtomicInteger();
+    private final Handler watchdog = new Handler(Looper.getMainLooper());
     private ExecutorService executor;
     private String danmuText = "";
     private int startedSeq = -1;
     private boolean pendingPrepare;
+    /** 正在进行中的准备批次号（-1 表示没有进行中的准备），避免旧批次结束时误清新批次状态。 */
+    private int preparingSeq = -1;
+    /** 最近一次准备失败的批次号（看门狗不再对同一失败批次反复重试，避免重复下载）。 */
+    private int failedSeq = -1;
+    private long lastPrepareStartAt = 0L;
+    private boolean destroyed;
     private boolean temporarilyClosed;
     private LoadCallback loadCallback;
     private volatile int seekGeneration;
     private volatile long pendingSeekPosition = -1;
+
+    private final Runnable watchdogRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (destroyed) return;
+            try {
+                tick();
+            } catch (Throwable ignored) {
+            }
+            if (!destroyed) watchdog.postDelayed(this, WATCHDOG_INTERVAL_MS);
+        }
+    };
 
     public MobileDanmuController(MyVideoView videoView, DanmakuView danmuView) {
         this.videoView = videoView;
@@ -53,7 +85,7 @@ public class MobileDanmuController {
 
     /** 把本页弹幕视图绑定到共享播放器（跨页面移交播放器后，新页面需重新绑定自己的弹幕视图）。 */
     public void bind() {
-        if (videoView == null || danmuView == null) return;
+        if (destroyed || videoView == null || danmuView == null) return;
         videoView.setDanmuView(danmuView);
         videoView.setDanmuSeekListener(new MyVideoView.DanmuSeekListener() {
             @Override
@@ -85,6 +117,7 @@ public class MobileDanmuController {
                 .setScaleTextSize(DanmuHelper.getSizeScale());
         context.setDanmakuStyle(IDisplayer.DANMAKU_STYLE_STROKEN, 3).setDanmakuMargin(8);
         if (reload && !TextUtils.isEmpty(danmuText) && DanmuHelper.isOpen()) {
+            pendingPrepare = false;
             prepare(danmuText);
         }
     }
@@ -94,13 +127,24 @@ public class MobileDanmuController {
         return !TextUtils.isEmpty(danmuText);
     }
 
+    public String getDanmuText() {
+        return danmuText == null ? "" : danmuText;
+    }
+
     public void check(String danmu) {
-        DanmakuApi.cancel();
         loadCallback = null;
         seekGeneration++;
         pendingSeekPosition = -1;
         temporarilyClosed = false;
-        danmuText = TextUtils.isEmpty(danmu) ? "" : danmu.trim();
+        String next = TextUtils.isEmpty(danmu) ? "" : danmu.trim();
+        failedSeq = -1;
+        // 同一个弹幕源且已准备完成：不重复解析，直接确保已启动即可（切全屏/退全屏走这里，零重载）
+        if (!TextUtils.isEmpty(next) && TextUtils.equals(next, danmuText)
+                && danmuView != null && danmuView.isPrepared()) {
+            startIfReady();
+            return;
+        }
+        danmuText = next;
         releaseView();
         if (TextUtils.isEmpty(danmuText) || !DanmuHelper.isOpen()) {
             if (danmuView != null) danmuView.setVisibility(View.GONE);
@@ -109,6 +153,7 @@ public class MobileDanmuController {
         if (danmuView != null) danmuView.setVisibility(View.VISIBLE);
         if (!isVideoReady()) {
             pendingPrepare = true;
+            scheduleWatchdog();
             return;
         }
         prepare(danmuText);
@@ -119,14 +164,20 @@ public class MobileDanmuController {
         check(danmu);
     }
 
+    /**
+     * 播放器就绪/开始播放时调用：保证弹幕被准备并开始滚动。
+     * 若此前准备流程被中断（播放器 release、seek 等），这里会自动重新准备。
+     */
     public void startIfReady() {
-        if (pendingPrepare && !TextUtils.isEmpty(danmuText) && DanmuHelper.isOpen()
-                && videoView != null && videoView.isPlaying()) {
+        if (destroyed || videoView == null || danmuView == null || !DanmuHelper.isOpen()) return;
+        if (TextUtils.isEmpty(danmuText) || temporarilyClosed) return;
+        if (pendingPrepare || (!danmuView.isPrepared() && !isPreparing())) {
             pendingPrepare = false;
             prepare(danmuText);
             return;
         }
         startIfReady(seq.get());
+        scheduleWatchdog();
     }
 
     private void startIfReady(int current) {
@@ -162,8 +213,11 @@ public class MobileDanmuController {
         seekGeneration++;
         pendingSeekPosition = -1;
         startedSeq = -1;
+        preparingSeq = -1;
+        failedSeq = -1;
         releaseView();
         pendingPrepare = !TextUtils.isEmpty(danmuText) && DanmuHelper.isOpen();
+        scheduleWatchdog();
     }
 
     public void reset() {
@@ -173,6 +227,8 @@ public class MobileDanmuController {
         temporarilyClosed = false;
         danmuText = "";
         pendingPrepare = false;
+        preparingSeq = -1;
+        failedSeq = -1;
         loadCallback = null;
         seq.incrementAndGet();
         startedSeq = -1;
@@ -186,16 +242,19 @@ public class MobileDanmuController {
         pendingSeekPosition = -1;
         startedSeq = -1;
         pendingPrepare = false;
+        preparingSeq = -1;
+        failedSeq = -1;
         releaseView();
     }
 
-    /** 仅释放本页弹幕视图与线程（播放器已移交给其他页面时使用），不动播放器绑定与全局搜索。 */
+    /** 仅释放本页弹幕视图与线程（保留给旧调用方，共享弹幕视图模式下不再用于页面切换）。 */
     public void releaseLocal() {
         seq.incrementAndGet();
         seekGeneration++;
         pendingSeekPosition = -1;
         startedSeq = -1;
         pendingPrepare = false;
+        preparingSeq = -1;
         danmuText = "";
         loadCallback = null;
         try {
@@ -208,29 +267,13 @@ public class MobileDanmuController {
         }
     }
 
+    public boolean isDestroyed() {
+        return destroyed;
+    }
+
     public void destroy() {
-        // 播放器已被其他页面接管（例如全屏页返回详情页）：只释放本页弹幕视图与线程，
-        // 不清播放器绑定、不清 seek 监听、不取消全局弹幕搜索，避免影响接管页面正在加载的弹幕
-        boolean takenOver = videoView != null && danmuView != null
-                && videoView.getDanmuView() != null && videoView.getDanmuView() != danmuView;
-        if (takenOver) {
-            seq.incrementAndGet();
-            seekGeneration++;
-            pendingSeekPosition = -1;
-            startedSeq = -1;
-            pendingPrepare = false;
-            danmuText = "";
-            loadCallback = null;
-            try {
-                if (danmuView != null) danmuView.release();
-            } catch (Throwable ignored) {
-            }
-            if (executor != null) {
-                executor.shutdownNow();
-                executor = null;
-            }
-            return;
-        }
+        destroyed = true;
+        watchdog.removeCallbacksAndMessages(null);
         reset();
         if (videoView != null) videoView.setDanmuSeekListener(null);
         if (executor != null) {
@@ -244,68 +287,140 @@ public class MobileDanmuController {
         seekGeneration++;
         seq.incrementAndGet();
         startedSeq = -1;
-        if (DanmuHelper.isOpen() && !TextUtils.isEmpty(danmuText)) {
+        if (DanmuHelper.isOpen() && !TextUtils.isEmpty(danmuText) && !temporarilyClosed) {
             pendingPrepare = true;
             if (danmuView != null) danmuView.setVisibility(View.GONE);
+            if (videoView != null && videoView.isPlaying()) {
+                // 拖动/恢复进度后立即按新位置重新准备，不再依赖后续状态回调
+                startIfReady();
+                return;
+            }
+        }
+        scheduleWatchdog();
+    }
+
+    private void scheduleWatchdog() {
+        if (destroyed) return;
+        watchdog.removeCallbacks(watchdogRunnable);
+        watchdog.postDelayed(watchdogRunnable, WATCHDOG_INTERVAL_MS);
+    }
+
+    /**
+     * 看门狗：播放中且已开启弹幕、已拿到弹幕源时，确保弹幕处于"已准备并已启动"状态。
+     * 仅在异常时序（准备被中断 / seek 后未重启 / 页面切换丢失启动）时补一次，正常播放时直接跳过。
+     */
+    private void tick() {
+        if (destroyed || temporarilyClosed) return;
+        if (videoView == null || danmuView == null) return;
+        if (!DanmuHelper.isOpen() || TextUtils.isEmpty(danmuText)) return;
+        if (!videoView.isPlaying()) return;
+        if (pendingPrepare) {
+            pendingPrepare = false;
+            prepare(danmuText);
+            return;
+        }
+        if (!danmuView.isPrepared()) {
+            // 同一批次已确认失败（解析为空/异常）时不再反复重试，等下次 check/状态变化再试
+            if (failedSeq == seq.get()) return;
+            // 视图不可见或尚未布局（如封面占位、页面不可见）时先不重试，等布局后再准备
+            if (!danmuView.isShown() || danmuView.getWidth() <= 0) return;
+            long now = SystemClock.uptimeMillis();
+            if (!isPreparing() && now - lastPrepareStartAt > REPREPARE_MIN_INTERVAL_MS) {
+                prepare(danmuText);
+            }
+            return;
+        }
+        if (startedSeq != seq.get()) {
+            startIfReady(seq.get());
+        } else if (danmuView.isPaused()) {
+            danmuView.resume();
         }
     }
 
     private void prepare(final String source) {
-        if (TextUtils.isEmpty(source) || danmuView == null) return;
+        if (TextUtils.isEmpty(source) || danmuView == null || destroyed) return;
         pendingPrepare = false;
+        failedSeq = -1;
+        lastPrepareStartAt = SystemClock.uptimeMillis();
         final int current = seq.incrementAndGet();
+        preparingSeq = current;
         final int generation = seekGeneration;
         startedSeq = -1;
         if (executor == null || executor.isShutdown()) executor = Executors.newSingleThreadExecutor();
         final long initial = pendingSeekPosition >= 0 ? pendingSeekPosition
                 : videoView == null ? 0 : Math.max(videoView.getCurrentPosition(), videoView.getPlaybackPosition());
-        executor.execute(new Runnable() {
-            @Override
-            public void run() {
-                final Parser parser = new Parser(source, new Parser.CancelChecker() {
-                    @Override
-                    public boolean isCancelled() {
-                        return current != seq.get();
+        try {
+            executor.execute(new Runnable() {
+                @Override
+                public void run() {
+                    final Parser parser = new Parser(source, new Parser.CancelChecker() {
+                        @Override
+                        public boolean isCancelled() {
+                            return current != seq.get();
+                        }
+                    }, initial);
+                    if (current != seq.get()) {
+                        clearPreparing(current);
+                        return;
                     }
-                }, initial);
-                if (current != seq.get()) return;
-                final int count = parser.getDanmuCount();
-                danmuView.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (current != seq.get()) return;
-                        try {
-                            danmuView.release();
-                            if (videoView != null) videoView.setDanmuView(danmuView);
-                            if (count <= 0) {
-                                notifyFailed(current);
+                    final int count = parser.getDanmuCount();
+                    danmuView.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (current != seq.get()) {
+                                clearPreparing(current);
                                 return;
                             }
-                            danmuView.prepare(parser, context);
-                            if (loadCallback != null && current == seq.get()) loadCallback = null;
-                            danmuView.setVisibility(DanmuHelper.isOpen() ? View.VISIBLE : View.GONE);
-                            startIfReady(current);
-                            danmuView.postDelayed(new Runnable() {
-                                @Override
-                                public void run() {
-                                    startIfReady(current);
+                            try {
+                                danmuView.release();
+                                if (videoView != null) videoView.setDanmuView(danmuView);
+                                if (count <= 0) {
+                                    clearPreparing(current);
+                                    failedSeq = current;
+                                    notifyFailed(current);
+                                    return;
                                 }
-                            }, 300);
-                            danmuView.postDelayed(new Runnable() {
-                                @Override
-                                public void run() {
-                                    startIfReady(current);
-                                }
-                            }, 1000);
-                            appendRemaining(parser, current, generation);
-                        } catch (Throwable t) {
-                            danmuView.setVisibility(View.GONE);
-                            notifyFailed(current);
+                                danmuView.prepare(parser, context);
+                                clearPreparing(current);
+                                if (loadCallback != null && current == seq.get()) loadCallback = null;
+                                danmuView.setVisibility(DanmuHelper.isOpen() ? View.VISIBLE : View.GONE);
+                                startIfReady(current);
+                                danmuView.postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        startIfReady(current);
+                                    }
+                                }, 300);
+                                danmuView.postDelayed(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        startIfReady(current);
+                                    }
+                                }, 1000);
+                                appendRemaining(parser, current, generation);
+                            } catch (Throwable t) {
+                                clearPreparing(current);
+                                failedSeq = current;
+                                danmuView.setVisibility(View.GONE);
+                                notifyFailed(current);
+                            }
                         }
-                    }
-                });
-            }
-        });
+                    });
+                }
+            });
+        } catch (Throwable t) {
+            clearPreparing(current);
+            return;
+        }
+        scheduleWatchdog();
+    }
+
+    private boolean isPreparing() {
+        return preparingSeq == seq.get();
+    }
+
+    private void clearPreparing(int current) {
+        if (preparingSeq == current) preparingSeq = -1;
     }
 
     private void appendRemaining(final Parser parser, final int current, final int generation) {

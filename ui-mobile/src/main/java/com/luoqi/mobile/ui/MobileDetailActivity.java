@@ -216,7 +216,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         tvPreviewCur = findViewById(R.id.tv_preview_cur);
         tvPreviewTotal = findViewById(R.id.tv_preview_total);
         sbPreviewProgress = findViewById(R.id.sb_preview_progress);
-        danmuView = findViewById(R.id.danmu_view);
+        danmuView = MobilePlayerShare.getOrCreateDanmuView(this);
 
         ivPic = findViewById(R.id.iv_pic);
         tvName = findViewById(R.id.tv_name);
@@ -686,9 +686,9 @@ public class MobileDetailActivity extends BaseMobileActivity {
             }
         };
         previewVideo.addOnStateChangeListener(previewStateListener);
-        if (danmuView != null) {
-            danmuController = new MobileDanmuController(previewVideo, danmuView);
-        }
+        // 与全屏播放页共用同一个弹幕视图与控制器（随播放器跨页面移动），全屏/退全屏不重建弹幕
+        danmuController = MobilePlayerShare.getDanmuController(this);
+        if (danmuController != null) danmuController.bind();
     }
 
     /** 预览加载提示：仅在用户确实要播放且画面尚未真正出来时显示，避免黑屏或提示常驻。 */
@@ -707,7 +707,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         if (ivPreviewPoster != null) ivPreviewPoster.setVisibility(View.VISIBLE);
         if (previewVideo != null) previewVideo.setVisibility(View.GONE);
         if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
-        if (danmuView != null) danmuView.setVisibility(View.GONE);
+        MobilePlayerShare.setDanmuVisible(false);
     }
 
     private void showPreviewVideo() {
@@ -716,6 +716,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
         if (previewVideo == null) previewVideo = MobilePlayerShare.getOrCreate(this);
         if (previewVideo != null) {
             MobilePlayerShare.attach(previewContainer, previewVideo);
+            MobilePlayerShare.attachDanmu(previewContainer);
+            MobilePlayerShare.setDanmuVisible(true);
             previewVideo.setVisibility(View.VISIBLE);
         }
         updatePreviewLoading(previewVideo != null && previewVideo.isPlaying());
@@ -799,16 +801,26 @@ public class MobileDetailActivity extends BaseMobileActivity {
 
     /** 详情页预览加载弹幕：优先复用已命中的共享弹幕源，否则按片名+集数在线搜索。 */
     private void updatePreviewDanmu() {
+        // 共享弹幕控制器可能在全屏页离开时被统一销毁重建，这里按需重新获取
+        if (danmuController == null || danmuController.isDestroyed()) {
+            danmuController = MobilePlayerShare.getDanmuController(this);
+            if (danmuController != null) danmuController.bind();
+        }
         if (danmuController == null || vodInfo == null) return;
         if (!DanmuHelper.isOpen()) {
             danmuController.close();
+            MobilePlayerShare.setDanmuVisible(false);
             return;
         }
         String shared = MobilePlayerShare.getDanmuSource();
         if (!TextUtils.isEmpty(shared)) {
             danmuSearchKey = previewProgressKey;
-            // 已加载过同一弹幕源时不重复 check，避免每次 onResume 都重建弹幕视图
-            if (!danmuController.hasDanmu()) danmuController.check(shared);
+            // 已加载过同一弹幕源时不重复解析，只确保处于启动状态（全屏返回时弹幕原样继续，零重载）
+            if (!danmuController.hasDanmu()) {
+                danmuController.check(shared);
+            } else {
+                danmuController.startIfReady();
+            }
             return;
         }
         if (!TextUtils.isEmpty(danmuSearchKey) && TextUtils.equals(danmuSearchKey, previewProgressKey)) return;
@@ -833,6 +845,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
 
                     @Override
                     public void onNotFound() {
+                        // 搜索失败时清掉去重标记，下次进入/恢复时还能重试
+                        if (TextUtils.equals(keyAtSearch, previewProgressKey)) danmuSearchKey = "";
                     }
                 });
     }
@@ -1315,10 +1329,12 @@ public class MobileDetailActivity extends BaseMobileActivity {
             ivPreviewPoster.setVisibility(View.VISIBLE);
         }
         MobilePlayerShare.attach(previewContainer, previewVideo);
+        MobilePlayerShare.attachDanmu(previewContainer);
+        MobilePlayerShare.setDanmuVisible(true);
         MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_DETAIL);
         MobilePlayerShare.setHandingOff(false);
-        // 播放器交还详情页后，把本页弹幕视图重新绑定到共享播放器（全屏页销毁时会跳过清理）
-        if (danmuController != null) danmuController.bind();
+        // 播放器交还详情页后，把共享弹幕视图重新绑定到共享播放器
+        if (danmuController != null && !danmuController.isDestroyed()) danmuController.bind();
         if (TextUtils.isEmpty(previewUrl)) {
             previewUrl = MobilePlayerShare.getCurrentUrl();
             previewHeaders = MobilePlayerShare.getCurrentHeaders();
@@ -1757,6 +1773,9 @@ public class MobileDetailActivity extends BaseMobileActivity {
                 }
             }
             updateCollectText();
+            if (danmuController == null || danmuController.isDestroyed()) {
+                danmuController = MobilePlayerShare.getDanmuController(this);
+            }
             if (danmuController != null) danmuController.bind();
             // 先按当前剧集刷新进度 key，保证全屏页换集/换线后返回也能直接接管播放器，而不是重新解析
             String currentKey = buildPreviewProgressKey();
@@ -1818,11 +1837,10 @@ public class MobileDetailActivity extends BaseMobileActivity {
         }
         boolean handedToPlayer = (handingToPlayer || MobilePlayerShare.isHandingOff())
                 && MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner());
-        if (danmuController != null) {
-            if (handedToPlayer) danmuController.releaseLocal();
-            else danmuController.destroy();
-            danmuController = null;
-        }
+        // 弹幕控制器与弹幕视图由 MobilePlayerShare 统一持有：交给全屏页时继续复用，
+        // 真正离开影片时由 MobilePlayerShare.release() 统一销毁
+        danmuController = null;
+        danmuView = null;
         if (!handedToPlayer && previewVideo != null && MobilePlayerShare.peek() == previewVideo) {
             MobilePlayerShare.detach(previewVideo);
             MobilePlayerShare.release();

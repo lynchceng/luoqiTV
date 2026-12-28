@@ -12,6 +12,7 @@ import com.github.tvbox.osc.util.HawkConfig;
 
 import java.util.HashMap;
 
+import master.flame.danmaku.ui.widget.DanmakuView;
 import xyz.doikki.videoplayer.player.VideoView;
 
 /**
@@ -39,6 +40,13 @@ public final class MobilePlayerShare {
     private static HashMap<String, String> currentHeaders;
     /** 当前剧集已命中的弹幕源（详情页预览 ↔ 全屏页共享，避免每次切换页面都重新搜索弹幕）。 */
     private static String danmuSource = "";
+    /**
+     * 共享弹幕视图与控制器：与播放器一样在全屏/退出全屏时整体搬到新页面，
+     * 弹幕不重建、不重新解析、不重新搜索，切全屏/退全屏对弹幕完全无感。
+     */
+    private static DanmakuView danmuView;
+    private static MobileDanmuController danmuController;
+    private static boolean danmuHiddenByPage = false;
 
     private MobilePlayerShare() {
     }
@@ -107,6 +115,96 @@ public final class MobilePlayerShare {
         }
     }
 
+    /** 共享弹幕视图（首次调用时创建，与播放器同生命周期）。 */
+    public static DanmakuView getOrCreateDanmuView(Context context) {
+        if (danmuView == null) {
+            Context ctx = context != null ? context : App.getInstance();
+            try {
+                danmuView = new DanmakuView(ctx);
+            } catch (Throwable t) {
+                return null;
+            }
+            danmuView.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        return danmuView;
+    }
+
+    public static DanmakuView peekDanmuView() {
+        return danmuView;
+    }
+
+    /** 共享弹幕控制器（首次调用时创建）：与播放器、共享弹幕视图一一对应。 */
+    public static MobileDanmuController getDanmuController(Context context) {
+        MyVideoView p = getOrCreate(context);
+        DanmakuView dv = getOrCreateDanmuView(context);
+        if (p == null || dv == null) return null;
+        if (danmuController == null || danmuController.isDestroyed()) {
+            try {
+                danmuController = new MobileDanmuController(p, dv);
+            } catch (Throwable t) {
+                return null;
+            }
+        }
+        return danmuController;
+    }
+
+    public static MobileDanmuController peekDanmuController() {
+        return danmuController;
+    }
+
+    /**
+     * 把共享弹幕视图挂到容器内播放器之上（紧跟播放器层级），跨页面移动不重建、不重载弹幕。
+     * 弹幕层始终位于播放器之上、字幕与控件之下，避免被视频画面遮挡。
+     */
+    public static void attachDanmu(ViewGroup container) {
+        if (container == null || danmuView == null) return;
+        ViewParent parent = danmuView.getParent();
+        if (parent instanceof ViewGroup && parent != container) {
+            try {
+                ((ViewGroup) parent).removeView(danmuView);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (danmuView.getParent() == null) {
+            int index = 0;
+            if (player != null && player.getParent() == container) {
+                index = Math.min(container.indexOfChild(player) + 1, container.getChildCount());
+            }
+            try {
+                container.addView(danmuView, index);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (!danmuHiddenByPage) danmuView.setVisibility(View.VISIBLE);
+    }
+
+    /** 页面级隐藏/显示共享弹幕（例如详情页展示封面图时隐藏），不改变弹幕加载状态。 */
+    public static void setDanmuVisible(boolean visible) {
+        danmuHiddenByPage = !visible;
+        if (danmuView != null) {
+            if (visible) {
+                MobileDanmuController c = danmuController;
+                boolean has = c != null && c.hasDanmu();
+                danmuView.setVisibility(has ? View.VISIBLE : View.GONE);
+            } else {
+                danmuView.setVisibility(View.GONE);
+            }
+        }
+    }
+
+    /** 仅从容器移除共享弹幕视图（不释放），用于页面销毁时清理。 */
+    public static void detachDanmu() {
+        if (danmuView == null) return;
+        ViewParent parent = danmuView.getParent();
+        if (parent instanceof ViewGroup) {
+            try {
+                ((ViewGroup) parent).removeView(danmuView);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     public static String getContentKey() {
         return contentKey;
     }
@@ -169,6 +267,22 @@ public final class MobilePlayerShare {
 
     /** 彻底释放共享播放器（离开影片 / 离开直播页时调用）。 */
     public static void release() {
+        if (danmuController != null) {
+            try {
+                danmuController.destroy();
+            } catch (Throwable ignored) {
+            }
+            danmuController = null;
+        }
+        if (danmuView != null) {
+            detachDanmu();
+            try {
+                danmuView.release();
+            } catch (Throwable ignored) {
+            }
+            danmuView = null;
+        }
+        danmuHiddenByPage = false;
         if (player != null) {
             try {
                 player.release();
