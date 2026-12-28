@@ -453,6 +453,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
         // 共享弹幕视图跟随播放器一起挂载：从详情页进入全屏时直接搬过来，不重建、不重载弹幕
         MobilePlayerShare.getOrCreateDanmuView(this);
         MobilePlayerShare.attachDanmu(playerContainer);
+        // 全屏页始终允许显示弹幕（详情页可能因封面占位把共享弹幕层隐藏过，这里必须恢复）
+        MobilePlayerShare.setDanmuVisible(true);
         panelEpisodes = findViewById(R.id.panel_episodes);
         playerTop = findViewById(R.id.player_top);
         playerBottom = findViewById(R.id.player_bottom);
@@ -1353,9 +1355,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
             if (!TextUtils.isEmpty(subs)) pendingSubtUrl = subs;
         }
 
-        // 弹幕：优先用接口返回的 danmaku 文本，否则按片名+集数在线搜索
+        // 弹幕：优先用接口返回的 danmaku 文本，否则按片名+集数在线搜索。
+        // 注意：必须等 startPlay() 内部的 videoView.release() 执行完之后再处理，
+        // 否则首次 prepare 出来的弹幕视图会被紧随其后的 release() 直接销毁。
         String danmaku = info.optString("danmaku", "");
-        updateDanmuSearchInfo(danmaku);
 
         String direct = playUrl + url;
         if (parse || jx) {
@@ -1364,9 +1367,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
             } else {
                 startWebParse(direct, headers);
             }
+            updateDanmuSearchInfo(danmaku);
             return;
         }
         startPlay(direct, headers);
+        updateDanmuSearchInfo(danmaku);
     }
 
     private String pendingSubtUrl = "";
@@ -1405,28 +1410,14 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 danmuController.startIfReady();
             }
         } else {
-            searchDanmu(pendingDanmuName, pendingDanmuEpisode);
+            danmuController.requestDanmuSource(pendingDanmuName, pendingDanmuEpisode, progressKey);
         }
     }
 
-    /** 根据片名与集数搜索弹幕；内置接口返回 XML 内容、自定义接口可能返回 URL，统一交给 Parser 处理（与 TV 端一致）。 */
+    /** 根据片名与集数搜索弹幕：统一交给共享控制器（内部去重、超时重试，避免与详情页互相取消）。 */
     private void searchDanmu(String name, String episode) {
-        if (danmuController == null || TextUtils.isEmpty(name)) return;
-        final String progressKeyAtSearch = progressKey;
-        com.github.tvbox.osc.api.DanmakuApi.search(name, episode,
-                new com.github.tvbox.osc.api.DanmakuApi.SearchCallback() {
-                    @Override
-                    public void onFound(String result) {
-                        // 换集/换线后忽略迟到的弹幕结果，避免把上一集的弹幕加载到当前集
-                        if (!TextUtils.equals(progressKeyAtSearch, progressKey)) return;
-                        MobilePlayerShare.setDanmuSource(result);
-                        if (danmuController != null) danmuController.check(result);
-                    }
-
-                    @Override
-                    public void onNotFound() {
-                    }
-                });
+        if (danmuController == null) return;
+        danmuController.requestDanmuSource(name, episode, progressKey);
     }
 
     private String extractUrl(Object raw) {
@@ -2025,6 +2016,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
         updatePlayIcon(videoView != null && isPlaybackActive());
         if (danmuView != null && danmuView.isPrepared()) danmuView.resume();
+        // 回到前台后兜底：若弹幕源已就绪但视图未准备/未启动，交给控制器自愈
+        if (danmuController != null && !danmuController.isDestroyed()) danmuController.startIfReady();
         if (subtitleView != null) subtitleView.resume();
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }

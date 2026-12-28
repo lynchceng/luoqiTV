@@ -104,7 +104,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
     // 预览弹幕：开启弹幕且存在弹幕源时，详情页预览同样加载显示
     private DanmakuView danmuView;
     private MobileDanmuController danmuController;
-    private String danmuSearchKey = "";
+    /** 当前页面是否在前台（用于弹幕设置/刷新事件的过滤，避免后台重复处理）。 */
+    private boolean activityResumed = false;
 
     // 内容区
     private ImageView ivPic;
@@ -783,7 +784,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
         if (!TextUtils.equals(oldPreviewKey, previewProgressKey)) {
             // 换集/换线：清空上一集弹幕源并重置弹幕控制器，等播放地址返回后重新搜索
             MobilePlayerShare.setDanmuSource("");
-            danmuSearchKey = "";
             if (danmuController != null) danmuController.reset();
         }
         inheritPreviewProgressIfNeeded();
@@ -799,7 +799,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         return sourceKey + vodInfo.id + vodInfo.playFlag + vodInfo.playIndex + vs.name;
     }
 
-    /** 详情页预览加载弹幕：优先复用已命中的共享弹幕源，否则按片名+集数在线搜索。 */
+    /** 详情页预览加载弹幕：优先复用已命中的共享弹幕源，否则按片名+集数在线搜索（搜索统一交给控制器）。 */
     private void updatePreviewDanmu() {
         // 共享弹幕控制器可能在全屏页离开时被统一销毁重建，这里按需重新获取
         if (danmuController == null || danmuController.isDestroyed()) {
@@ -814,7 +814,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
         }
         String shared = MobilePlayerShare.getDanmuSource();
         if (!TextUtils.isEmpty(shared)) {
-            danmuSearchKey = previewProgressKey;
             // 已加载过同一弹幕源时不重复解析，只确保处于启动状态（全屏返回时弹幕原样继续，零重载）
             if (!danmuController.hasDanmu()) {
                 danmuController.check(shared);
@@ -823,32 +822,14 @@ public class MobileDetailActivity extends BaseMobileActivity {
             }
             return;
         }
-        if (!TextUtils.isEmpty(danmuSearchKey) && TextUtils.equals(danmuSearchKey, previewProgressKey)) return;
-        String name = TextUtils.isEmpty(vodInfo.name) ? "" : vodInfo.name;
+        String name = currentTitle();
         if (TextUtils.isEmpty(name)) return;
         String episode = "";
         List<VodInfo.VodSeries> series = vodInfo.seriesMap == null ? null : vodInfo.seriesMap.get(vodInfo.playFlag);
         if (series != null && vodInfo.playIndex >= 0 && vodInfo.playIndex < series.size()) {
             episode = series.get(vodInfo.playIndex).name == null ? "" : series.get(vodInfo.playIndex).name;
         }
-        final String keyAtSearch = previewProgressKey;
-        danmuSearchKey = previewProgressKey;
-        com.github.tvbox.osc.api.DanmakuApi.search(name, episode,
-                new com.github.tvbox.osc.api.DanmakuApi.SearchCallback() {
-                    @Override
-                    public void onFound(String result) {
-                        // 换集/换线后忽略迟到的弹幕结果
-                        if (!TextUtils.equals(keyAtSearch, previewProgressKey)) return;
-                        MobilePlayerShare.setDanmuSource(result);
-                        if (danmuController != null) danmuController.check(result);
-                    }
-
-                    @Override
-                    public void onNotFound() {
-                        // 搜索失败时清掉去重标记，下次进入/恢复时还能重试
-                        if (TextUtils.equals(keyAtSearch, previewProgressKey)) danmuSearchKey = "";
-                    }
-                });
+        danmuController.requestDanmuSource(name, episode, previewProgressKey);
     }
 
     /** 详情页换线前记录当前预览进度。 */
@@ -888,6 +869,11 @@ public class MobileDetailActivity extends BaseMobileActivity {
         if (!TextUtils.isEmpty(msg)) {
             return;
         }
+        // 接口返回的弹幕文本（部分 Spider/接口会返回）：优先作为本集弹幕源
+        String danmaku = info.optString("danmaku", "").trim();
+        if (!TextUtils.isEmpty(danmaku)) {
+            MobilePlayerShare.setDanmuSource(danmaku);
+        }
         boolean parse = "1".equals(info.optString("parse", "1"));
         boolean jx = "1".equals(info.optString("jx", "0"));
         String playUrl = info.optString("playUrl", "");
@@ -895,9 +881,10 @@ public class MobileDetailActivity extends BaseMobileActivity {
         if (TextUtils.isEmpty(url)) return;
         String direct = playUrl + url;
         if ((parse || jx) && !DefaultConfig.isVideoFormat(direct)) {
-            // 需要网页嗅探解析：预览不处理，由全屏播放页完成解析
+            // 需要网页嗅探解析：预览不处理，由全屏播放页完成解析；弹幕仍按片名+集数提前搜索并共享给全屏页
             previewNeedsParse = true;
             tvPreviewResolution.setText("[点击全屏播放]");
+            updatePreviewDanmu();
             return;
         }
         previewUrl = direct;
@@ -1738,9 +1725,37 @@ public class MobileDetailActivity extends BaseMobileActivity {
 
     /* ==================== 生命周期 ==================== */
 
+    /** 设置页弹幕开关/参数变更、远程弹幕刷新：实时作用到当前预览（与全屏播放页行为一致）。 */
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onDanmuRefreshEvent(RefreshEvent event) {
+        if (event == null || !activityResumed) return;
+        if (event.type == RefreshEvent.TYPE_SET_DANMU_SETTINGS) {
+            if (danmuController == null || danmuController.isDestroyed()) {
+                danmuController = MobilePlayerShare.getDanmuController(this);
+                if (danmuController != null) danmuController.bind();
+            }
+            boolean reload = event.obj instanceof Boolean && (Boolean) event.obj;
+            if (danmuController != null) danmuController.applySettings(reload);
+            if (DanmuHelper.isOpen()) {
+                MobilePlayerShare.setDanmuVisible(previewVideo != null && previewVideo.getVisibility() == View.VISIBLE);
+                updatePreviewDanmu();
+            } else {
+                MobilePlayerShare.setDanmuVisible(false);
+            }
+        } else if (event.type == RefreshEvent.TYPE_DANMU_REFRESH) {
+            String path = event.obj instanceof String ? (String) event.obj : "";
+            if (danmuController != null && !TextUtils.isEmpty(path)) {
+                danmuController.check(path);
+            } else {
+                updatePreviewDanmu();
+            }
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        activityResumed = true;
         if (previewVideo != null && previewStateListener != null) {
             previewVideo.removeOnStateChangeListener(previewStateListener);
             previewVideo.addOnStateChangeListener(previewStateListener);
@@ -1804,6 +1819,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        activityResumed = false;
         boolean handing = handingToPlayer;
         previewResumeOnReturn = previewVideo != null && previewVideo.isPlaying();
         // 离开详情页（含进入全屏播放）前保存预览进度，供全屏播放页续播

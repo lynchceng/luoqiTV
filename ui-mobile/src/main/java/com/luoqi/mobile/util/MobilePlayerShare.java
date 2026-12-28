@@ -176,20 +176,29 @@ public final class MobilePlayerShare {
             } catch (Throwable ignored) {
             }
         }
-        if (!danmuHiddenByPage) danmuView.setVisibility(View.VISIBLE);
+        if (!danmuHiddenByPage) {
+            // 交给控制器按"开关 + 是否已有弹幕源"决定可见性，避免空弹幕时遮住封面
+            if (danmuController != null) {
+                danmuController.setPageHidden(false);
+            } else {
+                danmuView.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
+    /** 当前页面是否允许显示弹幕（详情页展示封面占位时为 false）。 */
+    public static boolean isDanmuPageVisible() {
+        return !danmuHiddenByPage;
     }
 
     /** 页面级隐藏/显示共享弹幕（例如详情页展示封面图时隐藏），不改变弹幕加载状态。 */
     public static void setDanmuVisible(boolean visible) {
         danmuHiddenByPage = !visible;
-        if (danmuView != null) {
-            if (visible) {
-                MobileDanmuController c = danmuController;
-                boolean has = c != null && c.hasDanmu();
-                danmuView.setVisibility(has ? View.VISIBLE : View.GONE);
-            } else {
-                danmuView.setVisibility(View.GONE);
-            }
+        MobileDanmuController c = danmuController;
+        if (c != null) {
+            c.setPageHidden(!visible);
+        } else if (danmuView != null) {
+            danmuView.setVisibility(visible ? View.VISIBLE : View.GONE);
         }
     }
 

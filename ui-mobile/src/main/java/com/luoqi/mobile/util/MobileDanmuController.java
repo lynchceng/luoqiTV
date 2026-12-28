@@ -30,18 +30,32 @@ import master.flame.danmaku.ui.widget.DanmakuView;
  *
  * 说明：手机端详情页预览与全屏播放页共用同一个 DanmakuView 与同一个控制器
  * （由 MobilePlayerShare 持有并随播放器跨页面移动），因此全屏/退出全屏不会重建弹幕。
- * 另外内置一个轻量看门狗：当播放器处于播放中而弹幕未准备/未启动时自动补一次准备与启动，
- * 避免因页面切换、seek、播放器 release 等时序问题导致弹幕偶发不显示。
+ *
+ * 弹幕源获取（在线搜索）也统一收口到这里：
+ * - 详情页预览、全屏播放页、切换内核、换集都只调用 requestDanmuSource()，不会互相打断搜索；
+ * - 搜索被取消/超时/无回调时，看门狗会自动重试（有次数上限），不会出现"一次失败永久不再搜索"；
+ * - 播放器 release 会销毁已准备的 DanmakuView，看门狗发现"控制器有源但视图未准备"会自动重新 prepare；
+ * - 页面级隐藏（封面占位）通过 setPageHidden 控制，不影响加载状态。
  */
 public class MobileDanmuController {
     public interface LoadCallback {
         void onFailed();
     }
 
-    /** 看门狗轮询间隔：发现弹幕未启动时补启动。 */
+    /** 看门狗轮询间隔：发现弹幕未启动/未准备/搜索丢失时自动补一次。 */
     private static final long WATCHDOG_INTERVAL_MS = 400L;
     /** 弹幕准备失败/被中断后的最小重试间隔，避免高频重复解析。 */
     private static final long REPREPARE_MIN_INTERVAL_MS = 2000L;
+    /** 同一次弹幕源连续准备失败（解析为空/异常）的最大自动重试次数。 */
+    private static final int MAX_PREPARE_RETRY = 3;
+    /** 在线搜索超时时间：内置接口单次请求最长 20s 且带重试，这里只作为"回调丢失"的最后兜底。 */
+    private static final long SEARCH_TIMEOUT_MS = 25000L;
+    /** 同一集最多自动发起几次在线搜索。 */
+    private static final int MAX_SEARCH_ATTEMPTS = 3;
+    /** 搜索重试最小间隔。 */
+    private static final long SEARCH_RETRY_MIN_INTERVAL_MS = 1500L;
+    /** 自动重试用尽后的冷却时间：超过后再次被主动请求时允许重新搜索。 */
+    private static final long SEARCH_COOLDOWN_MS = 10000L;
 
     private final MyVideoView videoView;
     private final DanmakuView danmuView;
@@ -54,14 +68,24 @@ public class MobileDanmuController {
     private boolean pendingPrepare;
     /** 正在进行中的准备批次号（-1 表示没有进行中的准备），避免旧批次结束时误清新批次状态。 */
     private int preparingSeq = -1;
-    /** 最近一次准备失败的批次号（看门狗不再对同一失败批次反复重试，避免重复下载）。 */
-    private int failedSeq = -1;
+    /** 同一次弹幕源连续准备失败的次数（达到上限后看门狗不再自动重试，等新的 check/搜索）。 */
+    private int failedCount = 0;
     private long lastPrepareStartAt = 0L;
     private boolean destroyed;
     private boolean temporarilyClosed;
     private LoadCallback loadCallback;
     private volatile int seekGeneration;
     private volatile long pendingSeekPosition = -1;
+
+    // 在线搜索状态（统一收口，避免多个入口互相取消）
+    private String searchName = "";
+    private String searchEpisode = "";
+    private String searchKey = "";
+    private boolean searching = false;
+    private long searchStartedAt = 0L;
+    private int searchAttempts = 0;
+    /** 页面级隐藏（如详情页展示封面占位）：只影响可见性，不影响加载。 */
+    private boolean pageHidden = false;
 
     private final Runnable watchdogRunnable = new Runnable() {
         @Override
@@ -118,6 +142,7 @@ public class MobileDanmuController {
         context.setDanmakuStyle(IDisplayer.DANMAKU_STYLE_STROKEN, 3).setDanmakuMargin(8);
         if (reload && !TextUtils.isEmpty(danmuText) && DanmuHelper.isOpen()) {
             pendingPrepare = false;
+            failedCount = 0;
             prepare(danmuText);
         }
     }
@@ -131,13 +156,25 @@ public class MobileDanmuController {
         return danmuText == null ? "" : danmuText;
     }
 
+    /** 页面级显示/隐藏（封面占位时隐藏），不影响弹幕加载与搜索。 */
+    public void setPageHidden(boolean hidden) {
+        pageHidden = hidden;
+        if (hidden) {
+            if (danmuView != null) danmuView.setVisibility(View.GONE);
+        } else {
+            applyVisibility();
+            // 页面恢复显示弹幕后立即兜底一次：未准备则重新准备，已准备则尝试启动
+            if (!destroyed && danmuView != null && danmuView.getParent() != null) startIfReady();
+        }
+    }
+
     public void check(String danmu) {
         loadCallback = null;
         seekGeneration++;
         pendingSeekPosition = -1;
         temporarilyClosed = false;
         String next = TextUtils.isEmpty(danmu) ? "" : danmu.trim();
-        failedSeq = -1;
+        failedCount = 0;
         // 同一个弹幕源且已准备完成：不重复解析，直接确保已启动即可（切全屏/退全屏走这里，零重载）
         if (!TextUtils.isEmpty(next) && TextUtils.equals(next, danmuText)
                 && danmuView != null && danmuView.isPrepared()) {
@@ -147,10 +184,10 @@ public class MobileDanmuController {
         danmuText = next;
         releaseView();
         if (TextUtils.isEmpty(danmuText) || !DanmuHelper.isOpen()) {
-            if (danmuView != null) danmuView.setVisibility(View.GONE);
+            applyVisibility();
             return;
         }
-        if (danmuView != null) danmuView.setVisibility(View.VISIBLE);
+        applyVisibility();
         if (!isVideoReady()) {
             pendingPrepare = true;
             scheduleWatchdog();
@@ -162,6 +199,85 @@ public class MobileDanmuController {
     public void check(String danmu, LoadCallback callback) {
         loadCallback = callback;
         check(danmu);
+    }
+
+    /**
+     * 请求获取弹幕源：已加载则直接确保准备/启动；未加载则按片名+集数在线搜索。
+     * 详情页预览、全屏播放页、切换内核、换集都只走这一个入口，避免多个入口互相取消搜索。
+     * 搜索由看门狗兜底重试（超时/被取消/无回调都会自动补搜），同一集最多自动尝试数次。
+     */
+    public void requestDanmuSource(String name, String episode, String key) {
+        if (destroyed) return;
+        String n = name == null ? "" : name.trim();
+        if (TextUtils.isEmpty(n)) return;
+        String k = key == null ? "" : key;
+        long now = SystemClock.uptimeMillis();
+        if (!TextUtils.equals(k, searchKey)) {
+            searchKey = k;
+            searchAttempts = 0;
+            searching = false;
+        } else if (searchAttempts >= MAX_SEARCH_ATTEMPTS && now - searchStartedAt > SEARCH_COOLDOWN_MS) {
+            // 同一集自动重试次数用尽后进入冷却；页面再次主动请求（如进入全屏/切换内核/手动开启弹幕）时允许重新尝试
+            searchAttempts = 0;
+            searching = false;
+        }
+        searchName = n;
+        searchEpisode = episode == null ? "" : episode.trim();
+        if (!TextUtils.isEmpty(danmuText)) {
+            // 已有弹幕源：只需确保准备/启动，不再重复搜索
+            startIfReady();
+            return;
+        }
+        if (searching && now - searchStartedAt < SEARCH_TIMEOUT_MS) {
+            scheduleWatchdog();
+            return;
+        }
+        if (searchAttempts >= MAX_SEARCH_ATTEMPTS) return;
+        if (searchAttempts > 0 && now - searchStartedAt < SEARCH_RETRY_MIN_INTERVAL_MS) {
+            scheduleWatchdog();
+            return;
+        }
+        startSearch();
+    }
+
+    private void startSearch() {
+        if (destroyed || TextUtils.isEmpty(searchName)) return;
+        searching = true;
+        searchStartedAt = SystemClock.uptimeMillis();
+        searchAttempts++;
+        final String keyAtSearch = searchKey;
+        DanmakuApi.search(searchName, searchEpisode, new DanmakuApi.SearchCallback() {
+            @Override
+            public void onFound(String result) {
+                if (destroyed) return;
+                if (!TextUtils.equals(keyAtSearch, searchKey)) return;
+                searching = false;
+                searchAttempts = 0;
+                if (TextUtils.isEmpty(result)) return;
+                MobilePlayerShare.setDanmuSource(result);
+                check(result);
+            }
+
+            @Override
+            public void onNotFound() {
+                if (destroyed) return;
+                if (!TextUtils.equals(keyAtSearch, searchKey)) return;
+                searching = false;
+            }
+        });
+        scheduleWatchdog();
+    }
+
+    /** 搜索兜底：搜索中但已超时、或未在搜索且还有重试机会时，自动重新发起。 */
+    private void maybeRetrySearch() {
+        if (destroyed || TextUtils.isEmpty(searchName)) return;
+        if (!DanmuHelper.isOpen() || temporarilyClosed) return;
+        if (searchAttempts >= MAX_SEARCH_ATTEMPTS) return;
+        long now = SystemClock.uptimeMillis();
+        if (searching && now - searchStartedAt < SEARCH_TIMEOUT_MS) return;
+        if (searchAttempts > 0 && now - searchStartedAt < SEARCH_RETRY_MIN_INTERVAL_MS) return;
+        if (searching) searching = false;
+        startSearch();
     }
 
     /**
@@ -182,9 +298,9 @@ public class MobileDanmuController {
 
     private void startIfReady(int current) {
         if (current != seq.get() || current == startedSeq || videoView == null || !videoView.isPlaying()
-                || danmuView == null || !danmuView.isPrepared() || !DanmuHelper.isOpen()) return;
+                || danmuView == null || !danmuView.isPrepared() || !DanmuHelper.isOpen() || pageHidden) return;
         long position = videoView.getCurrentPosition();
-        danmuView.setVisibility(View.VISIBLE);
+        applyVisibility();
         danmuView.seekTo(position);
         danmuView.start(position);
         startedSeq = current;
@@ -214,7 +330,9 @@ public class MobileDanmuController {
         pendingSeekPosition = -1;
         startedSeq = -1;
         preparingSeq = -1;
-        failedSeq = -1;
+        failedCount = 0;
+        searching = false;
+        searchAttempts = 0;
         releaseView();
         pendingPrepare = !TextUtils.isEmpty(danmuText) && DanmuHelper.isOpen();
         scheduleWatchdog();
@@ -228,8 +346,13 @@ public class MobileDanmuController {
         danmuText = "";
         pendingPrepare = false;
         preparingSeq = -1;
-        failedSeq = -1;
+        failedCount = 0;
         loadCallback = null;
+        searching = false;
+        searchAttempts = 0;
+        searchKey = "";
+        searchName = "";
+        searchEpisode = "";
         seq.incrementAndGet();
         startedSeq = -1;
         releaseView();
@@ -243,7 +366,8 @@ public class MobileDanmuController {
         startedSeq = -1;
         pendingPrepare = false;
         preparingSeq = -1;
-        failedSeq = -1;
+        failedCount = 0;
+        searching = false;
         releaseView();
     }
 
@@ -306,30 +430,36 @@ public class MobileDanmuController {
     }
 
     /**
-     * 看门狗：播放中且已开启弹幕、已拿到弹幕源时，确保弹幕处于"已准备并已启动"状态。
-     * 仅在异常时序（准备被中断 / seek 后未重启 / 页面切换丢失启动）时补一次，正常播放时直接跳过。
+     * 看门狗：只要开启了弹幕，就保证"有弹幕源 → 已准备 → 已启动"这条链路能自愈：
+     * 1) 没有弹幕源 → 自动重试在线搜索（超时/被取消/无回调都能补）；
+     * 2) 有弹幕源但未准备 → 自动重新 prepare（播放器 release 会销毁已准备的视图）；
+     * 3) 已准备但未启动 → 播放中时自动 start；暂停时自动 resume。
      */
     private void tick() {
         if (destroyed || temporarilyClosed) return;
         if (videoView == null || danmuView == null) return;
-        if (!DanmuHelper.isOpen() || TextUtils.isEmpty(danmuText)) return;
-        if (!videoView.isPlaying()) return;
+        if (!DanmuHelper.isOpen()) return;
+        if (TextUtils.isEmpty(danmuText)) {
+            maybeRetrySearch();
+            return;
+        }
         if (pendingPrepare) {
             pendingPrepare = false;
             prepare(danmuText);
             return;
         }
         if (!danmuView.isPrepared()) {
-            // 同一批次已确认失败（解析为空/异常）时不再反复重试，等下次 check/状态变化再试
-            if (failedSeq == seq.get()) return;
-            // 视图不可见或尚未布局（如封面占位、页面不可见）时先不重试，等布局后再准备
-            if (!danmuView.isShown() || danmuView.getWidth() <= 0) return;
+            // 同一弹幕源连续失败达到上限后不再自动重试，等新的 check/搜索/seek
+            if (failedCount >= MAX_PREPARE_RETRY) return;
+            // 页面隐藏（封面占位）或视图尚未挂载时先不准备，等可见/挂载后再准备
+            if (pageHidden || danmuView.getParent() == null) return;
             long now = SystemClock.uptimeMillis();
             if (!isPreparing() && now - lastPrepareStartAt > REPREPARE_MIN_INTERVAL_MS) {
                 prepare(danmuText);
             }
             return;
         }
+        if (videoView == null || !videoView.isPlaying()) return;
         if (startedSeq != seq.get()) {
             startIfReady(seq.get());
         } else if (danmuView.isPaused()) {
@@ -340,7 +470,6 @@ public class MobileDanmuController {
     private void prepare(final String source) {
         if (TextUtils.isEmpty(source) || danmuView == null || destroyed) return;
         pendingPrepare = false;
-        failedSeq = -1;
         lastPrepareStartAt = SystemClock.uptimeMillis();
         final int current = seq.incrementAndGet();
         preparingSeq = current;
@@ -376,14 +505,16 @@ public class MobileDanmuController {
                                 if (videoView != null) videoView.setDanmuView(danmuView);
                                 if (count <= 0) {
                                     clearPreparing(current);
-                                    failedSeq = current;
+                                    failedCount++;
+                                    danmuView.setVisibility(View.GONE);
                                     notifyFailed(current);
                                     return;
                                 }
+                                failedCount = 0;
                                 danmuView.prepare(parser, context);
                                 clearPreparing(current);
                                 if (loadCallback != null && current == seq.get()) loadCallback = null;
-                                danmuView.setVisibility(DanmuHelper.isOpen() ? View.VISIBLE : View.GONE);
+                                applyVisibility();
                                 startIfReady(current);
                                 danmuView.postDelayed(new Runnable() {
                                     @Override
@@ -400,7 +531,7 @@ public class MobileDanmuController {
                                 appendRemaining(parser, current, generation);
                             } catch (Throwable t) {
                                 clearPreparing(current);
-                                failedSeq = current;
+                                failedCount++;
                                 danmuView.setVisibility(View.GONE);
                                 notifyFailed(current);
                             }
@@ -410,6 +541,7 @@ public class MobileDanmuController {
             });
         } catch (Throwable t) {
             clearPreparing(current);
+            failedCount++;
             return;
         }
         scheduleWatchdog();
@@ -468,6 +600,14 @@ public class MobileDanmuController {
         if (videoView == null) return false;
         int state = videoView.getCurrentPlayState();
         return state == VideoView.STATE_PREPARED || state == VideoView.STATE_BUFFERED || state == VideoView.STATE_PLAYING;
+    }
+
+    /** 依据"弹幕开关 + 是否已有弹幕源 + 页面是否可见 + 是否临时关闭"统一设置弹幕视图可见性。 */
+    private void applyVisibility() {
+        if (danmuView == null) return;
+        boolean show = !pageHidden && !temporarilyClosed && DanmuHelper.isOpen()
+                && !TextUtils.isEmpty(danmuText);
+        danmuView.setVisibility(show ? View.VISIBLE : View.GONE);
     }
 
     private void releaseView() {
