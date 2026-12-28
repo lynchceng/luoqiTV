@@ -37,6 +37,8 @@ public final class MobilePlayerShare {
     private static boolean playWhenReady = true;
     private static String currentUrl = "";
     private static HashMap<String, String> currentHeaders;
+    /** 当前剧集已命中的弹幕源（详情页预览 ↔ 全屏页共享，避免每次切换页面都重新搜索弹幕）。 */
+    private static String danmuSource = "";
 
     private MobilePlayerShare() {
     }
@@ -150,6 +152,14 @@ public final class MobilePlayerShare {
         currentHeaders = headers;
     }
 
+    public static String getDanmuSource() {
+        return danmuSource == null ? "" : danmuSource;
+    }
+
+    public static void setDanmuSource(String source) {
+        danmuSource = source == null ? "" : source;
+    }
+
     /** 共享播放器是否已加载同一内容且处于可用状态（非空闲、非错误）。 */
     public static boolean isUsableFor(String key) {
         if (player == null || key == null || key.length() == 0 || !key.equals(contentKey)) return false;
@@ -172,5 +182,6 @@ public final class MobilePlayerShare {
         playWhenReady = true;
         currentUrl = "";
         currentHeaders = null;
+        danmuSource = "";
     }
 }

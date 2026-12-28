@@ -313,8 +313,19 @@ public class MobileLiveFragment extends Fragment {
         }
         String targetKey = selectedGroup + ":" + selectedChannel + ":"
                 + (target == null || target.getUrl() == null ? "" : target.getUrl());
-        // 仅当全屏页切换了频道或播放源时才重启预览，否则保持当前预览续播
-        pendingSelectionSync = !targetKey.equals(playingChannelKey);
+        // 全屏页正在播放的正是当前选中的频道/源（共享播放器内容一致）：返回时直接接管该播放器，无需重新取流；
+        // 仅当全屏页切换到了其他频道/源时才重启预览
+        boolean sameAsShared = previewVideo != null
+                && MobilePlayerShare.peek() == previewVideo
+                && MobilePlayerShare.isTextureRender()
+                && MobilePlayerShare.OWNER_LIVE.equals(MobilePlayerShare.getOwner())
+                && MobilePlayerShare.isUsableFor(targetKey);
+        if (sameAsShared) {
+            playingChannelKey = targetKey;
+            pendingSelectionSync = false;
+        } else {
+            pendingSelectionSync = !targetKey.equals(playingChannelKey);
+        }
     }
 
     @Override

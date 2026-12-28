@@ -47,16 +47,20 @@ public class MobileDanmuController {
         this.videoView = videoView;
         this.danmuView = danmuView;
         this.context = DanmakuContext.create();
-        if (videoView != null) {
-            videoView.setDanmuView(danmuView);
-            videoView.setDanmuSeekListener(new MyVideoView.DanmuSeekListener() {
-                @Override
-                public void onDanmuSeek(long position) {
-                    onSeek(position);
-                }
-            });
-        }
+        bind();
         applySettings(false);
+    }
+
+    /** 把本页弹幕视图绑定到共享播放器（跨页面移交播放器后，新页面需重新绑定自己的弹幕视图）。 */
+    public void bind() {
+        if (videoView == null || danmuView == null) return;
+        videoView.setDanmuView(danmuView);
+        videoView.setDanmuSeekListener(new MyVideoView.DanmuSeekListener() {
+            @Override
+            public void onDanmuSeek(long position) {
+                onSeek(position);
+            }
+        });
     }
 
     public void applySettings() {
@@ -185,7 +189,48 @@ public class MobileDanmuController {
         releaseView();
     }
 
+    /** 仅释放本页弹幕视图与线程（播放器已移交给其他页面时使用），不动播放器绑定与全局搜索。 */
+    public void releaseLocal() {
+        seq.incrementAndGet();
+        seekGeneration++;
+        pendingSeekPosition = -1;
+        startedSeq = -1;
+        pendingPrepare = false;
+        danmuText = "";
+        loadCallback = null;
+        try {
+            if (danmuView != null) danmuView.release();
+        } catch (Throwable ignored) {
+        }
+        if (executor != null) {
+            executor.shutdownNow();
+            executor = null;
+        }
+    }
+
     public void destroy() {
+        // 播放器已被其他页面接管（例如全屏页返回详情页）：只释放本页弹幕视图与线程，
+        // 不清播放器绑定、不清 seek 监听、不取消全局弹幕搜索，避免影响接管页面正在加载的弹幕
+        boolean takenOver = videoView != null && danmuView != null
+                && videoView.getDanmuView() != null && videoView.getDanmuView() != danmuView;
+        if (takenOver) {
+            seq.incrementAndGet();
+            seekGeneration++;
+            pendingSeekPosition = -1;
+            startedSeq = -1;
+            pendingPrepare = false;
+            danmuText = "";
+            loadCallback = null;
+            try {
+                if (danmuView != null) danmuView.release();
+            } catch (Throwable ignored) {
+            }
+            if (executor != null) {
+                executor.shutdownNow();
+                executor = null;
+            }
+            return;
+        }
         reset();
         if (videoView != null) videoView.setDanmuSeekListener(null);
         if (executor != null) {

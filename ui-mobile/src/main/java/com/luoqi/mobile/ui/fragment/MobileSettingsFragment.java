@@ -663,7 +663,6 @@ public class MobileSettingsFragment extends Fragment {
         addIndex(list, MODULE_PLAYER, "直播画面比例", "比例 直播 画面");
         addIndex(list, MODULE_PLAYER, "IJK 解码方式", "解码 ijk");
         addIndex(list, MODULE_PLAYER, "IJK 边播边缓存", "缓存 边播 边下");
-        addIndex(list, MODULE_PLAYER, "快进/快退步长", "快进 快退 步长");
         addIndex(list, MODULE_PLAYER, "显示当前时间", "直播 时间");
         addIndex(list, MODULE_PLAYER, "显示网速", "直播 网速");
         addIndex(list, MODULE_PLAYER, "显示分辨率", "直播 分辨率");
@@ -779,6 +778,27 @@ public class MobileSettingsFragment extends Fragment {
         }
     }
 
+    /** 弹幕滚动速度档位：数值为 DanmakuContext 的 scrollSpeedFactor，数值越大滚动越慢。 */
+    private static final float[] DANMU_SPEED_VALUES = {4.0f, 3.0f, 2.4f, 1.8f, 1.5f, 1.0f, 0.6f};
+    private static final String[] DANMU_SPEED_LABELS = {"极慢", "很慢", "较慢", "慢", "适中", "快", "很快"};
+
+    private String danmuSpeedName(float speed) {
+        return DANMU_SPEED_LABELS[nearestDanmuSpeed(speed)];
+    }
+
+    private int nearestDanmuSpeed(float speed) {
+        int best = 0;
+        float diff = Float.MAX_VALUE;
+        for (int i = 0; i < DANMU_SPEED_VALUES.length; i++) {
+            float d = Math.abs(DANMU_SPEED_VALUES[i] - speed);
+            if (d < diff) {
+                diff = d;
+                best = i;
+            }
+        }
+        return best;
+    }
+
     /* ---------------- 分组恢复默认 ---------------- */
 
     private void resetGroupDefaults(final String group) {
@@ -800,7 +820,6 @@ public class MobileSettingsFragment extends Fragment {
             Hawk.put(HawkConfig.LIVE_PLAY_SCALE, 0);
             Hawk.put(HawkConfig.IJK_CODEC, "硬解码");
             Hawk.put(HawkConfig.IJK_CACHE_PLAY, false);
-            Hawk.put(HawkConfig.PLAY_TIME_STEP, 10);
             try {
                 PlayerHelper.init();
             } catch (Throwable ignored) {
@@ -1312,26 +1331,6 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        final View[] stepRef = new View[1];
-        stepRef[0] = MobileSettingRow.row(requireContext(), "快进/快退步长", stepName(), new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                final int[] values = {10, 20, 30, 60};
-                List<String> names = new ArrayList<>();
-                for (int value : values) names.add(value + " 秒");
-                int checked = 0;
-                int current = hawk(HawkConfig.PLAY_TIME_STEP, 10);
-                for (int i = 0; i < values.length; i++) if (values[i] == current) checked = i;
-                MobileUi.singleChoice(requireContext(), "快进/快退步长", names, checked, new MobileUi.OnChoice() {
-                    @Override
-                    public void onChoice(int which) {
-                        Hawk.put(HawkConfig.PLAY_TIME_STEP, values[which]);
-                        MobileSettingRow.setValue(stepRef[0], values[which] + " 秒");
-                    }
-                });
-            }
-        });
-        addRow(stepRef[0]);
     }
 
     private void choosePlayer(final String key, final View row) {
@@ -1361,10 +1360,6 @@ public class MobileSettingsFragment extends Fragment {
         List<String> items = new ArrayList<>();
         for (int i = 0; i <= 5; i++) items.add(PlayerHelper.getScaleName(i));
         return items;
-    }
-
-    private String stepName() {
-        return hawk(HawkConfig.PLAY_TIME_STEP, 10) + " 秒";
     }
 
     /* ---------------- 首页与推荐 ---------------- */
@@ -1581,22 +1576,18 @@ public class MobileSettingsFragment extends Fragment {
         addRow(maxLineRef[0]);
 
         final View[] speedRef = new View[1];
-        speedRef[0] = MobileSettingRow.row(requireContext(), "弹幕滚动速度", String.valueOf(DanmuHelper.getSpeed()), new View.OnClickListener() {
+        speedRef[0] = MobileSettingRow.row(requireContext(), "弹幕滚动速度", danmuSpeedName(DanmuHelper.getSpeed()), new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                MobileUi.input(requireContext(), "弹幕滚动速度", "范围 1.0 - 10.0", String.valueOf(DanmuHelper.getSpeed()), false, new MobileUi.OnText() {
+                List<String> names = new ArrayList<>();
+                for (String label : DANMU_SPEED_LABELS) names.add(label);
+                int checked = nearestDanmuSpeed(DanmuHelper.getSpeed());
+                MobileUi.singleChoice(requireContext(), "弹幕滚动速度", names, checked, new MobileUi.OnChoice() {
                     @Override
-                    public void onText(String text) {
-                        try {
-                            float value = Float.parseFloat(text);
-                            if (value < 1f) value = 1f;
-                            if (value > 10f) value = 10f;
-                            DanmuHelper.setSpeed(value);
-                            MobileSettingRow.setValue(speedRef[0], String.valueOf(value));
-                            EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
-                        } catch (Throwable t) {
-                            MobileUi.toast(getContext(), "请输入数字");
-                        }
+                    public void onChoice(int which) {
+                        DanmuHelper.setSpeed(DANMU_SPEED_VALUES[which]);
+                        MobileSettingRow.setValue(speedRef[0], DANMU_SPEED_LABELS[which]);
+                        EventBus.getDefault().post(new RefreshEvent(RefreshEvent.TYPE_SET_DANMU_SETTINGS, DanmuHelper.isOpen()));
                     }
                 });
             }

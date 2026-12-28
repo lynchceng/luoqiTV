@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -130,6 +131,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private ImageView ivNext;
     private ImageView ivLock;
     private boolean controlsLocked = false;
+    private int panelWidthPx = 0;
     private RecyclerView rvFlags;
     private RecyclerView rvSeries;
 
@@ -343,10 +345,18 @@ public class MobilePlayActivity extends BaseMobileActivity {
         videoView.setProgressKey(progressKey);
         videoView.clearArtwork();
         MobilePlayerShare.setContentKey(progressKey);
-        if (danmuController != null) danmuController.reset();
+        if (danmuController != null) {
+            danmuController.reset();
+            danmuController.bind();
+        }
         updateDanmuIcon();
-        // 弹幕按片名+集数重新搜索（不影响正在播放的画面）
-        updateDanmuSearchInfo("");
+        // 优先复用详情页预览已命中的弹幕源，避免重复搜索；没有则按片名+集数重新搜索
+        String sharedDanmu = MobilePlayerShare.getDanmuSource();
+        if (!TextUtils.isEmpty(sharedDanmu)) {
+            updateDanmuSearchInfo(sharedDanmu);
+        } else {
+            updateDanmuSearchInfo("");
+        }
         durationMs = videoView.getDuration();
         if (durationMs > 0 && tvTotalTime != null) {
             tvTotalTime.setText(MobileUi.formatTime(durationMs));
@@ -484,6 +494,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         int longSide = Math.max(getResources().getDisplayMetrics().widthPixels,
                 getResources().getDisplayMetrics().heightPixels);
         int panelWidth = Math.min(MobileUi.dp(this, 264), (int) (longSide * 0.30f));
+        panelWidthPx = panelWidth;
         if (panelEpisodes != null && panelEpisodes.getLayoutParams() != null) {
             ViewGroup.LayoutParams lp = panelEpisodes.getLayoutParams();
             lp.width = panelWidth;
@@ -1136,7 +1147,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
         });
 
         seriesAdapter = new SeriesAdapter(true);
-        rvSeries.setLayoutManager(new GridLayoutManager(this, 4));
+        // 选集面板较窄时用 3 列，保证「第01集」这类集数名称完整显示不被截断
+        int seriesColumns = panelWidthPx >= MobileUi.dp(this, 250) ? 4 : 3;
+        rvSeries.setLayoutManager(new GridLayoutManager(this, seriesColumns));
         rvSeries.setAdapter(seriesAdapter);
         seriesAdapter.setOnItemClickListener(new SeriesAdapter.OnItemClickListener() {
             @Override
@@ -1251,7 +1264,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
         vodInfo.playIndex = index;
         VodInfo.VodSeries vs = series.get(index);
+        String oldProgressKey = progressKey;
         progressKey = sourceKey + vodInfo.id + vodInfo.playFlag + vodInfo.playIndex + vs.name;
+        if (!TextUtils.equals(oldProgressKey, progressKey)) {
+            // 换集/换线后清空已命中的弹幕源，避免把上一集的弹幕复用到当前集
+            MobilePlayerShare.setDanmuSource("");
+        }
         inheritProgressIfNeeded();
         MobilePlayerShare.setContentKey(progressKey);
         vodInfo.playNote = vs.name;
@@ -1366,7 +1384,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
         pendingDanmuEpisode = episode;
         if (danmuController == null) return;
         if (!TextUtils.isEmpty(danmakuText)) {
+            MobilePlayerShare.setDanmuSource(danmakuText);
             danmuController.check(danmakuText);
+        } else if (!TextUtils.isEmpty(MobilePlayerShare.getDanmuSource())) {
+            // 本集弹幕源已命中过（切内核 / 详情页移交），直接复用，不再重复搜索
+            danmuController.check(MobilePlayerShare.getDanmuSource());
         } else {
             searchDanmu(pendingDanmuName, pendingDanmuEpisode);
         }
@@ -1382,6 +1404,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     public void onFound(String result) {
                         // 换集/换线后忽略迟到的弹幕结果，避免把上一集的弹幕加载到当前集
                         if (!TextUtils.equals(progressKeyAtSearch, progressKey)) return;
+                        MobilePlayerShare.setDanmuSource(result);
                         if (danmuController != null) danmuController.check(result);
                     }
 
@@ -1429,7 +1452,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
         return headers;
     }
 
-    private void startPlay(String url, HashMap<String, String> headers) {
+    private int startPlaySeq = 0;
+
+    private void startPlay(final String url, final HashMap<String, String> headers) {
         if (videoView == null || released) return;
         if (TextUtils.isEmpty(url)) {
             showTip("播放地址为空");
@@ -1437,16 +1462,12 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
         currentPlayUrl = url;
         showLoadingTip("开始缓存，请稍候…");
+        final int seq = ++startPlaySeq;
         videoView.release();
         MobilePlayerShare.setContentKey(progressKey);
         MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_PLAY);
         MobilePlayerShare.setCurrentMedia(url, headers);
         videoView.setProgressKey(progressKey);
-        if (headers != null && !headers.isEmpty()) {
-            videoView.setUrl(url, headers);
-        } else {
-            videoView.setUrl(url);
-        }
         // 字幕缓存 key：优先接口返回，否则按播放地址
         currentSubtitleCacheKey = TextUtils.isEmpty(pendingSubtKey) ? url : pendingSubtKey;
         if (subtitleView != null) {
@@ -1461,7 +1482,22 @@ public class MobilePlayActivity extends BaseMobileActivity {
             } catch (Throwable ignored) {
             }
         }
-        videoView.start();
+        // 释放旧解码器/渲染视图后稍等一拍再创建新的，避免切换内核（Exo/IJK）时旧 Surface 尚未释放导致有声无画
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (released || seq != startPlaySeq || videoView == null) return;
+                try {
+                    if (headers != null && !headers.isEmpty()) {
+                        videoView.setUrl(url, headers);
+                    } else {
+                        videoView.setUrl(url);
+                    }
+                    videoView.start();
+                } catch (Throwable ignored) {
+                }
+            }
+        }, 60L);
     }
 
     private int tipHideSeq = 0;
@@ -1647,19 +1683,34 @@ public class MobilePlayActivity extends BaseMobileActivity {
         return super.dispatchTouchEvent(ev);
     }
 
-    /* ==================== 主流手势：长按 3 倍速 / 左右滑动快进后退 ==================== */
+    /* ==================== 主流手势：长按 3 倍速 / 左右滑动拖动进度 / 左右半屏上下滑动调亮度音量 ==================== */
 
     private static final long LONG_PRESS_SPEED_DELAY = 350L;
     private static final float FAST_SPEED = 3.0f;
-    private static final int SWIPE_DISTANCE_DP = 60;
+    private static final int SWIPE_SLOP_DP = 12;
+    /** 横向滑过整个画面宽度对应的进度跨度（毫秒）：精度约 1 秒，连续跟手且不在滑动过程中频繁 seek。 */
+    private static final long SWIPE_FULL_WIDTH_MS = 90000L;
 
     private float gestureStartX;
+    private float gestureStartY;
     private boolean gestureLongPressStarted = false;
     private boolean gestureSwiping = false;
+    private boolean gestureVertical = false;
     private boolean gestureSuppressClick = false;
     private float gestureSpeedBeforeLongPress = 1.0f;
     private long gestureSeekBasePos;
-    private int gestureSeekSteps;
+    private long gestureSeekTarget;
+    private boolean gestureSeekMoved;
+    private boolean gestureBrightness;
+    private float gestureStartBrightness;
+    private int gestureStartVolume;
+    private AudioManager audioManager;
+    private final Runnable hideGestureTipRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (tvGestureTip != null) tvGestureTip.setVisibility(View.GONE);
+        }
+    };
     private final Runnable longPressSpeedRunnable = new Runnable() {
         @Override
         public void run() {
@@ -1676,7 +1727,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
     };
 
-    /** 在播放器画面区绑定手势：单击切换控件、长按开启3倍速、左右滑动快进/后退。 */
+    /** 在播放器画面区绑定手势：单击切换控件、长按开启3倍速、左右滑动拖动进度、左右半屏上下滑动调亮度/音量。 */
     private void initPlayerGestures() {
         if (videoView == null) return;
         videoView.setOnTouchListener(new View.OnTouchListener() {
@@ -1686,10 +1737,14 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         gestureStartX = ev.getX();
+                        gestureStartY = ev.getY();
                         gestureLongPressStarted = false;
                         gestureSwiping = false;
+                        gestureVertical = false;
                         gestureSuppressClick = false;
+                        gestureSeekMoved = false;
                         handler.removeCallbacks(longPressSpeedRunnable);
+                        handler.removeCallbacks(hideGestureTipRunnable);
                         if (videoView != null && videoView.isPlaying()) {
                             handler.postDelayed(longPressSpeedRunnable, LONG_PRESS_SPEED_DELAY);
                         }
@@ -1697,39 +1752,93 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         return false;
                     case MotionEvent.ACTION_MOVE:
                         float dx = ev.getX() - gestureStartX;
-                        if (!gestureSwiping && Math.abs(dx) >= MobileUi.dp(MobilePlayActivity.this, SWIPE_DISTANCE_DP)) {
-                            // 判定为水平滑动：取消长按，进入快进/后退
-                            handler.removeCallbacks(longPressSpeedRunnable);
-                            if (gestureLongPressStarted) restoreSpeedAfterLongPress();
-                            gestureSwiping = true;
-                            gestureSuppressClick = true;
-                            gestureSeekBasePos = videoView != null ? videoView.getCurrentPosition() : 0;
-                            gestureSeekSteps = 0;
+                        float dy = ev.getY() - gestureStartY;
+                        int slop = MobileUi.dp(MobilePlayActivity.this, SWIPE_SLOP_DP);
+                        if (!gestureSwiping && !gestureVertical) {
+                            if (Math.abs(dx) > slop && Math.abs(dx) >= Math.abs(dy)) {
+                                // 判定为水平滑动：取消长按，进入进度拖动预览（滑动过程不 seek，松手一次跳转）
+                                handler.removeCallbacks(longPressSpeedRunnable);
+                                if (gestureLongPressStarted) restoreSpeedAfterLongPress();
+                                gestureSwiping = true;
+                                gestureSuppressClick = true;
+                                gestureSeekBasePos = videoView != null ? videoView.getCurrentPosition() : 0;
+                                gestureSeekTarget = gestureSeekBasePos;
+                                gestureSeekMoved = false;
+                            } else if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
+                                // 判定为纵向滑动：左半屏调亮度，右半屏调音量
+                                handler.removeCallbacks(longPressSpeedRunnable);
+                                if (gestureLongPressStarted) restoreSpeedAfterLongPress();
+                                gestureVertical = true;
+                                gestureSuppressClick = true;
+                                boolean leftHalf = ev.getX() < getWidthOrDefault() / 2f;
+                                gestureBrightness = leftHalf;
+                                if (leftHalf) {
+                                    gestureStartBrightness = currentWindowBrightness();
+                                } else {
+                                    audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                                    gestureStartVolume = audioManager != null
+                                            ? audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) : 0;
+                                }
+                            }
                         }
                         if (gestureSwiping && videoView != null) {
                             long dur = durationMs > 0 ? durationMs : videoView.getDuration();
                             if (dur > 0) {
-                                // 按设置中的「快进/快退步长」量化：每滑动一段固定距离推进一个步长，避免浮动过大
-                                int stepSeconds = MobilePrefs.getInt(HawkConfig.PLAY_TIME_STEP, 10);
-                                if (stepSeconds <= 0) stepSeconds = 10;
-                                float stepPx = MobileUi.dp(MobilePlayActivity.this, SWIPE_DISTANCE_DP);
-                                int steps = (int) (dx / stepPx);
-                                if (steps == gestureSeekSteps) return true;
-                                gestureSeekSteps = steps;
-                                long delta = steps * stepSeconds * 1000L;
-                                long target = gestureSeekBasePos + delta;
-                                videoView.seekTo((int) Math.max(0, Math.min(target, dur)));
-                                showGestureTip(false, delta);
+                                float ratio = dx / (float) getWidthOrDefault();
+                                long delta = (long) (ratio * SWIPE_FULL_WIDTH_MS);
+                                long target = Math.max(0, Math.min(gestureSeekBasePos + delta, dur));
+                                if (target != gestureSeekTarget) {
+                                    gestureSeekTarget = target;
+                                    gestureSeekMoved = true;
+                                }
+                                showSeekGestureTip(target, dur);
+                            }
+                            return true;
+                        }
+                        if (gestureVertical) {
+                            int h = playerContainer != null && playerContainer.getHeight() > 0
+                                    ? playerContainer.getHeight()
+                                    : Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                            float ratio = -dy / (float) h;
+                            if (gestureBrightness) {
+                                float value = Math.max(0.01f, Math.min(1f, gestureStartBrightness + ratio));
+                                setWindowBrightness(value);
+                                showLevelGestureTip(true, Math.round(value * 100));
+                            } else if (audioManager != null) {
+                                int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                                int value = Math.max(0, Math.min(max, Math.round(gestureStartVolume + ratio * max)));
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0);
+                                showLevelGestureTip(false, max > 0 ? Math.round(value * 100f / max) : 0);
                             }
                             return true;
                         }
                         return false;
                     case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
                         handler.removeCallbacks(longPressSpeedRunnable);
                         if (gestureLongPressStarted) restoreSpeedAfterLongPress();
+                        if (gestureSwiping) {
+                            gestureSwiping = false;
+                            if (gestureSeekMoved && videoView != null) {
+                                // 松手只执行一次 seek，避免滑动过程中连续 seek 造成卡顿
+                                videoView.seekTo(gestureSeekTarget);
+                                long dur = durationMs > 0 ? durationMs : videoView.getDuration();
+                                showSeekGestureTip(gestureSeekTarget, dur);
+                                handler.postDelayed(hideGestureTipRunnable, 600L);
+                                gestureSuppressClick = true;
+                                return true;
+                            }
+                        }
+                        gestureVertical = false;
                         if (tvGestureTip != null) tvGestureTip.setVisibility(View.GONE);
+                        return false;
+                    case MotionEvent.ACTION_CANCEL:
+                        // 手势被系统取消（如切后台/来电）：不执行 seek，仅恢复状态
+                        handler.removeCallbacks(longPressSpeedRunnable);
+                        if (gestureLongPressStarted) restoreSpeedAfterLongPress();
                         gestureSwiping = false;
+                        gestureVertical = false;
+                        gestureSeekMoved = false;
+                        if (tvGestureTip != null) tvGestureTip.setVisibility(View.GONE);
                         return false;
                     default:
                         return false;
@@ -1758,6 +1867,32 @@ public class MobilePlayActivity extends BaseMobileActivity {
         return Math.max(1, w);
     }
 
+    private float currentWindowBrightness() {
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            float b = lp.screenBrightness;
+            if (b > 0f) return Math.min(1f, b);
+            int sys = 128;
+            try {
+                sys = android.provider.Settings.System.getInt(getContentResolver(),
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS);
+            } catch (Throwable ignored) {
+            }
+            return Math.max(0.05f, Math.min(1f, sys / 255f));
+        } catch (Throwable ignored) {
+            return 0.5f;
+        }
+    }
+
+    private void setWindowBrightness(float value) {
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = Math.max(0.01f, Math.min(1f, value));
+            getWindow().setAttributes(lp);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void restoreSpeedAfterLongPress() {
         gestureLongPressStarted = false;
         if (videoView == null) return;
@@ -1767,7 +1902,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
     }
 
-    /** 屏中提示：长按显示「当前3倍速播放中 当前/总时长」，滑动显示「快进/快退 + 进度」。 */
+    /** 长按提示：当前 3 倍速播放中 + 进度。 */
     private void showGestureTip(boolean longPress, long deltaMs) {
         if (tvGestureTip == null || videoView == null) return;
         long pos = videoView.getCurrentPosition();
@@ -1780,6 +1915,28 @@ public class MobilePlayActivity extends BaseMobileActivity {
             text = (deltaMs >= 0 ? "快进 " : "快退 ") + MobileUi.formatTime(Math.abs(deltaMs)) + "  " + progress;
         }
         tvGestureTip.setText(text);
+        tvGestureTip.setVisibility(View.VISIBLE);
+    }
+
+    /** 拖动进度提示：实时显示目标时间与相对当前进度的快进/快退秒数。 */
+    private void showSeekGestureTip(long target, long dur) {
+        if (tvGestureTip == null) return;
+        long delta = target - gestureSeekBasePos;
+        StringBuilder sb = new StringBuilder();
+        if (delta != 0) {
+            sb.append(delta > 0 ? "快进 " : "快退 ")
+                    .append(MobileUi.formatTime(Math.abs(delta)))
+                    .append("  ");
+        }
+        sb.append(MobileUi.formatTime(target)).append("/").append(MobileUi.formatTime(dur));
+        tvGestureTip.setText(sb.toString());
+        tvGestureTip.setVisibility(View.VISIBLE);
+    }
+
+    /** 亮度 / 音量提示。 */
+    private void showLevelGestureTip(boolean brightness, int percent) {
+        if (tvGestureTip == null) return;
+        tvGestureTip.setText((brightness ? "亮度 " : "音量 ") + Math.max(0, Math.min(100, percent)) + "%");
         tvGestureTip.setVisibility(View.VISIBLE);
     }
 
@@ -1845,9 +2002,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
             hidePanels();
             return;
         }
-        saveProgress();
-        saveHistory();
-        super.onBackPressed();
+        // 系统返回与点击「退出全屏」保持同一行为：保存进度并把播放器交还详情页，不暂停、不重播
+        exitFullscreen();
     }
 
     /** 当前是否处于“播放中/加载中”意图（暂停、结束、空闲、错误均视为非播放）。 */
@@ -2063,6 +2219,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
             } else {
                 danmuController.reloadForPlayback();
                 danmuController.startIfReady();
+            }
+            if (!danmuController.hasDanmu() && !TextUtils.isEmpty(MobilePlayerShare.getDanmuSource())) {
+                danmuController.check(MobilePlayerShare.getDanmuSource());
             }
             if (!danmuController.hasDanmu() && !TextUtils.isEmpty(pendingDanmuName)) {
                 searchDanmu(pendingDanmuName, pendingDanmuEpisode);
@@ -2495,7 +2654,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
         MediaInfoBridge.clearProvider(mediaProvider);
         released = true;
         handler.removeCallbacksAndMessages(null);
-        if (danmuController != null) danmuController.destroy();
+        if (danmuController != null) {
+            // 播放器交还详情页时，详情页的弹幕视图已接管播放器，这里只释放本页弹幕视图与线程
+            if (handedToDetail) danmuController.releaseLocal();
+            else danmuController.destroy();
+        }
         if (parseHelper != null) parseHelper.destroy();
         if (subtitleView != null) subtitleView.destroy();
         if (castManager != null) {
@@ -2509,8 +2672,8 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (videoView != null && playStateListener != null) {
             videoView.removeOnStateChangeListener(playStateListener);
         }
-        if (videoView != null) {
-            // 解除与全屏页弹幕视图的绑定，避免共享播放器继续持有已销毁的弹幕控件
+        if (videoView != null && !handedToDetail) {
+            // 解除与本页弹幕视图的绑定，避免共享播放器继续持有已销毁的弹幕控件
             videoView.setDanmuView(null);
             videoView.setDanmuSeekListener(null);
         }

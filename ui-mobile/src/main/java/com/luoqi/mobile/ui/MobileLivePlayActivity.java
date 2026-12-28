@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.AudioManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -80,6 +81,17 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     private TextView tvLiveTip;
     private TextView tvPlayPause;
     private TextView tvFullscreen;
+
+    // 手势：左侧上下滑动调亮度，右侧上下滑动调音量
+    private TextView tvGestureTip;
+    private float liveGestureStartX;
+    private float liveGestureStartY;
+    private boolean liveGestureVertical;
+    private boolean liveGestureBrightness;
+    private float liveGestureStartBrightness;
+    private int liveGestureStartVolume;
+    private boolean liveGestureSuppressClick;
+    private AudioManager liveAudioManager;
 
     private List<LiveChannelItem> channels = new ArrayList<>();
     private int groupIndex;
@@ -380,6 +392,10 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         videoView.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (liveGestureSuppressClick) {
+                    liveGestureSuppressClick = false;
+                    return;
+                }
                 if (isPanelShowing()) {
                     hideAllPanels();
                     return;
@@ -387,6 +403,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                 setControlsVisible(!controlsVisible);
             }
         });
+        tvGestureTip = findViewById(R.id.tv_live_gesture_tip);
+        initPlayerGestures();
 
         findViewById(R.id.iv_back).setOnClickListener(new View.OnClickListener() {
             @Override
@@ -438,6 +456,104 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         });
         updateFullscreenText();
         initExtendedViews();
+    }
+
+    /** 播放器画面手势：左半屏上下滑动调亮度，右半屏上下滑动调音量（单击仍切换控件显隐）。 */
+    private void initPlayerGestures() {
+        if (videoView == null) return;
+        videoView.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                if (isPanelShowing()) return false;
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        liveGestureStartX = ev.getX();
+                        liveGestureStartY = ev.getY();
+                        liveGestureVertical = false;
+                        liveGestureSuppressClick = false;
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        float dx = ev.getX() - liveGestureStartX;
+                        float dy = ev.getY() - liveGestureStartY;
+                        int slop = MobileUi.dp(MobileLivePlayActivity.this, 12);
+                        if (!liveGestureVertical && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
+                            liveGestureVertical = true;
+                            liveGestureSuppressClick = true;
+                            int w = videoView != null && videoView.getWidth() > 0
+                                    ? videoView.getWidth()
+                                    : getResources().getDisplayMetrics().widthPixels;
+                            liveGestureBrightness = ev.getX() < w / 2f;
+                            if (liveGestureBrightness) {
+                                liveGestureStartBrightness = currentWindowBrightness();
+                            } else {
+                                liveAudioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+                                liveGestureStartVolume = liveAudioManager != null
+                                        ? liveAudioManager.getStreamVolume(AudioManager.STREAM_MUSIC) : 0;
+                            }
+                        }
+                        if (liveGestureVertical) {
+                            int h = videoView != null && videoView.getHeight() > 0
+                                    ? videoView.getHeight()
+                                    : Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                            float ratio = -dy / (float) h;
+                            if (liveGestureBrightness) {
+                                float value = Math.max(0.01f, Math.min(1f, liveGestureStartBrightness + ratio));
+                                setWindowBrightness(value);
+                                showLiveGestureTip("亮度 " + Math.round(value * 100) + "%");
+                            } else if (liveAudioManager != null) {
+                                int max = liveAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+                                int value = Math.max(0, Math.min(max, Math.round(liveGestureStartVolume + ratio * max)));
+                                liveAudioManager.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0);
+                                showLiveGestureTip("音量 " + (max > 0 ? Math.round(value * 100f / max) : 0) + "%");
+                            }
+                            return true;
+                        }
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        if (liveGestureVertical) {
+                            liveGestureVertical = false;
+                            if (tvGestureTip != null) tvGestureTip.setVisibility(View.GONE);
+                            return true;
+                        }
+                        return false;
+                    default:
+                        return false;
+                }
+            }
+        });
+    }
+
+    private void showLiveGestureTip(String text) {
+        if (tvGestureTip == null) return;
+        tvGestureTip.setText(text);
+        tvGestureTip.setVisibility(View.VISIBLE);
+    }
+
+    private float currentWindowBrightness() {
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            float b = lp.screenBrightness;
+            if (b > 0f) return Math.min(1f, b);
+            int sys = 128;
+            try {
+                sys = android.provider.Settings.System.getInt(getContentResolver(),
+                        android.provider.Settings.System.SCREEN_BRIGHTNESS);
+            } catch (Throwable ignored) {
+            }
+            return Math.max(0.05f, Math.min(1f, sys / 255f));
+        } catch (Throwable ignored) {
+            return 0.5f;
+        }
+    }
+
+    private void setWindowBrightness(float value) {
+        try {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = Math.max(0.01f, Math.min(1f, value));
+            getWindow().setAttributes(lp);
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 绑定状态叠加、频道抽屉、EPG 抽屉与直播设置入口。 */

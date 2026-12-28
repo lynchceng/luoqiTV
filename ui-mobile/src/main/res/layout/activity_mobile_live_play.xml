@@ -16,6 +16,22 @@
         android:textSize="13sp"
         android:visibility="gone" />
 
+    <!-- 手势提示：左侧上下滑动调亮度 / 右侧上下滑动调音量 -->
+    <TextView
+        android:id="@+id/tv_live_gesture_tip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="72dp"
+        android:background="@drawable/mobile_bg_overlay_pill"
+        android:paddingLeft="14dp"
+        android:paddingTop="7dp"
+        android:paddingRight="14dp"
+        android:paddingBottom="7dp"
+        android:textColor="@color/mobile_white"
+        android:textSize="13sp"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/tv_resolution"
         android:layout_width="wrap_content"
