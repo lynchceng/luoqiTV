@@ -1,5 +1,6 @@
 package com.luoqi.mobile.util;
 
+import android.os.SystemClock;
 import android.text.TextUtils;
 
 import com.github.catvod.crawler.js.Trans;
@@ -18,11 +19,12 @@ import java.util.regex.Pattern;
  *
  * 思路：保留各站点原有的独立进度 key（sourceKey + vodId + playFlag + index + 集名），
  * 同时以「归一化片名」为 key 额外维护一份统一锚点（当前集号、集名、进度毫秒、集总数）。
- * - 换源：changeSource() 记录当前片名作为待消费锚点，新站点详情页加载完成后按集号/集名
- *   映射到新站点剧集列表，并在新站点尚无进度时注入锚点进度，不再从第一集开始。
- * - 换线路：集数匹配升级为「提取集号 → 集名匹配 → 同索引兜底」，解决「第01集」与「01」
- *   格式不一致导致退回第一集的问题。
- * - 只在精确匹配到集数时才注入进度，避免同名作品或集数体系不同导致错位。
+ * - 播放过程中、切源/快搜/暂停/退出时都会更新锚点；
+ * - 任意入口（换源、快搜、搜索结果、首页、历史、收藏）打开详情页时，只要片名匹配，
+ *   就按集号 → 集名归一化把锚点映射到当前站点的剧集列表，并直接把进度写入目标进度 key，
+ *   从而默认续播同一集的同一位置，不再从第一集开始；
+ * - 换线路时按「集号优先、集名次之、同索引兜底」定位集数，并把当前进度同步到新线路；
+ * - 提供短时写保护窗口，避免新页面恢复失败时的自动播放把已有的正确锚点覆盖掉。
  * 仅用于手机端，不影响 core / ui-tv 原有进度与观看记录。
  */
 public final class MobilePlayProgressSync {
@@ -30,11 +32,13 @@ public final class MobilePlayProgressSync {
     private static final Pattern NUMBER = Pattern.compile("\\d+");
     /** 锚点有效期：30 天。 */
     private static final long ANCHOR_MAX_AGE_MS = 30L * 24 * 3600 * 1000L;
-    /** 换源会话有效期：5 分钟，避免取消换源后污染下次打开详情页。 */
-    private static final long SWITCH_SESSION_MS = 5L * 60 * 1000L;
+    /** 防止刚切源时新站点 0~几秒的自动播放冲掉已有长进度的时间窗口。 */
+    private static final long SMALL_PROGRESS_GUARD_MS = 120000L;
+    private static final long SMALL_PROGRESS_THRESHOLD_MS = 5000L;
+    private static final long LONG_ANCHOR_THRESHOLD_MS = 60000L;
 
-    private static String pendingTitle = "";
-    private static long pendingAt = 0L;
+    private static String suppressTitle = "";
+    private static long suppressUntil = 0L;
 
     public static final class Anchor {
         public int episodeNo = -1;
@@ -47,24 +51,20 @@ public final class MobilePlayProgressSync {
     private MobilePlayProgressSync() {
     }
 
-    /** 开始换源：记录当前片名（归一化），供新站点详情页消费。 */
-    public static void beginSourceSwitch(String title) {
-        pendingTitle = normalizeTitle(title);
-        pendingAt = TextUtils.isEmpty(pendingTitle) ? 0L : System.currentTimeMillis();
+    /**
+     * 在新详情页恢复锚点期间暂停写入同片名锚点，防止恢复失败时新站点自动播放覆盖原进度。
+     * 恢复成功或用户手动选集/拖动后应调用 clearSuppression()。
+     */
+    public static void suppressWrites(String title, long durationMs) {
+        String norm = normalizeTitle(title);
+        if (TextUtils.isEmpty(norm) || durationMs <= 0) return;
+        suppressTitle = norm;
+        suppressUntil = SystemClock.uptimeMillis() + durationMs;
     }
 
-    /** 新详情页加载完成后消费一次换源锚点标题。 */
-    public static String consumePendingTitle() {
-        if (TextUtils.isEmpty(pendingTitle)) return "";
-        if (pendingAt <= 0 || System.currentTimeMillis() - pendingAt > SWITCH_SESSION_MS) {
-            pendingTitle = "";
-            pendingAt = 0L;
-            return "";
-        }
-        String title = pendingTitle;
-        pendingTitle = "";
-        pendingAt = 0L;
-        return title;
+    public static void clearSuppression() {
+        suppressTitle = "";
+        suppressUntil = 0L;
     }
 
     /** 片名归一化：繁简统一 + 只保留字母数字并转小写，去除空格/标点/符号差异。 */
@@ -83,17 +83,24 @@ public final class MobilePlayProgressSync {
         return PREFIX + MD5.string2MD5(normalizedTitle);
     }
 
-    /** 写入统一锚点（播放进度保存时同步调用）。 */
+    /** 写入统一锚点（播放中定期、切源/快搜/暂停/退出时调用）。 */
     public static void save(String title, int episodeNo, String episodeName, long progressMs, int totalEpisodes) {
         String norm = normalizeTitle(title);
         if (TextUtils.isEmpty(norm) || progressMs <= 0) return;
+        if (norm.equals(suppressTitle) && SystemClock.uptimeMillis() < suppressUntil) return;
         try {
+            long now = System.currentTimeMillis();
+            Anchor old = load(title);
+            // 已有明确观看位置时，忽略刚切换站点产生的 0~几秒自动播放位置
+            if (old != null && old.progressMs > LONG_ANCHOR_THRESHOLD_MS
+                    && progressMs < SMALL_PROGRESS_THRESHOLD_MS
+                    && now - old.updatedAt < SMALL_PROGRESS_GUARD_MS) return;
             JSONObject obj = new JSONObject();
             obj.put("episodeNo", episodeNo);
             obj.put("episodeName", episodeName == null ? "" : episodeName);
             obj.put("progress", progressMs);
             obj.put("total", totalEpisodes);
-            obj.put("updatedAt", System.currentTimeMillis());
+            obj.put("updatedAt", now);
             CacheManager.save(anchorKey(norm), obj.toString());
         } catch (Throwable ignored) {
         }
@@ -181,25 +188,14 @@ public final class MobilePlayProgressSync {
         return findExactEpisodeIndex(target, anchor) == targetIndex;
     }
 
-    /** 换源片名一致性校验：归一化后相等，或较短一方（至少 2 个字符）被另一方包含。 */
-    public static boolean titlesMatch(String pendingNormalized, String title) {
-        String a = pendingNormalized == null ? "" : pendingNormalized.trim();
-        String b = normalizeTitle(title);
-        if (TextUtils.isEmpty(a) || TextUtils.isEmpty(b)) return false;
-        if (a.equals(b)) return true;
-        String shortOne = a.length() <= b.length() ? a : b;
-        String longOne = a.length() <= b.length() ? b : a;
-        return shortOne.length() >= 2 && longOne.contains(shortOne);
-    }
-
-    /** 仅当目标进度 key 尚无进度时，把锚点进度注入进去，避免覆盖用户在该站点已有的进度。 */
+    /**
+     * 把统一锚点进度写入目标进度 key（以最近一次实际播放位置为准，覆盖该 key 的旧进度）。
+     * VideoView 在 setUrl 时会按 mProgressKey 读取该缓存并自动续播。
+     */
     public static void applyProgress(String targetProgressKey, long progressMs) {
         if (TextUtils.isEmpty(targetProgressKey) || progressMs <= 0) return;
         try {
-            String cacheKey = MD5.string2MD5(targetProgressKey);
-            Object existing = CacheManager.getCache(cacheKey);
-            if (existing instanceof Number && ((Number) existing).longValue() > 0) return;
-            CacheManager.save(cacheKey, progressMs);
+            CacheManager.save(MD5.string2MD5(targetProgressKey), progressMs);
         } catch (Throwable ignored) {
         }
     }

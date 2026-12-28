@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -155,6 +156,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private String inheritPreviewProgressKey = "";
     private long inheritPreviewProgress = 0;
     private MobilePlayProgressSync.Anchor inheritPreviewAnchor;
+    private long lastPreviewAnchorSaveAt = 0L;
 
     // 快搜
     private AlertDialog quickDialog;
@@ -309,6 +311,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
                 previewSeeking = false;
+                MobilePlayProgressSync.clearSuppression();
                 if (previewVideo != null && previewPrepared) {
                     previewVideo.seekTo(seekBar.getProgress());
                 }
@@ -491,7 +494,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
     }
 
     private void bindDetail() {
-        String pendingSwitchTitle = MobilePlayProgressSync.consumePendingTitle();
         String name = mVideo.name == null ? "" : mVideo.name;
         tvName.setText(name);
         tvPreviewTitle.setText(name);
@@ -546,10 +548,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
             return;
         }
         vodInfo.playIndex = Math.max(0, Math.min(vodInfo.playIndex, series.size() - 1));
-        // 换源进入新站点：按统一锚点映射到新站点集数并注入进度，避免从第一集开始
-        if (!TextUtils.isEmpty(pendingSwitchTitle)) {
-            applySourceSwitchAnchor(pendingSwitchTitle);
-        }
+        // 任意入口进入详情页：按统一锚点恢复同一集数与进度（换源/快搜/搜索/首页/历史通用）
+        restoreUnifiedAnchor();
         rvFlags.setVisibility(View.VISIBLE);
         rvSeries.setVisibility(View.VISIBLE);
         tvSeriesTitle.setVisibility(View.VISIBLE);
@@ -562,13 +562,14 @@ public class MobileDetailActivity extends BaseMobileActivity {
         requestPreviewUrl(true);
     }
 
-    /** 换源后按统一锚点在新站点定位同一集，并仅在目标无进度时注入续播位置。 */
-    private void applySourceSwitchAnchor(String pendingTitle) {
+    /** 按统一锚点在当前站点定位同一集并注入最近一次播放进度；恢复失败时保护旧锚点不被覆盖。 */
+    private void restoreUnifiedAnchor() {
         if (vodInfo == null || vodInfo.seriesMap == null || vodInfo.seriesMap.isEmpty()) return;
         String title = currentTitle();
-        if (!MobilePlayProgressSync.titlesMatch(pendingTitle, title)) return;
         MobilePlayProgressSync.Anchor anchor = MobilePlayProgressSync.load(title);
         if (anchor == null || anchor.progressMs <= 0) return;
+        // 恢复期间禁止新页面自动播放把原锚点（如第2集 20:52）覆盖为第1集起点
+        MobilePlayProgressSync.suppressWrites(title, 25000L);
         String matchedFlag = vodInfo.playFlag;
         int matchedIndex = MobilePlayProgressSync.findExactEpisodeIndex(
                 vodInfo.seriesMap.get(matchedFlag), anchor);
@@ -591,6 +592,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         vodInfo.playIndex = matchedIndex;
         String key = sourceKey + vodInfo.id + vodInfo.playFlag + vodInfo.playIndex + matchedList.get(matchedIndex).name;
         MobilePlayProgressSync.applyProgress(key, anchor.progressMs);
+        MobilePlayProgressSync.clearSuppression();
     }
 
     private void setLine(TextView tv, String text) {
@@ -1050,6 +1052,12 @@ public class MobileDetailActivity extends BaseMobileActivity {
             if (size != null && size.length >= 2 && size[0] > 0 && size[1] > 0) {
                 tvPreviewResolution.setText("[" + size[0] + "X" + size[1] + "]");
             }
+            // 播放过程中定期落盘统一锚点，保证随时切源/快搜都能拿到准确进度
+            long now = SystemClock.uptimeMillis();
+            if (previewStarted && pos > 0 && now - lastPreviewAnchorSaveAt >= 5000L) {
+                lastPreviewAnchorSaveAt = now;
+                saveUnifiedAnchor(pos);
+            }
         } catch (Throwable ignored) {
         }
     }
@@ -1291,6 +1299,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
         if (vodInfo == null || TextUtils.isEmpty(vodInfo.playFlag)) return;
         List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
         if (series == null || position < 0 || position >= series.size()) return;
+        MobilePlayProgressSync.clearSuppression();
         vodInfo.playIndex = position;
         refreshSeries();
         requestPreviewUrl(true);
@@ -1435,7 +1444,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
         }
         // 换源前先落盘当前进度与统一锚点，供新站点详情页恢复同一集和进度
         savePreviewProgress();
-        MobilePlayProgressSync.beginSourceSwitch(wd);
         startActivity(MobileSearchActivity.createIntent(this, wd));
     }
 
@@ -1562,6 +1570,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
             MobileUi.toast(this, "暂无片名，无法快搜");
             return;
         }
+        // 快搜前落盘当前进度与统一锚点，供新站点详情页恢复同一集和进度
+        savePreviewProgress();
         if (quickDialog != null && quickDialog.isShowing()) return;
         View content;
         try {
@@ -1589,6 +1599,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
                     MobileUi.toast(MobileDetailActivity.this, "该资源缺少播放信息");
                     return;
                 }
+                savePreviewProgress();
                 dismissQuickSearch();
                 startActivity(MobileDetailActivity.createIntent(MobileDetailActivity.this,
                         video.sourceKey, video.id, video.name, video.pic));

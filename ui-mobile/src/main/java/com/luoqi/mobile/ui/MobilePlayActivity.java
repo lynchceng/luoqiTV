@@ -12,6 +12,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -145,6 +146,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private String inheritProgressKey = "";
     private long inheritProgress = 0;
     private MobilePlayProgressSync.Anchor inheritAnchor;
+    private long lastAnchorSaveAt = 0L;
     private long durationMs = 0;
     private boolean userSeeking = false;
     private boolean released = false;
@@ -204,6 +206,14 @@ public class MobilePlayActivity extends BaseMobileActivity {
         @Override
         public void run() {
             updateProgressUi();
+            // 播放中定期落盘统一锚点，保证随时切源/退出都能续播准确位置
+            long now = SystemClock.uptimeMillis();
+            if (!released && videoView != null && videoView.isPlaying()
+                    && now - lastAnchorSaveAt >= 5000L) {
+                lastAnchorSaveAt = now;
+                long pos = videoView.getCurrentPosition();
+                if (pos > 0) saveUnifiedAnchor(pos);
+            }
             handler.postDelayed(this, 500);
         }
     };
@@ -639,6 +649,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
                 userSeeking = false;
+                MobilePlayProgressSync.clearSuppression();
                 if (videoView != null) {
                     videoView.seekTo(seekBar.getProgress());
                 }
@@ -1838,6 +1849,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                             if (gestureSeekMoved && videoView != null) {
                                 // 松手只执行一次 seek，避免滑动过程中连续 seek 造成卡顿
                                 videoView.seekTo(gestureSeekTarget);
+                                MobilePlayProgressSync.clearSuppression();
                                 long dur = durationMs > 0 ? durationMs : videoView.getDuration();
                                 showSeekGestureTip(gestureSeekTarget, dur);
                                 handler.postDelayed(hideGestureTipRunnable, 600L);
