@@ -80,7 +80,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     private TextView tvChannelName;
     private TextView tvChannelSource;
     private TextView tvLiveTip;
-    private TextView tvPlayPause;
+    private ImageView ivPlayPause;
     private TextView tvFullscreen;
 
     // 手势：左侧上下滑动调亮度，右侧上下滑动调音量
@@ -275,14 +275,14 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                 switch (playState) {
                     case VideoView.STATE_PLAYING:
                         tvLiveTip.setVisibility(View.GONE);
-                        tvPlayPause.setText("暂停");
+                        updatePlayPauseIcon(true);
                         handler.removeCallbacks(timeoutRunnable);
                         timeoutSourceRetries = 0;
                         updateResolution();
                         scheduleHideControls(CONTROLS_HIDE_DELAY);
                         break;
                     case VideoView.STATE_PAUSED:
-                        tvPlayPause.setText("播放");
+                        updatePlayPauseIcon(false);
                         setControlsVisible(true);
                         break;
                     case VideoView.STATE_BUFFERING:
@@ -300,7 +300,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                     case VideoView.STATE_ERROR:
                         tvLiveTip.setText("播放失败，可尝试换源或切换频道");
                         tvLiveTip.setVisibility(View.VISIBLE);
-                        tvPlayPause.setText("播放");
+                        updatePlayPauseIcon(false);
                         setControlsVisible(true);
                         break;
                     default:
@@ -343,7 +343,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             tvChannelSource.setText(channel.getSourceName() == null ? "" : channel.getSourceName());
         }
         tvLiveTip.setVisibility(View.GONE);
-        tvPlayPause.setText("暂停");
+        updatePlayPauseIcon(true);
         timeoutSourceRetries = 0;
         MobilePlayerShare.setContentKey(channelKey(channel));
         // 严格沿用直播预览的播放/暂停状态，不自动起播暂停中的直播
@@ -363,7 +363,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         } catch (Throwable ignored) {
         }
         if (!playWhenReady) {
-            tvPlayPause.setText("播放");
+            updatePlayPauseIcon(false);
             tvLiveTip.setVisibility(View.GONE);
         }
         updateResolution();
@@ -385,9 +385,10 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         tvChannelName = findViewById(R.id.tv_channel_name);
         tvChannelSource = findViewById(R.id.tv_channel_source);
         tvLiveTip = findViewById(R.id.tv_live_tip);
-        tvPlayPause = findViewById(R.id.tv_play_pause);
+        ivPlayPause = findViewById(R.id.iv_play_pause);
         tvFullscreen = findViewById(R.id.tv_fullscreen);
         ((ImageView) findViewById(R.id.iv_back)).setColorFilter(Color.WHITE);
+        if (ivPlayPause != null) ivPlayPause.setColorFilter(Color.WHITE);
 
         videoView.setClickable(true);
         tvGestureTip = findViewById(R.id.tv_live_gesture_tip);
@@ -423,7 +424,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                 moveChannel(1);
             }
         });
-        tvPlayPause.setOnClickListener(new View.OnClickListener() {
+        if (ivPlayPause != null) ivPlayPause.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 togglePlay();
@@ -602,7 +603,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             });
         }
 
-        // 状态叠加：时间与网速在顶部中间统一显示
+        // 状态叠加：时间 / 分辨率 / 网速在右上角统一显示
         updateStatusOverlay();
 
         bindClick(R.id.tv_channel_list, new View.OnClickListener() {
@@ -909,14 +910,16 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         });
     }
 
-    /** 根据开关刷新顶部中间的时间/网速叠加显示与定时刷新任务。 */
+    /** 根据开关刷新右上角时间/分辨率/网速叠加显示与定时刷新任务。 */
     private void updateStatusOverlay() {
         boolean showTime = Hawk.get(HawkConfig.LIVE_SHOW_TIME, false);
         boolean showSpeed = Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false);
+        boolean showRes = Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false);
         if (tvTime != null) tvTime.setVisibility(showTime ? View.VISIBLE : View.GONE);
         if (tvNetSpeed != null) tvNetSpeed.setVisibility(showSpeed ? View.VISIBLE : View.GONE);
+        if (!showRes && tvResolution != null) tvResolution.setVisibility(View.GONE);
         if (llStatusOverlay != null) {
-            llStatusOverlay.setVisibility((showTime || showSpeed) ? View.VISIBLE : View.GONE);
+            llStatusOverlay.setVisibility((showTime || showSpeed || showRes) ? View.VISIBLE : View.GONE);
         }
         handler.removeCallbacks(timeRunnable);
         handler.removeCallbacks(netSpeedRunnable);
@@ -955,7 +958,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                     case 2:
                         boolean showRes = !Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false);
                         Hawk.put(HawkConfig.LIVE_SHOW_RESOLUTION, showRes);
-                        if (tvResolution != null) tvResolution.setVisibility(showRes ? View.VISIBLE : View.GONE);
+                        if (!showRes && tvResolution != null) tvResolution.setVisibility(View.GONE);
+                        updateStatusOverlay();
                         resolutionRetryCount = 0;
                         handler.removeCallbacks(resolutionRunnable);
                         if (showRes) handler.postDelayed(resolutionRunnable, RESOLUTION_RETRY_DELAY);
@@ -1013,7 +1017,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
         tvLiveTip.setText("加载中…");
         tvLiveTip.setVisibility(View.VISIBLE);
-        tvPlayPause.setText("暂停");
+        updatePlayPauseIcon(true);
         videoView.release();
         MobilePlayerShare.setContentKey(channelKey(channel));
         MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_LIVE_PLAY);
@@ -1087,6 +1091,13 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         if (tvFullscreen == null) return;
         boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         tvFullscreen.setText(landscape ? "退出全屏" : "全屏");
+    }
+
+    /** 底部左下角播放/暂停图标：与点播播放器保持一致的图标样式。 */
+    private void updatePlayPauseIcon(boolean playing) {
+        if (ivPlayPause == null) return;
+        ivPlayPause.setImageResource(playing ? R.drawable.ic_mobile_pause : R.drawable.ic_mobile_play);
+        ivPlayPause.setContentDescription(playing ? "暂停" : "播放");
     }
 
     private void hideSystemUi() {
