@@ -29,9 +29,13 @@ public final class MobileHotWordHelper {
     private static final String HOT_SEARCH_URL =
             "https://movie.douban.com/j/search_subjects?type=tv&tag=%E7%83%AD%E9%97%A8&sort=recommend&page_limit=20&page_start=0";
 
+    private static final int MAX_HOT_WORDS = 20;
+
     private static final String[] DEFAULT_HOT_WORDS = {
             "家业", "主角", "低智商犯罪", "苏超", "书卷一梦",
-            "美人余", "藏海传", "长安的荔枝", "庆余年", "凡人修仙传"
+            "美人余", "藏海传", "长安的荔枝", "庆余年", "凡人修仙传",
+            "云初令", "欢迎来龙餐馆", "八仙！", "给阿嬷的情书", "此刻的生活",
+            "什么意思夫妇", "蜘蛛侠：崭新之日", "挽救计划", "两京十五日", "空枪"
     };
 
     private static volatile List<String> cached;
@@ -44,12 +48,12 @@ public final class MobileHotWordHelper {
         if (callback == null) return;
         List<String> hit = cached;
         if (hit != null && !hit.isEmpty()) {
-            callback.onResult(hit);
+            callback.onResult(withFallbacks(hit));
             return;
         }
         synchronized (MobileHotWordHelper.class) {
             if (cached != null && !cached.isEmpty()) {
-                callback.onResult(cached);
+                callback.onResult(withFallbacks(cached));
                 return;
             }
             if (requested) {
@@ -61,8 +65,7 @@ public final class MobileHotWordHelper {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                List<String> result = loadFromNet();
-                if (result == null || result.isEmpty()) result = defaults();
+                List<String> result = withFallbacks(loadFromNet());
                 final List<String> finalResult = result;
                 cached = finalResult;
                 MobileUi.post(new Runnable() {
@@ -79,6 +82,19 @@ public final class MobileHotWordHelper {
         List<String> list = new ArrayList<>();
         for (String word : DEFAULT_HOT_WORDS) list.add(word);
         return list;
+    }
+
+    /** 网络热词不足 20 条时用默认热词补齐，保证热搜榜始终展示满 20 个词条。 */
+    private static List<String> withFallbacks(List<String> data) {
+        List<String> result = data == null ? new ArrayList<String>() : new ArrayList<>(data);
+        for (String word : DEFAULT_HOT_WORDS) {
+            if (result.size() >= MAX_HOT_WORDS) break;
+            if (!TextUtils.isEmpty(word) && !result.contains(word)) {
+                result.add(word);
+            }
+        }
+        return result.size() > MAX_HOT_WORDS
+                ? new ArrayList<>(result.subList(0, MAX_HOT_WORDS)) : result;
     }
 
     private static List<String> loadFromNet() {

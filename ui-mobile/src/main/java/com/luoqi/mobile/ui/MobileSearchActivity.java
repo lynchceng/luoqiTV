@@ -6,13 +6,16 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.graphics.Typeface;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.Nullable;
@@ -68,8 +71,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class MobileSearchActivity extends BaseMobileActivity {
     private static final String EXTRA_TITLE = "title";
     private static final int MAX_HISTORY_SHOW = 12;
-    /** 热门搜索最多展示词条数，避免热词卡片过高占用搜索页。 */
-    private static final int MAX_HOT_WORDS_SHOW = 15;
+    /** 热门搜索榜单展示词条数（每行 2 个，共 10 行，带 1~20 序号）。 */
+    private static final int MAX_HOT_WORDS_SHOW = 20;
     // 与 TV 端搜索调度保持一致：初始 6 个并发，单源 3 秒让出槽位、15 秒超时，线程池最大 12/18/24。
     private static final int SEARCH_THREAD_COUNT = 6;
     private static final int SEARCH_MAX_THREAD_COUNT = Build.VERSION.SDK_INT >= 35 ? 24
@@ -80,7 +83,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
     private EditText etSearch;
     private MobileFlowLayout historyFlow;
-    private MobileFlowLayout hotCardFlow;
+    private LinearLayout hotRankList;
     private TextView tvHotCardTip;
     private RecyclerView rvResults;
     private RecyclerView rvSources;
@@ -176,7 +179,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         ImageView ivDoSearch = findViewById(R.id.iv_do_search);
         tvSection = findViewById(R.id.tv_section);
         historyFlow = findViewById(R.id.flow_history);
-        hotCardFlow = findViewById(R.id.flow_hot_card);
+        hotRankList = findViewById(R.id.hot_rank_list);
         tvHotCardTip = findViewById(R.id.tv_hot_card_tip);
         rvResults = findViewById(R.id.rv_results);
         rvSources = findViewById(R.id.rv_sources);
@@ -318,25 +321,97 @@ public class MobileSearchActivity extends BaseMobileActivity {
         }
     }
 
-    /** 热门搜索词：对齐 TV 端热词逻辑（豆瓣热门剧集 + 默认热词兜底），与搜索历史相互独立。 */
+    /** 热门搜索榜单：对齐 TV 端热词逻辑（豆瓣热门剧集 + 默认热词兜底），每行 2 个并显示 1~20 序号。 */
     private void loadHotWords() {
-        if (hotCardFlow != null) hotCardFlow.setSpacingDp(6, 6);
         MobileHotWordHelper.fetch(new MobileHotWordHelper.Callback() {
             @Override
             public void onResult(List<String> words) {
                 if (tvHotCardTip != null) {
-                    tvHotCardTip.setText("大家都在搜");
+                    tvHotCardTip.setText("热搜榜");
                 }
                 List<String> show = words == null ? new ArrayList<String>() : words;
                 if (show.size() > MAX_HOT_WORDS_SHOW) {
                     show = new ArrayList<>(show.subList(0, MAX_HOT_WORDS_SHOW));
                 }
-                fillFlow(hotCardFlow, show, 8, 4, 11.5f);
+                fillHotRankList(hotRankList, show);
             }
         });
     }
 
-    /** 流式词条：用于搜索历史 / 热门搜索词条。 */
+    /** 热搜榜：每行 2 项，按行优先排列（左 1 / 右 2，左 3 / 右 4 ...），蓝色序号 + 单行省略词条。 */
+    private void fillHotRankList(LinearLayout container, List<String> words) {
+        if (container == null) return;
+        container.removeAllViews();
+        if (words == null || words.isEmpty()) return;
+        int rowGap = MobileUi.dp(this, 2);
+        int itemHeight = MobileUi.dp(this, 40);
+        int numWidth = MobileUi.dp(this, 24);
+        int gap = MobileUi.dp(this, 6);
+        int padH = MobileUi.dp(this, 4);
+        int numColor = ContextCompat.getColor(this, R.color.mobile_primary);
+        int textColor = ContextCompat.getColor(this, R.color.mobile_text_primary);
+        int total = Math.min(words.size(), MAX_HOT_WORDS_SHOW);
+        for (int i = 0; i < total; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, itemHeight);
+            if (i > 0) rowLp.topMargin = rowGap;
+            row.setLayoutParams(rowLp);
+
+            LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.MATCH_PARENT, 1f);
+            row.addView(createHotRankItem(words.get(i), i + 1,
+                    numWidth, gap, padH, numColor, textColor), cellLp);
+            if (i + 1 < total) {
+                row.addView(createHotRankItem(words.get(i + 1), i + 2,
+                        numWidth, gap, padH, numColor, textColor), cellLp);
+            } else {
+                row.addView(new View(this), cellLp);
+            }
+            container.addView(row);
+        }
+    }
+
+    private View createHotRankItem(final String word, int index, int numWidth, int gap,
+                                   int padH, int numColor, int textColor) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.HORIZONTAL);
+        item.setGravity(Gravity.CENTER_VERTICAL);
+        item.setPadding(padH, 0, padH, 0);
+        item.setBackgroundResource(android.R.attr.selectableItemBackground);
+
+        TextView tvNum = new TextView(this);
+        tvNum.setText(String.valueOf(index));
+        tvNum.setTextSize(13f);
+        tvNum.setTypeface(null, Typeface.BOLD);
+        tvNum.setTextColor(numColor);
+        tvNum.setGravity(Gravity.CENTER);
+        item.addView(tvNum, new LinearLayout.LayoutParams(numWidth,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView tvWord = new TextView(this);
+        tvWord.setText(word);
+        tvWord.setTextSize(13.5f);
+        tvWord.setTextColor(textColor);
+        tvWord.setSingleLine(true);
+        tvWord.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams wordLp = new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        wordLp.leftMargin = gap;
+        item.addView(tvWord, wordLp);
+
+        item.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                requestSearch(word);
+            }
+        });
+        return item;
+    }
+
+    /** 流式词条：用于搜索历史。 */
     private void fillFlow(MobileFlowLayout flow, List<String> words) {
         fillFlow(flow, words, 10, 6, 12f);
     }
