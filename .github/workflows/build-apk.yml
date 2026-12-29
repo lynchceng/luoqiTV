@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release 标签（留空则自动生成，如 v1.0.0-20261224-51）'
+        description: 'Release 标签（留空则按端 versionName + 三位自增序号自动生成，如 v1.0.1-001）'
         required: false
         type: string
         default: ''
@@ -191,16 +191,17 @@ jobs:
           IN_TV_J32: ${{ inputs.tv_j32 }}
         run: |
           chmod +x gradlew
-          # 变体注册表：勾选标识 -> "assemble 任务 | APK 文件名（不含 _release）"
+          # 变体注册表：勾选标识 -> "assemble 任务 | APK 文件名"
+          # Lite=Java 轻量版，Full=Java+JS+Python 全功能版；64 位后缀按规范为 .APK
           VARIANTS=(
-            "mb_p64|assemblePython64MobileRelease|LuoqiTV_Mobile_python64.apk"
-            "mb_p32|assemblePython32MobileRelease|LuoqiTV_Mobile_python32.apk"
-            "mb_j64|assembleJava64MobileRelease|LuoqiTV_Mobile_java64.apk"
-            "mb_j32|assembleJava32MobileRelease|LuoqiTV_Mobile_java32.apk"
-            "tv_p64|assemblePython64TvRelease|LuoqiTV_TV_python64.apk"
-            "tv_p32|assemblePython32TvRelease|LuoqiTV_TV_python32.apk"
-            "tv_j64|assembleJava64TvRelease|LuoqiTV_TV_java64.apk"
-            "tv_j32|assembleJava32TvRelease|LuoqiTV_TV_java32.apk"
+            "mb_p64|assemblePython64MobileRelease|LuoqiTV-ARM64-Full.APK"
+            "mb_p32|assemblePython32MobileRelease|LuoqiTV-ARM32-Full.apk"
+            "mb_j64|assembleJava64MobileRelease|LuoqiTV-ARM64-Lite.APK"
+            "mb_j32|assembleJava32MobileRelease|LuoqiTV-ARM32-Lite.apk"
+            "tv_p64|assemblePython64TvRelease|LuoqiTV-TV-ARM64-Full.APK"
+            "tv_p32|assemblePython32TvRelease|LuoqiTV-TV-ARM32-Full.apk"
+            "tv_j64|assembleJava64TvRelease|LuoqiTV-TV-ARM64-Lite.APK"
+            "tv_j32|assembleJava32TvRelease|LuoqiTV-TV-ARM32-Lite.apk"
           )
           TASKS=""
           APKS=""
@@ -268,12 +269,43 @@ jobs:
           done
           echo "本次发布 ${#APK_FILES[@]} 个包: ${APK_NAMES[*]}"
 
-          TAG="$RELEASE_TAG"
-          if [ -z "$TAG" ]; then
-            TAG="v1.0.0-$(date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
+          # 从 app/build.gradle 读取本次打包端的 versionName（按 device flavor 独立维护）
+          printf '%s\n' "${APK_NAMES[@]}" > "$RUNNER_TEMP/apks.txt"
+          VERSION_NAME=$(python3 - "$RUNNER_TEMP/apks.txt" <<'PY'
+          import re, sys
+          names = open(sys.argv[1], encoding='utf-8').read().splitlines()
+          s = open('app/build.gradle', encoding='utf-8').read()
+          def ver(device):
+              m = re.search(r'\b' + device + r'\s*\{[^}]*?versionName\s*[\'"]([^\'"]+)[\'"]', s, re.S)
+              return m.group(1) if m else ''
+          has_mobile = any(not n.startswith('LuoqiTV-TV-') for n in names)
+          # 两端同时打包时以手机端 versionName 作为本次 Release 主版本
+          print(ver('mobile') if has_mobile else ver('tv'))
+          PY
+          )
+          if [ -z "$VERSION_NAME" ]; then
+            echo "::error::无法从 app/build.gradle 读取 versionName"
+            exit 1
           fi
 
-          NOTES="洛奇TV APK（本次发布 ${#APK_FILES[@]} 个）：${APK_NAMES[*]}。包名不含构建类型后缀。"
+          TAG="$RELEASE_TAG"
+          if [ -z "$TAG" ]; then
+            # v{versionName}-{三位自增序号}，从 001 开始；按同 versionName 前缀独立计数
+            PREFIX="v${VERSION_NAME}-"
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/tags" --jq '.[].name' > "$RUNNER_TEMP/tags.txt"
+            NEXT=$(python3 - "$PREFIX" "$RUNNER_TEMP/tags.txt" <<'PY'
+          import re, sys
+          prefix, path = sys.argv[1], sys.argv[2]
+          names = open(path, encoding='utf-8').read().splitlines()
+          nums = [int(m.group(1)) for n in names
+                  if (m := re.fullmatch(re.escape(prefix) + r'(\d{3})', n.strip().strip('"')))]
+          print(f"{max(nums) + 1 if nums else 1:03d}")
+          PY
+          )
+            TAG="${PREFIX}${NEXT}"
+          fi
+
+          NOTES="洛奇TV APK · 版本 ${VERSION_NAME}（本次发布 ${#APK_FILES[@]} 个）：${APK_NAMES[*]}。"
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG 已存在，更新其中的 APK 资产"
             gh release upload "$TAG" "${APK_FILES[@]}" --clobber
@@ -283,37 +315,29 @@ jobs:
               --notes "$NOTES"
           fi
 
-          echo "### APK 独立下载（直接下载 .apk，无需解压）" >> "$GITHUB_STEP_SUMMARY"
+          echo "### APK 独立下载（直接下载，无需解压）" >> "$GITHUB_STEP_SUMMARY"
           echo "#### 手机版（竖屏 UI，手机用）" >> "$GITHUB_STEP_SUMMARY"
           for name in "${APK_NAMES[@]}"; do
             case "$name" in
-              LuoqiTV_Mobile_python64.apk) LABEL="Python 64 位" ;;
-              LuoqiTV_Mobile_python32.apk) LABEL="Python 32 位" ;;
-              LuoqiTV_Mobile_java64.apk)   LABEL="Java 64 位" ;;
-              LuoqiTV_Mobile_java32.apk)   LABEL="Java 32 位" ;;
+              LuoqiTV-ARM64-Full.APK) LABEL="全功能版 · 64 位" ;;
+              LuoqiTV-ARM32-Full.apk) LABEL="全功能版 · 32 位" ;;
+              LuoqiTV-ARM64-Lite.APK) LABEL="轻量版 · 64 位" ;;
+              LuoqiTV-ARM32-Lite.apk) LABEL="轻量版 · 32 位" ;;
+              *) continue ;;
             esac
-            case "$name" in
-              LuoqiTV_Mobile_*)
-                echo "- [手机版 · $LABEL · $name](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})" >> "$GITHUB_STEP_SUMMARY"
-                ;;
-            esac
+            echo "- [手机版 · $LABEL · $name](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})" >> "$GITHUB_STEP_SUMMARY"
           done
-          MOBILE_COUNT=0
-          for name in "${APK_NAMES[@]}"; do case "$name" in LuoqiTV_Mobile_*) MOBILE_COUNT=$((MOBILE_COUNT+1));; esac; done
-          if [ "$MOBILE_COUNT" -gt 0 ]; then echo "" >> "$GITHUB_STEP_SUMMARY"; fi
+          echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "#### TV 版（横屏 UI，电视/盒子用）" >> "$GITHUB_STEP_SUMMARY"
           for name in "${APK_NAMES[@]}"; do
             case "$name" in
-              LuoqiTV_TV_python64.apk) LABEL="Python 64 位" ;;
-              LuoqiTV_TV_python32.apk) LABEL="Python 32 位" ;;
-              LuoqiTV_TV_java64.apk)   LABEL="Java 64 位" ;;
-              LuoqiTV_TV_java32.apk)   LABEL="Java 32 位" ;;
+              LuoqiTV-TV-ARM64-Full.APK) LABEL="全功能版 · 64 位" ;;
+              LuoqiTV-TV-ARM32-Full.apk) LABEL="全功能版 · 32 位" ;;
+              LuoqiTV-TV-ARM64-Lite.APK) LABEL="轻量版 · 64 位" ;;
+              LuoqiTV-TV-ARM32-Lite.apk) LABEL="轻量版 · 32 位" ;;
+              *) continue ;;
             esac
-            case "$name" in
-              LuoqiTV_TV_*)
-                echo "- [TV 版 · $LABEL · $name](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})" >> "$GITHUB_STEP_SUMMARY"
-                ;;
-            esac
+            echo "- [TV 版 · $LABEL · $name](https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name})" >> "$GITHUB_STEP_SUMMARY"
           done
           echo "" >> "$GITHUB_STEP_SUMMARY"
           echo "- [Release 页面](https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG})" >> "$GITHUB_STEP_SUMMARY"

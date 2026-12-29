@@ -78,13 +78,16 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-python.pro'
         }
         // TV 端 APK：只打入 ui-tv，入口固定走 TV 界面
+        // versionName 为稳定里程碑，按端独立维护，不随构建次数变化
         tv {
             dimension "device"
+            versionName '1.0.0'
             buildConfigField "String", "DEVICE_MODE", "\"tv\""
         }
         // 手机端 APK：只打入 ui-mobile，入口固定走手机竖屏界面
         mobile {
             dimension "device"
+            versionName '1.0.1'
             buildConfigField "String", "DEVICE_MODE", "\"mobile\""
         }
     }
@@ -108,10 +111,19 @@ android {
     applicationVariants.configureEach { variant ->
         variant.outputs.configureEach { output ->
             def flavorNames = variant.productFlavors.collect { it.name }
-            def device = flavorNames.contains('tv') ? 'TV' : 'Mobile'
+            def device = flavorNames.contains('tv') ? 'TV' : (flavorNames.contains('mobile') ? 'Mobile' : '')
             def mode = flavorNames.find { it != 'tv' && it != 'mobile' } ?: ''
-            // 例如 LuoqiTV_TV_java32.apk / LuoqiTV_Mobile_python64.apk（不含构建类型后缀）
-            outputFileName = "LuoqiTV_${device}_${mode}.apk"
+            def lite = mode.startsWith('java')
+            def bit = mode.endsWith('64') ? '64' : (mode.endsWith('32') ? '32' : '')
+            if (bit) {
+                // 轻量版(java) / 全功能版(java+js+python)，按端与位数区分；
+                // 例如 LuoqiTV-ARM32-Lite.apk、LuoqiTV-TV-ARM64-Full.APK
+                def prefix = device == 'TV' ? 'LuoqiTV-TV-' : 'LuoqiTV-'
+                def ext = bit == '64' ? '.APK' : '.apk'
+                outputFileName = "${prefix}ARM${bit}-${lite ? 'Lite' : 'Full'}${ext}"
+            } else {
+                outputFileName = "LuoqiTV_${device}_${mode}.apk"
+            }
         }
     }
 
