@@ -72,7 +72,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class MobileSearchActivity extends BaseMobileActivity {
     private static final String EXTRA_TITLE = "title";
-    private static final int MAX_HISTORY_SHOW = 12;
+    private static final int MAX_HISTORY_SHOW = 15;
     /** 热门搜索榜单展示词条数（每行 2 个，共 10 行，带 1~20 序号）。 */
     private static final int MAX_HOT_WORDS_SHOW = 20;
     // 与 TV 端搜索调度保持一致：初始 6 个并发，单源 3 秒让出槽位、15 秒超时，线程池最大 12/18/24。

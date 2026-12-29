@@ -1563,7 +1563,7 @@ public class MobileSettingsFragment extends Fragment {
                 List<String> items = new ArrayList<>();
                 for (int i = 1; i <= 8; i++) items.add(String.valueOf(i));
                 int checked = Math.max(1, Math.min(DanmuHelper.getMaxLine(), 8)) - 1;
-                MobileUi.singleChoice(requireContext(), "弹幕显示行数", items, checked, 4, new MobileUi.OnChoice() {
+                MobileUi.singleChoice(requireContext(), "弹幕显示行数", items, checked, new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         DanmuHelper.setMaxLine(which + 1);
