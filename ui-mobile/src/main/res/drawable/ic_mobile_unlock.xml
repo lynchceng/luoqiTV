@@ -1,9 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- 解锁态：保持与锁定态一致的锁身比例，锁梁右上开口，白色单色 -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2a5,5 0,0 0,-5 5v3H6v12h12V10h-8V7a3,3 0,0 1,6 0h2a5,5 0,0 0,-4 -5z" />
+        android:pathData="M6.5,9.8 H17.5 A2,2 0 0 1 19.5,11.8 V18.5 A2,2 0 0 1 17.5,20.5 H6.5 A2,2 0 0 1 4.5,18.5 V11.8 A2,2 0 0 1 6.5,9.8 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M7.7,10.4 V7.6 A4.3,4.3 0 0 1 14.5,4.1"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.2" />
 </vector>

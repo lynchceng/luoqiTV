@@ -159,14 +159,6 @@
                     android:text=""
                     android:textColor="@color/mobile_white"
                     android:textSize="11sp" />
-
-                <ImageView
-                    android:id="@+id/iv_player_battery"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginLeft="3dp"
-                    android:contentDescription="电量"
-                    android:src="@drawable/ic_mobile_battery" />
             </LinearLayout>
         </LinearLayout>
 

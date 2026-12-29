@@ -110,7 +110,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private ImageView ivPlayerCast;
     private ImageView ivPlayerTimer;
     private ImageView ivPlayerAudio;
-    private ImageView ivPlayerBattery;
     private ImageView ivPlayerDanmu;
     private View panelScrim;
     private View panelMenu;
@@ -482,7 +481,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
         ivPlayerCast = findViewById(R.id.iv_player_cast);
         ivPlayerTimer = findViewById(R.id.iv_player_timer);
         ivPlayerAudio = findViewById(R.id.iv_player_audio);
-        ivPlayerBattery = findViewById(R.id.iv_player_battery);
         ivPlayerDanmu = findViewById(R.id.iv_player_danmu);
         tvPlayerTimer = findViewById(R.id.tv_player_timer);
         tvPlayerClock = findViewById(R.id.tv_player_clock);
@@ -522,7 +520,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
 
         int[] icons = {R.id.iv_back, R.id.iv_player_search, R.id.iv_player_timer, R.id.iv_player_audio,
-                R.id.iv_player_battery, R.id.iv_player_scale, R.id.iv_player_cast, R.id.iv_player_lock,
+                R.id.iv_player_scale, R.id.iv_player_cast, R.id.iv_player_lock,
                 R.id.iv_player_danmu, R.id.iv_prev, R.id.iv_next, R.id.iv_play_pause, R.id.iv_bottom_play,
                 R.id.iv_fullscreen, R.id.iv_episodes_close, R.id.iv_menu_close};
         for (int id : icons) {
@@ -2310,7 +2308,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (ivPlayerDanmu == null) return;
         boolean on = DanmuHelper.isOpen() && (danmuController == null || !danmuController.isClosed());
         ivPlayerDanmu.setImageResource(on ? R.drawable.ic_mobile_danmu : R.drawable.ic_mobile_danmu_off);
-        ivPlayerDanmu.setAlpha(on ? 1f : 0.55f);
+        ivPlayerDanmu.setAlpha(on ? 1f : 0.75f);
         ivPlayerDanmu.setColorFilter(Color.WHITE);
     }
 
