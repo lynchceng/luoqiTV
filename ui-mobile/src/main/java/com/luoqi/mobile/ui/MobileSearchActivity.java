@@ -2,14 +2,14 @@ package com.luoqi.mobile.ui;
 
 import android.content.Context;
 import android.content.Intent;
-import android.content.res.TypedValue;
+import android.graphics.Color;
+import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.graphics.Color;
-import android.graphics.Typeface;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
