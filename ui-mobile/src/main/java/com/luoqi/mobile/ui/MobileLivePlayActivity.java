@@ -35,6 +35,7 @@ import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.EpgAdapter;
 import com.luoqi.mobile.adapter.LiveChannelAdapter;
 import com.luoqi.mobile.adapter.LiveGroupAdapter;
+import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobileEpgHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
@@ -90,7 +91,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     private boolean liveGestureBrightness;
     private float liveGestureStartBrightness;
     private int liveGestureStartVolume;
-    private boolean liveGestureSuppressClick;
+    private MobileDoubleTapHelper doubleTapHelper;
     private AudioManager liveAudioManager;
 
     private List<LiveChannelItem> channels = new ArrayList<>();
@@ -389,20 +390,6 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         ((ImageView) findViewById(R.id.iv_back)).setColorFilter(Color.WHITE);
 
         videoView.setClickable(true);
-        videoView.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (liveGestureSuppressClick) {
-                    liveGestureSuppressClick = false;
-                    return;
-                }
-                if (isPanelShowing()) {
-                    hideAllPanels();
-                    return;
-                }
-                setControlsVisible(!controlsVisible);
-            }
-        });
         tvGestureTip = findViewById(R.id.tv_live_gesture_tip);
         initPlayerGestures();
 
@@ -458,27 +445,47 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         initExtendedViews();
     }
 
-    /** 播放器画面手势：左半屏上下滑动调亮度，右半屏上下滑动调音量（单击仍切换控件显隐）。 */
+    /** 播放器画面手势：双击暂停/播放、单击切换控件显隐、左半屏上下滑动调亮度、右半屏上下滑动调音量。 */
     private void initPlayerGestures() {
         if (videoView == null) return;
+        if (doubleTapHelper == null) {
+            doubleTapHelper = new MobileDoubleTapHelper(this, new MobileDoubleTapHelper.Listener() {
+                @Override
+                public void onSingleTap() {
+                    if (isPanelShowing()) {
+                        hideAllPanels();
+                    } else {
+                        setControlsVisible(!controlsVisible);
+                    }
+                }
+
+                @Override
+                public void onDoubleTap() {
+                    togglePlay();
+                }
+            });
+        }
         videoView.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent ev) {
-                if (isPanelShowing()) return false;
+                if (isPanelShowing()) {
+                    doubleTapHelper.cancelPending();
+                    return false;
+                }
                 switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         liveGestureStartX = ev.getX();
                         liveGestureStartY = ev.getY();
                         liveGestureVertical = false;
-                        liveGestureSuppressClick = false;
+                        doubleTapHelper.onDown(ev, true);
                         return false;
                     case MotionEvent.ACTION_MOVE:
+                        doubleTapHelper.onMove(ev);
                         float dx = ev.getX() - liveGestureStartX;
                         float dy = ev.getY() - liveGestureStartY;
                         int slop = MobileUi.dp(MobileLivePlayActivity.this, 12);
                         if (!liveGestureVertical && Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
                             liveGestureVertical = true;
-                            liveGestureSuppressClick = true;
                             int w = videoView != null && videoView.getWidth() > 0
                                     ? videoView.getWidth()
                                     : getResources().getDisplayMetrics().widthPixels;
@@ -510,7 +517,19 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                         }
                         return false;
                     case MotionEvent.ACTION_UP:
+                        if (liveGestureVertical) {
+                            doubleTapHelper.cancelPending();
+                        } else {
+                            doubleTapHelper.onUp(ev, true);
+                        }
+                        if (liveGestureVertical) {
+                            liveGestureVertical = false;
+                            if (tvGestureTip != null) tvGestureTip.setVisibility(View.GONE);
+                            return true;
+                        }
+                        return false;
                     case MotionEvent.ACTION_CANCEL:
+                        doubleTapHelper.cancelPending();
                         if (liveGestureVertical) {
                             liveGestureVertical = false;
                             if (tvGestureTip != null) tvGestureTip.setVisibility(View.GONE);
@@ -1169,6 +1188,10 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                     videoView.setOnClickListener(null);
                     videoView.setOnTouchListener(null);
                     videoView.setClickable(false);
+                    if (doubleTapHelper != null) {
+                        doubleTapHelper.cancelPending();
+                        doubleTapHelper = null;
+                    }
                 } catch (Throwable ignored) {
                 }
                 // 不在此处 detach：保留画面直到直播页接管（attach 时自动移走），避免退出瞬间黑屏

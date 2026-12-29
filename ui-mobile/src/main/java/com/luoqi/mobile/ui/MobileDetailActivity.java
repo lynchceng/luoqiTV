@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -50,6 +51,7 @@ import com.luoqi.mobile.adapter.QuickSearchAdapter;
 import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileDanmuController;
+import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobilePlayProgressSync;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
 import com.luoqi.mobile.util.MobilePlayerShare;
@@ -146,6 +148,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private String previewUrl = "";
     private HashMap<String, String> previewHeaders;
     private boolean previewPrepared = false;
+    private MobileDoubleTapHelper previewDoubleTapHelper;
     private boolean previewStarted = false;
     private boolean previewAutoStart = false;
     private boolean previewNeedsParse = false;
@@ -1016,6 +1019,46 @@ public class MobileDetailActivity extends BaseMobileActivity {
         }
     }
 
+    /** 非全屏预览：双击画面暂停/播放，移除原单击暂停/播放；显式播放按钮仍保留。 */
+    private void bindPreviewDoubleTap() {
+        if (previewVideo == null) return;
+        if (previewDoubleTapHelper == null) {
+            previewDoubleTapHelper = new MobileDoubleTapHelper(this, new MobileDoubleTapHelper.Listener() {
+                @Override
+                public void onSingleTap() {
+                    // 单击画面不再切换播放状态
+                }
+
+                @Override
+                public void onDoubleTap() {
+                    togglePreviewPlay();
+                }
+            });
+        }
+        final MobileDoubleTapHelper helper = previewDoubleTapHelper;
+        helper.cancelPending();
+        previewVideo.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        helper.onDown(ev, true);
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        helper.onMove(ev);
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                        return helper.onUp(ev, true);
+                    case MotionEvent.ACTION_CANCEL:
+                        helper.cancelPending();
+                        return false;
+                    default:
+                        return false;
+                }
+            }
+        });
+    }
+
     private void togglePreviewPlay() {
         if (vodInfo == null || vodInfo.seriesMap == null || vodInfo.seriesMap.isEmpty()) {
             MobileUi.toast(this, "该影片暂无可播放地址");
@@ -1854,13 +1897,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
             previewVideo.removeOnStateChangeListener(previewStateListener);
             previewVideo.addOnStateChangeListener(previewStateListener);
             previewVideo.setClickable(true);
-            previewVideo.setOnTouchListener(null);
-            previewVideo.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    togglePreviewPlay();
-                }
-            });
+            previewVideo.setOnClickListener(null);
+            bindPreviewDoubleTap();
         }
         if (vodInfo != null && vodInfo.seriesMap != null && !vodInfo.seriesMap.isEmpty()) {
             boolean changed = false;
@@ -1914,6 +1952,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
     protected void onPause() {
         super.onPause();
         activityResumed = false;
+        if (previewDoubleTapHelper != null) previewDoubleTapHelper.cancelPending();
         boolean handing = handingToPlayer;
         previewResumeOnReturn = previewVideo != null && previewVideo.isPlaying();
         // 离开详情页（含进入全屏播放）前保存预览进度，供全屏播放页续播

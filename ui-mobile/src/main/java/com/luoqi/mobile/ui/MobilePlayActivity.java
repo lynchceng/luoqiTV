@@ -58,6 +58,7 @@ import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.ChipAdapter;
 import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileDanmuController;
+import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobileParseHelper;
 import com.luoqi.mobile.util.MobilePlayProgressSync;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
@@ -1712,6 +1713,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private boolean gestureSwiping = false;
     private boolean gestureVertical = false;
     private boolean gestureSuppressClick = false;
+    private MobileDoubleTapHelper doubleTapHelper;
     private float gestureSpeedBeforeLongPress = 1.0f;
     private long gestureSeekBasePos;
     private long gestureSeekTarget;
@@ -1755,13 +1757,35 @@ public class MobilePlayActivity extends BaseMobileActivity {
         }
     };
 
-    /** 在播放器画面区绑定手势：单击切换控件、长按开启3倍速、左右滑动拖动进度、左右半屏上下滑动调亮度/音量。 */
+    /** 在播放器画面区绑定手势：双击暂停/播放、单击切换控件、长按开启3倍速、左右滑动拖动进度、左右半屏上下滑动调亮度/音量。 */
     private void initPlayerGestures() {
         if (videoView == null) return;
+        if (doubleTapHelper == null) {
+            doubleTapHelper = new MobileDoubleTapHelper(this, new MobileDoubleTapHelper.Listener() {
+                @Override
+                public void onSingleTap() {
+                    if (isPanelShowing()) {
+                        hidePanels();
+                    } else {
+                        setControlsVisible(!controlsVisible);
+                    }
+                }
+
+                @Override
+                public void onDoubleTap() {
+                    if (!controlsLocked && !isPanelShowing() && !gestureSuppressClick) {
+                        togglePlay();
+                    }
+                }
+            });
+        }
         videoView.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent ev) {
-                if (controlsLocked || isPanelShowing()) return false;
+                if (controlsLocked || isPanelShowing()) {
+                    doubleTapHelper.cancelPending();
+                    return false;
+                }
                 switch (ev.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         gestureStartX = ev.getX();
@@ -1771,15 +1795,16 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         gestureVertical = false;
                         gestureSuppressClick = false;
                         gestureSeekMoved = false;
+                        doubleTapHelper.onDown(ev, true);
                         handler.removeCallbacks(longPressSpeedRunnable);
                         handler.removeCallbacks(longPressTipRunnable);
                         handler.removeCallbacks(hideGestureTipRunnable);
                         if (videoView != null && videoView.isPlaying()) {
                             handler.postDelayed(longPressSpeedRunnable, LONG_PRESS_SPEED_DELAY);
                         }
-                        // 不消费，让单击仍能触发 onClick 切换控件显隐
                         return false;
                     case MotionEvent.ACTION_MOVE:
+                        doubleTapHelper.onMove(ev);
                         float dx = ev.getX() - gestureStartX;
                         float dy = ev.getY() - gestureStartY;
                         int slop = MobileUi.dp(MobilePlayActivity.this, SWIPE_SLOP_DP);
@@ -1845,6 +1870,11 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     case MotionEvent.ACTION_UP:
                         handler.removeCallbacks(longPressSpeedRunnable);
                         handler.removeCallbacks(longPressTipRunnable);
+                        if (gestureLongPressStarted || gestureSwiping || gestureVertical) {
+                            doubleTapHelper.cancelPending();
+                        } else {
+                            doubleTapHelper.onUp(ev, true);
+                        }
                         if (gestureLongPressStarted) restoreSpeedAfterLongPress();
                         if (gestureSwiping) {
                             gestureSwiping = false;
@@ -1864,6 +1894,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
                         return false;
                     case MotionEvent.ACTION_CANCEL:
                         // 手势被系统取消（如切后台/来电）：不执行 seek，仅恢复状态
+                        doubleTapHelper.cancelPending();
                         handler.removeCallbacks(longPressSpeedRunnable);
                         handler.removeCallbacks(longPressTipRunnable);
                         if (gestureLongPressStarted) restoreSpeedAfterLongPress();
@@ -1875,20 +1906,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     default:
                         return false;
                 }
-            }
-        });
-        videoView.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                if (gestureSuppressClick) {
-                    gestureSuppressClick = false;
-                    return;
-                }
-                if (isPanelShowing()) {
-                    hidePanels();
-                    return;
-                }
-                setControlsVisible(!controlsVisible);
             }
         });
     }
@@ -2104,6 +2121,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     videoView.setOnTouchListener(null);
                     videoView.setOnClickListener(null);
                     videoView.setClickable(false);
+                    if (doubleTapHelper != null) {
+                        doubleTapHelper.cancelPending();
+                        doubleTapHelper = null;
+                    }
                 } catch (Throwable ignored) {
                 }
                 // 不在此处 detach：保留画面直到详情页接管（attach 时自动移走），避免退出瞬间黑屏

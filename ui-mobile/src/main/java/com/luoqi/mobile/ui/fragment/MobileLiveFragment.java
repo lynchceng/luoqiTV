@@ -12,6 +12,7 @@ import android.os.Looper;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -43,6 +44,7 @@ import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.LiveChannelAdapter;
 import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.ui.MobileLivePlayActivity;
+import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobileEpgHelper;
 import com.luoqi.mobile.util.MobileLiveHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
@@ -78,6 +80,7 @@ public class MobileLiveFragment extends Fragment {
     private MyVideoView previewVideo;
     private VideoView.SimpleOnStateChangeListener previewStateListener;
     private boolean handingToFullscreen = false;
+    private MobileDoubleTapHelper liveDoubleTapHelper;
     private View livePlayerContainer;
     private ImageView ivLiveLogo;
     private TextView tvLiveLogoFallback;
@@ -136,12 +139,7 @@ public class MobileLiveFragment extends Fragment {
         if (liveSettings instanceof ImageView) ((ImageView) liveSettings).setColorFilter(iconColor);
 
         initPreviewPlayer();
-        if (livePlayerContainer != null) livePlayerContainer.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openLivePlayer();
-            }
-        });
+        if (livePlayerContainer != null) bindLiveContainerDoubleTap();
         if (fullscreen != null) fullscreen.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -195,6 +193,68 @@ public class MobileLiveFragment extends Fragment {
                 showSourcePicker();
             }
         });
+    }
+
+    /** 直播预览容器：双击暂停/播放，单击（延迟确认）进入全屏，二者互不冲突。 */
+    private void bindLiveContainerDoubleTap() {
+        if (liveDoubleTapHelper == null) {
+            liveDoubleTapHelper = new MobileDoubleTapHelper(requireContext(), new MobileDoubleTapHelper.Listener() {
+                @Override
+                public void onSingleTap() {
+                    openLivePlayer();
+                }
+
+                @Override
+                public void onDoubleTap() {
+                    togglePreviewPlay();
+                }
+            });
+        }
+        final MobileDoubleTapHelper helper = liveDoubleTapHelper;
+        helper.cancelPending();
+        livePlayerContainer.setOnTouchListener(new View.OnTouchListener() {
+            @Override
+            public boolean onTouch(View v, MotionEvent ev) {
+                switch (ev.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        helper.onDown(ev, true);
+                        return false;
+                    case MotionEvent.ACTION_MOVE:
+                        helper.onMove(ev);
+                        return false;
+                    case MotionEvent.ACTION_UP:
+                        return helper.onUp(ev, true);
+                    case MotionEvent.ACTION_CANCEL:
+                        helper.cancelPending();
+                        return false;
+                    default:
+                        return false;
+                }
+            }
+        });
+    }
+
+    /** 直播预览双击暂停/播放。 */
+    private void togglePreviewPlay() {
+        if (previewVideo == null || !isAdded() || isHidden()) return;
+        try {
+            if (previewVideo.isPlaying()) {
+                previewVideo.pause();
+                showPreviewTip("已暂停 · 双击继续播放");
+            } else {
+                int state = previewVideo.getCurrentPlayState();
+                if (state == VideoView.STATE_PAUSED) {
+                    previewVideo.resume();
+                    hidePreviewTip();
+                } else if (state == VideoView.STATE_IDLE || state == VideoView.STATE_ERROR) {
+                    playPreview();
+                } else {
+                    previewVideo.start();
+                    hidePreviewTip();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     private void initPreviewPlayer() {
@@ -359,6 +419,7 @@ public class MobileLiveFragment extends Fragment {
     @Override
     public void onPause() {
         super.onPause();
+        if (liveDoubleTapHelper != null) liveDoubleTapHelper.cancelPending();
         if (previewVideo != null && previewStateListener != null) {
             previewVideo.removeOnStateChangeListener(previewStateListener);
         }
@@ -369,6 +430,7 @@ public class MobileLiveFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (liveDoubleTapHelper != null) liveDoubleTapHelper.cancelPending();
         releasePreview();
         super.onDestroyView();
     }
