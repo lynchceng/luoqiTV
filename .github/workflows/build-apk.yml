@@ -192,15 +192,15 @@ jobs:
         run: |
           chmod +x gradlew
           # 变体注册表：勾选标识 -> "assemble 任务 | APK 文件名"
-          # Lite=Java 轻量版，Full=Java+JS+Python 全功能版；64 位后缀按规范为 .APK
+          # Lite=Java 轻量版，Full=Java+JS+Python 全功能版；所有变体统一小写 .apk 后缀
           VARIANTS=(
-            "mb_p64|assemblePython64MobileRelease|LuoqiTV-ARM64-Full.APK"
+            "mb_p64|assemblePython64MobileRelease|LuoqiTV-ARM64-Full.apk"
             "mb_p32|assemblePython32MobileRelease|LuoqiTV-ARM32-Full.apk"
-            "mb_j64|assembleJava64MobileRelease|LuoqiTV-ARM64-Lite.APK"
+            "mb_j64|assembleJava64MobileRelease|LuoqiTV-ARM64-Lite.apk"
             "mb_j32|assembleJava32MobileRelease|LuoqiTV-ARM32-Lite.apk"
-            "tv_p64|assemblePython64TvRelease|LuoqiTV-TV-ARM64-Full.APK"
+            "tv_p64|assemblePython64TvRelease|LuoqiTV-TV-ARM64-Full.apk"
             "tv_p32|assemblePython32TvRelease|LuoqiTV-TV-ARM32-Full.apk"
-            "tv_j64|assembleJava64TvRelease|LuoqiTV-TV-ARM64-Lite.APK"
+            "tv_j64|assembleJava64TvRelease|LuoqiTV-TV-ARM64-Lite.apk"
             "tv_j32|assembleJava32TvRelease|LuoqiTV-TV-ARM32-Lite.apk"
           )
           TASKS=""
@@ -233,10 +233,10 @@ jobs:
           echo "## LuoqiTV 构建结果" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
           if [ -d app/build/outputs/apk ]; then
-            find app/build/outputs/apk -iname "*.apk" -print | while read -r f; do
+            find app/build/outputs/apk -name "*.apk" -print | while read -r f; do
               echo "- \`$f\` ($(du -h "$f" | cut -f1))" >> "$GITHUB_STEP_SUMMARY"
             done
-            find app/build/outputs/apk -iname "*.apk" -print
+            find app/build/outputs/apk -name "*.apk" -print
           else
             echo "未找到 APK 输出目录（说明前面的构建步骤未成功）。" >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -245,10 +245,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: LuoqiTV-APK
-          # 64 位产物后缀为大写 .APK，Linux runner 下 glob 大小写敏感，需同时匹配两种后缀
-          path: |
-            app/build/outputs/apk/**/*.apk
-            app/build/outputs/apk/**/*.APK
+          path: app/build/outputs/apk/**/*.apk
           if-no-files-found: error
 
       - name: 11. 发布 Release（仅发布本次勾选的包）
@@ -322,9 +319,9 @@ jobs:
           echo "#### 手机版（竖屏 UI，手机用）" >> "$GITHUB_STEP_SUMMARY"
           for name in "${APK_NAMES[@]}"; do
             case "$name" in
-              LuoqiTV-ARM64-Full.APK) LABEL="全功能版 · 64 位" ;;
+              LuoqiTV-ARM64-Full.apk) LABEL="全功能版 · 64 位" ;;
               LuoqiTV-ARM32-Full.apk) LABEL="全功能版 · 32 位" ;;
-              LuoqiTV-ARM64-Lite.APK) LABEL="轻量版 · 64 位" ;;
+              LuoqiTV-ARM64-Lite.apk) LABEL="轻量版 · 64 位" ;;
               LuoqiTV-ARM32-Lite.apk) LABEL="轻量版 · 32 位" ;;
               *) continue ;;
             esac
@@ -334,9 +331,9 @@ jobs:
           echo "#### TV 版（横屏 UI，电视/盒子用）" >> "$GITHUB_STEP_SUMMARY"
           for name in "${APK_NAMES[@]}"; do
             case "$name" in
-              LuoqiTV-TV-ARM64-Full.APK) LABEL="全功能版 · 64 位" ;;
+              LuoqiTV-TV-ARM64-Full.apk) LABEL="全功能版 · 64 位" ;;
               LuoqiTV-TV-ARM32-Full.apk) LABEL="全功能版 · 32 位" ;;
-              LuoqiTV-TV-ARM64-Lite.APK) LABEL="轻量版 · 64 位" ;;
+              LuoqiTV-TV-ARM64-Lite.apk) LABEL="轻量版 · 64 位" ;;
               LuoqiTV-TV-ARM32-Lite.apk) LABEL="轻量版 · 32 位" ;;
               *) continue ;;
             esac

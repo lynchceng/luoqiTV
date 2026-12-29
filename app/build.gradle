@@ -116,11 +116,10 @@ android {
             def lite = mode.startsWith('java')
             def bit = mode.endsWith('64') ? '64' : (mode.endsWith('32') ? '32' : '')
             if (bit) {
-                // 轻量版(java) / 全功能版(java+js+python)，按端与位数区分；
-                // 例如 LuoqiTV-ARM32-Lite.apk、LuoqiTV-TV-ARM64-Full.APK
+                // 轻量版(java) / 全功能版(java+js+python)，按端与位数区分，统一小写 .apk 后缀；
+                // 例如 LuoqiTV-ARM32-Lite.apk、LuoqiTV-TV-ARM64-Full.apk
                 def prefix = device == 'TV' ? 'LuoqiTV-TV-' : 'LuoqiTV-'
-                def ext = bit == '64' ? '.APK' : '.apk'
-                outputFileName = "${prefix}ARM${bit}-${lite ? 'Lite' : 'Full'}${ext}"
+                outputFileName = "${prefix}ARM${bit}-${lite ? 'Lite' : 'Full'}.apk"
             } else {
                 outputFileName = "LuoqiTV_${device}_${mode}.apk"
             }
