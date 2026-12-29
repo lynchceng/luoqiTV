@@ -2,10 +2,12 @@ package com.luoqi.mobile.ui;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.TypedValue;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -333,9 +335,26 @@ public class MobileSearchActivity extends BaseMobileActivity {
                 if (show.size() > MAX_HOT_WORDS_SHOW) {
                     show = new ArrayList<>(show.subList(0, MAX_HOT_WORDS_SHOW));
                 }
-                fillHotRankList(hotRankList, show);
+                try {
+                    fillHotRankList(hotRankList, show);
+                } catch (Throwable ignored) {
+                    // 热词渲染失败不应影响搜索页可用性
+                }
             }
         });
+    }
+
+    /** 解析主题中的可点击按压背景资源 ID（不能直接把 attr ID 传给 setBackgroundResource）。 */
+    private int resolveSelectableBgRes() {
+        try {
+            TypedValue out = new TypedValue();
+            if (getTheme().resolveAttribute(android.R.attr.selectableItemBackground, out, true)
+                    && out.resourceId != 0) {
+                return out.resourceId;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
     }
 
     /** 热搜榜：每行 2 项，按行优先排列（左 1 / 右 2，左 3 / 右 4 ...），蓝色序号 + 单行省略词条。 */
@@ -350,6 +369,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         int padH = MobileUi.dp(this, 4);
         int numColor = ContextCompat.getColor(this, R.color.mobile_primary);
         int textColor = ContextCompat.getColor(this, R.color.mobile_text_primary);
+        int selectableBgRes = resolveSelectableBgRes();
         int total = Math.min(words.size(), MAX_HOT_WORDS_SHOW);
         for (int i = 0; i < total; i += 2) {
             LinearLayout row = new LinearLayout(this);
@@ -363,10 +383,10 @@ public class MobileSearchActivity extends BaseMobileActivity {
             LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.MATCH_PARENT, 1f);
             row.addView(createHotRankItem(words.get(i), i + 1,
-                    numWidth, gap, padH, numColor, textColor), cellLp);
+                    numWidth, gap, padH, numColor, textColor, selectableBgRes), cellLp);
             if (i + 1 < total) {
                 row.addView(createHotRankItem(words.get(i + 1), i + 2,
-                        numWidth, gap, padH, numColor, textColor), cellLp);
+                        numWidth, gap, padH, numColor, textColor, selectableBgRes), cellLp);
             } else {
                 row.addView(new View(this), cellLp);
             }
@@ -375,12 +395,16 @@ public class MobileSearchActivity extends BaseMobileActivity {
     }
 
     private View createHotRankItem(final String word, int index, int numWidth, int gap,
-                                   int padH, int numColor, int textColor) {
+                                   int padH, int numColor, int textColor, int selectableBgRes) {
         LinearLayout item = new LinearLayout(this);
         item.setOrientation(LinearLayout.HORIZONTAL);
         item.setGravity(Gravity.CENTER_VERTICAL);
         item.setPadding(padH, 0, padH, 0);
-        item.setBackgroundResource(android.R.attr.selectableItemBackground);
+        if (selectableBgRes != 0) {
+            item.setBackgroundResource(selectableBgRes);
+        } else {
+            item.setBackgroundColor(Color.TRANSPARENT);
+        }
 
         TextView tvNum = new TextView(this);
         tvNum.setText(String.valueOf(index));
