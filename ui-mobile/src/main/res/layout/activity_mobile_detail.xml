@@ -128,10 +128,10 @@
 
                     <ImageView
                         android:id="@+id/iv_preview_play"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
                         android:contentDescription="@string/mobile_play"
-                        android:padding="6dp"
+                        android:padding="4dp"
                         android:src="@drawable/ic_mobile_play" />
 
                     <TextView
@@ -172,11 +172,11 @@
 
                     <ImageView
                         android:id="@+id/iv_preview_fullscreen"
-                        android:layout_width="34dp"
-                        android:layout_height="34dp"
+                        android:layout_width="38dp"
+                        android:layout_height="38dp"
                         android:layout_marginLeft="2dp"
                         android:contentDescription="@string/mobile_fullscreen"
-                        android:padding="6dp"
+                        android:padding="5dp"
                         android:src="@drawable/ic_mobile_fullscreen" />
                 </LinearLayout>
             </com.luoqi.mobile.widget.MobileAspectFrameLayout>

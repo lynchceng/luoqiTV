@@ -81,7 +81,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     private TextView tvChannelSource;
     private TextView tvLiveTip;
     private ImageView ivPlayPause;
-    private TextView tvFullscreen;
+    private ImageView ivFullscreen;
 
     // 手势：左侧上下滑动调亮度，右侧上下滑动调音量
     private TextView tvGestureTip;
@@ -386,9 +386,10 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         tvChannelSource = findViewById(R.id.tv_channel_source);
         tvLiveTip = findViewById(R.id.tv_live_tip);
         ivPlayPause = findViewById(R.id.iv_play_pause);
-        tvFullscreen = findViewById(R.id.tv_fullscreen);
+        ivFullscreen = findViewById(R.id.iv_fullscreen);
         ((ImageView) findViewById(R.id.iv_back)).setColorFilter(Color.WHITE);
         if (ivPlayPause != null) ivPlayPause.setColorFilter(Color.WHITE);
+        if (ivFullscreen != null) ivFullscreen.setColorFilter(Color.WHITE);
 
         videoView.setClickable(true);
         tvGestureTip = findViewById(R.id.tv_live_gesture_tip);
@@ -430,7 +431,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                 togglePlay();
             }
         });
-        tvFullscreen.setOnClickListener(new View.OnClickListener() {
+        ivFullscreen.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
@@ -442,7 +443,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
                 }
             }
         });
-        updateFullscreenText();
+        updateFullscreenIcon();
         initExtendedViews();
     }
 
@@ -1087,10 +1088,12 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         }
     }
 
-    private void updateFullscreenText() {
-        if (tvFullscreen == null) return;
+    private void updateFullscreenIcon() {
+        if (ivFullscreen == null) return;
         boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
-        tvFullscreen.setText(landscape ? "退出全屏" : "全屏");
+        ivFullscreen.setImageResource(landscape
+                ? R.drawable.ic_mobile_fullscreen_exit : R.drawable.ic_mobile_fullscreen);
+        ivFullscreen.setContentDescription(landscape ? "退出全屏" : "全屏");
     }
 
     /** 底部左下角播放/暂停图标：与点播播放器保持一致的图标样式。 */
@@ -1138,7 +1141,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         super.onConfigurationChanged(newConfig);
         MobileUi.resetWindowTransform(this);
         hideSystemUi();
-        updateFullscreenText();
+        updateFullscreenIcon();
         applyPanelWidth();
         applyControlsVisibility();
         scheduleHideControls(CONTROLS_HIDE_DELAY);

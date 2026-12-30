@@ -29,7 +29,6 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -64,6 +63,7 @@ import com.luoqi.mobile.util.MobilePlayProgressSync;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
 import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
+import com.luoqi.mobile.util.MobileSeriesLayout;
 import com.luoqi.mobile.util.MobileSubtitleHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
@@ -133,7 +133,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private ImageView ivNext;
     private ImageView ivLock;
     private boolean controlsLocked = false;
-    private int panelWidthPx = 0;
     private RecyclerView rvFlags;
     private RecyclerView rvSeries;
 
@@ -503,11 +502,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
         panelMenu = findViewById(R.id.panel_menu);
         tvMenuTitle = findViewById(R.id.tv_menu_title);
         llMenuItems = findViewById(R.id.ll_menu_items);
-        // 右侧面板宽度自适应：约横屏宽度 30%，最大 264dp，配合 4 列选集按钮使比例更协调
+        // 右侧面板宽度自适应：约横屏宽度 42%，最大 340dp，让长选集名可两列折行完整显示
         int longSide = Math.max(getResources().getDisplayMetrics().widthPixels,
                 getResources().getDisplayMetrics().heightPixels);
-        int panelWidth = Math.min(MobileUi.dp(this, 264), (int) (longSide * 0.30f));
-        panelWidthPx = panelWidth;
+        int panelWidth = Math.min(MobileUi.dp(this, 340), (int) (longSide * 0.42f));
         if (panelEpisodes != null && panelEpisodes.getLayoutParams() != null) {
             ViewGroup.LayoutParams lp = panelEpisodes.getLayoutParams();
             lp.width = panelWidth;
@@ -1160,11 +1158,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
             }
         });
 
-        seriesAdapter = new SeriesAdapter(true);
-        // 选集面板较窄时用 3 列，保证「第01集」这类集数名称完整显示不被截断
-        int seriesColumns = panelWidthPx >= MobileUi.dp(this, 250) ? 4 : 3;
-        rvSeries.setLayoutManager(new GridLayoutManager(this, seriesColumns));
-        rvSeries.setAdapter(seriesAdapter);
+        seriesAdapter = new SeriesAdapter(true, 10.5f);
+        // 按词条排版宽度自适应 2 列 / 4 列，配合折行彻底避免长选集名称被截断
+        MobileSeriesLayout.bind(rvSeries, seriesAdapter, 10.5f);
         seriesAdapter.setOnItemClickListener(new SeriesAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(int position) {
@@ -1199,6 +1195,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
             series.get(i).selected = i == vodInfo.playIndex;
         }
         seriesAdapter.setData(series, vodInfo.playIndex);
+        MobileSeriesLayout.invalidate(rvSeries);
+        TextView tvEpisodeCount = findViewById(R.id.tv_episode_count);
+        if (tvEpisodeCount != null) tvEpisodeCount.setText("共 " + series.size() + " 集");
     }
 
     /** 换线前记录当前播放进度（缓存与实时位置取较大值）与当前集锚点，供换线后映射和继承。 */

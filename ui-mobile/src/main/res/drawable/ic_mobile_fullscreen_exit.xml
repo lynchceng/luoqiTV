@@ -4,7 +4,8 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- 四角向内：退出全屏 / 还原窗口 -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M5,16h3v3h2v-5H5v2zM8,8H5v2h5V5H8v3zM14,19h2v-3h3v-2h-5v5zM16,8V5h-2v5h5V8h-3z" />
+        android:pathData="M6.5,6.5h5.5v2H8.5v3.5h-2zM17.5,6.5v5.5h-2V8.5h-3.5v-2zM6.5,17.5v-5.5h2v3.5h3.5v2zM17.5,17.5H12v-2h3.5V12h2z" />
 </vector>

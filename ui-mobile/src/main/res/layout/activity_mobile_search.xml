@@ -90,6 +90,45 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
+        <!-- 输入关键词后的「猜你想搜」联想列表：每行 2 个，最多 20 个 -->
+        <LinearLayout
+            android:id="@+id/suggest_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@color/mobile_bg"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tv_suggest_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:paddingLeft="16dp"
+                android:paddingTop="10dp"
+                android:paddingRight="16dp"
+                android:paddingBottom="8dp"
+                android:text="猜你想搜"
+                android:textColor="@color/mobile_text_secondary"
+                android:textSize="13sp" />
+
+            <androidx.core.widget.NestedScrollView
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:overScrollMode="never">
+
+                <LinearLayout
+                    android:id="@+id/suggest_list"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingLeft="12dp"
+                    android:paddingRight="12dp"
+                    android:paddingBottom="16dp" />
+            </androidx.core.widget.NestedScrollView>
+        </LinearLayout>
+
         <!-- 搜索历史 / 热门搜索榜单 -->
         <androidx.core.widget.NestedScrollView
             android:id="@+id/history_view"

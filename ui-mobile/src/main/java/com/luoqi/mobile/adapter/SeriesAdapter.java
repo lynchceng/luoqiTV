@@ -26,11 +26,24 @@ public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
 
     private final List<VodInfo.VodSeries> data = new ArrayList<>();
     private final boolean dark;
+    private final float textSizeSp;
     private int selectedIndex = -1;
     private OnItemClickListener listener;
 
     public SeriesAdapter(boolean dark) {
+        this(dark, 12f);
+    }
+
+    public SeriesAdapter(boolean dark, float textSizeSp) {
         this.dark = dark;
+        this.textSizeSp = textSizeSp;
+    }
+
+    /** 供自适应网格跨度计算读取选集名称。 */
+    public String getName(int position) {
+        if (position < 0 || position >= data.size()) return "";
+        VodInfo.VodSeries item = data.get(position);
+        return item == null || item.name == null ? "" : item.name;
     }
 
     public void setOnItemClickListener(OnItemClickListener listener) {
@@ -61,6 +74,7 @@ public class SeriesAdapter extends RecyclerView.Adapter<SeriesAdapter.VH> {
     public void onBindViewHolder(@NonNull VH holder, final int position) {
         VodInfo.VodSeries series = data.get(position);
         boolean selected = position == selectedIndex;
+        holder.tv.setTextSize(textSizeSp);
         holder.tv.setText(series.name == null ? "" : series.name);
         if (dark) {
             holder.tv.setBackgroundResource(selected

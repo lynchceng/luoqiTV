@@ -21,7 +21,6 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Observer;
 import androidx.lifecycle.ViewModelProvider;
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -57,6 +56,7 @@ import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
 import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSearchHelper;
+import com.luoqi.mobile.util.MobileSeriesLayout;
 import com.luoqi.mobile.util.MobileUi;
 import com.lzy.okgo.OkGo;
 import com.orhanobut.hawk.Hawk;
@@ -332,10 +332,9 @@ public class MobileDetailActivity extends BaseMobileActivity {
             }
         });
 
-        // 选集
-        seriesAdapter = new SeriesAdapter(false);
-        rvSeries.setLayoutManager(new GridLayoutManager(this, 4));
-        rvSeries.setAdapter(seriesAdapter);
+        // 选集：按词条实际宽度自适应 2 列 / 4 列，长名称折行完整显示
+        seriesAdapter = new SeriesAdapter(false, 11.5f);
+        MobileSeriesLayout.bind(rvSeries, seriesAdapter, 11.5f);
         seriesAdapter.setOnItemClickListener(new SeriesAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(int position) {
@@ -672,6 +671,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
             series.get(i).selected = i == vodInfo.playIndex;
         }
         seriesAdapter.setData(series, vodInfo.playIndex);
+        MobileSeriesLayout.invalidate(rvSeries);
         tvSeriesCount.setText("共 " + series.size() + " 集");
         if (tvReverse != null) {
             tvReverse.setText(vodInfo.reverseSort ? "正序" : "倒序");

@@ -44,6 +44,12 @@ public final class MobileHotWordHelper {
     private MobileHotWordHelper() {
     }
 
+    /** 仅供本地联想匹配读取已缓存热词，不触发网络请求。 */
+    public static List<String> getCachedWords() {
+        List<String> hit = cached;
+        return hit != null && !hit.isEmpty() ? hit : defaults();
+    }
+
     public static void fetch(final Callback callback) {
         if (callback == null) return;
         List<String> hit = cached;

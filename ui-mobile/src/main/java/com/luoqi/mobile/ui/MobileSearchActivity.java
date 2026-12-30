@@ -8,7 +8,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.TextUtils;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -42,6 +44,7 @@ import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileHotWordHelper;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSearchHelper;
+import com.luoqi.mobile.util.MobileSuggestHelper;
 import com.luoqi.mobile.util.MobileUi;
 import com.luoqi.mobile.widget.MobileFlowLayout;
 import com.lzy.okgo.OkGo;
@@ -75,6 +78,9 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private static final int MAX_HISTORY_SHOW = 15;
     /** 热门搜索榜单展示词条数（每行 2 个，共 10 行，带 1~20 序号）。 */
     private static final int MAX_HOT_WORDS_SHOW = 20;
+    /** 猜你想搜最多展示词条数（每行 2 个，共 10 行）。 */
+    private static final int MAX_SUGGEST_SHOW = 20;
+    private static final long SUGGEST_DEBOUNCE_MS = 220L;
     // 与 TV 端搜索调度保持一致：初始 6 个并发，单源 3 秒让出槽位、15 秒超时，线程池最大 12/18/24。
     private static final int SEARCH_THREAD_COUNT = 6;
     private static final int SEARCH_MAX_THREAD_COUNT = Build.VERSION.SDK_INT >= 35 ? 24
@@ -95,6 +101,10 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private View historyView;
     private View resultView;
     private View sourcePanel;
+    private View suggestView;
+    private LinearLayout suggestList;
+    private int suggestSeq = 0;
+    private boolean suppressSuggest;
 
     private SourceViewModel sourceViewModel;
     private SearchVideoAdapter resultAdapter;
@@ -152,7 +162,9 @@ public class MobileSearchActivity extends BaseMobileActivity {
         String title = getIntent() == null ? "" : getIntent().getStringExtra(EXTRA_TITLE);
         if (!TextUtils.isEmpty(title)) {
             title = title.trim();
+            suppressSuggest = true;
             etSearch.setText(title);
+            suppressSuggest = false;
             etSearch.setSelection(title.length());
             pendingWord = title;
         }
@@ -190,6 +202,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
         historyView = findViewById(R.id.history_view);
         resultView = findViewById(R.id.result_view);
         sourcePanel = findViewById(R.id.source_panel);
+        suggestView = findViewById(R.id.suggest_view);
+        suggestList = findViewById(R.id.suggest_list);
 
         int iconColor = ContextCompat.getColor(this, R.color.mobile_text_primary);
         ivBack.setColorFilter(iconColor);
@@ -209,6 +223,20 @@ public class MobileSearchActivity extends BaseMobileActivity {
             @Override
             public void onClick(View v) {
                 requestSearch(etSearch.getText().toString());
+            }
+        });
+        etSearch.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+                scheduleSuggest(s == null ? "" : s.toString());
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
             }
         });
         etSearch.setOnEditorActionListener(new TextView.OnEditorActionListener() {
@@ -435,6 +463,120 @@ public class MobileSearchActivity extends BaseMobileActivity {
         return item;
     }
 
+    /** 输入关键词后延迟请求联想词，避免每敲一个字都发请求。 */
+    private void scheduleSuggest(final String text) {
+        if (suppressSuggest) return;
+        suggestSeq++;
+        // 只移除联想回调，不影响搜索超时等任务
+        handler.removeCallbacks(suggestRunnable);
+        String wd = text == null ? "" : text.trim();
+        if (TextUtils.isEmpty(wd)) {
+            hideSuggestView();
+            if (resultView != null && resultView.getVisibility() == View.VISIBLE) {
+                showHistoryView();
+            }
+            return;
+        }
+        suggestRunnable = new Runnable() {
+            @Override
+            public void run() {
+                updateSuggestions(wd);
+            }
+        };
+        handler.postDelayed(suggestRunnable, SUGGEST_DEBOUNCE_MS);
+    }
+
+    private Runnable suggestRunnable;
+
+    private void hideSuggestView() {
+        suggestSeq++;
+        handler.removeCallbacks(suggestRunnable);
+        if (suggestView != null) suggestView.setVisibility(View.GONE);
+    }
+
+    private void updateSuggestions(final String wd) {
+        if (destroyed || TextUtils.isEmpty(wd)) return;
+        final int seq = ++suggestSeq;
+        if (suggestView != null) suggestView.setVisibility(View.VISIBLE);
+        if (historyView != null) historyView.setVisibility(View.GONE);
+        if (resultView != null) resultView.setVisibility(View.GONE);
+        MobileSuggestHelper.fetch(wd, new MobileSuggestHelper.Callback() {
+            @Override
+            public void onResult(List<String> words) {
+                if (destroyed || seq != suggestSeq) return;
+                fillSuggestList(words);
+            }
+        });
+    }
+
+    /** 猜你想搜：每行 2 项，按行优先排列，至多 20 条，带细分割线。 */
+    private void fillSuggestList(List<String> words) {
+        if (suggestList == null) return;
+        suggestList.removeAllViews();
+        if (words == null || words.isEmpty()) {
+            hideSuggestView();
+            if (historyView != null) historyView.setVisibility(View.VISIBLE);
+            return;
+        }
+        int total = Math.min(words.size(), MAX_SUGGEST_SHOW);
+        int rowHeight = MobileUi.dp(this, 42);
+        int padH = MobileUi.dp(this, 10);
+        int divider = MobileUi.dp(this, 1);
+        int lineColor = 0x1AFFFFFF;
+        int textColor = ContextCompat.getColor(this, R.color.mobile_text_primary);
+        int selectableBgRes = resolveSelectableBgRes();
+        for (int i = 0; i < total; i += 2) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setLayoutParams(new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, rowHeight));
+
+            row.addView(createSuggestItem(words.get(i), padH, textColor, selectableBgRes),
+                    new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+
+            View midDivider = new View(this);
+            midDivider.setBackgroundColor(lineColor);
+            row.addView(midDivider, new LinearLayout.LayoutParams(divider,
+                    LinearLayout.LayoutParams.MATCH_PARENT));
+
+            if (i + 1 < total) {
+                row.addView(createSuggestItem(words.get(i + 1), padH, textColor, selectableBgRes),
+                        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            } else {
+                row.addView(new View(this),
+                        new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f));
+            }
+            suggestList.addView(row);
+
+            View bottomDivider = new View(this);
+            bottomDivider.setBackgroundColor(lineColor);
+            suggestList.addView(bottomDivider, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, divider));
+        }
+    }
+
+    private View createSuggestItem(final String word, int padH, int textColor, int selectableBgRes) {
+        TextView tv = new TextView(this);
+        tv.setText(word);
+        tv.setTextSize(13f);
+        tv.setTextColor(textColor);
+        tv.setGravity(Gravity.CENTER_VERTICAL);
+        tv.setPadding(padH, 0, padH, 0);
+        tv.setSingleLine(true);
+        tv.setEllipsize(TextUtils.TruncateAt.END);
+        if (selectableBgRes != 0) {
+            tv.setBackgroundResource(selectableBgRes);
+        }
+        tv.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                requestSearch(word);
+            }
+        });
+        return tv;
+    }
+
     /** 流式词条：用于搜索历史。 */
     private void fillFlow(MobileFlowLayout flow, List<String> words) {
         fillFlow(flow, words, 10, 6, 12f);
@@ -524,19 +666,24 @@ public class MobileSearchActivity extends BaseMobileActivity {
     }
 
     private void showHistoryView() {
+        hideSuggestView();
         resultView.setVisibility(View.GONE);
         historyView.setVisibility(View.VISIBLE);
         loadHistory();
     }
 
     private void showResultView() {
+        hideSuggestView();
         historyView.setVisibility(View.GONE);
         resultView.setVisibility(View.VISIBLE);
     }
 
     private void doSearch(String wd) {
+        hideSuggestView();
         hideKeyboard();
+        suppressSuggest = true;
         etSearch.setText(wd);
+        suppressSuggest = false;
         etSearch.setSelection(wd.length());
         HistoryHelper.setSearchHistory(wd);
 
