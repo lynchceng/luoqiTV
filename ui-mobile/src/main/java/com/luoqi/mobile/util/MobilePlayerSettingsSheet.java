@@ -259,7 +259,7 @@ public final class MobilePlayerSettingsSheet {
         for (int i = 0; i < PLAYER_LABELS.length; i++) {
             final int index = i;
             TextView tv = buildOption(activity, PLAYER_LABELS[i], i == playerSelected, colorNormal, colorSelected, 0);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MobileUi.dp(activity, 38));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MobileUi.dp(activity, 34));
             lp.weight = 1;
             tv.setLayoutParams(lp);
             tv.setOnClickListener(new View.OnClickListener() {
@@ -283,7 +283,7 @@ public final class MobilePlayerSettingsSheet {
             final int index = i;
             String label = com.github.tvbox.osc.util.PlayerHelper.getScaleName(i);
             TextView tv = buildOption(activity, label, i == scaleSelected, colorNormal, colorSelected, 0);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MobileUi.dp(activity, 38));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MobileUi.dp(activity, 34));
             lp.weight = 1;
             tv.setLayoutParams(lp);
             tv.setTextSize(12);
@@ -314,10 +314,10 @@ public final class MobilePlayerSettingsSheet {
             final int index = i;
             TextView tv = buildOption(activity, SPEED_LABELS[i], i == speedSelected, colorNormal, colorSelected, 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, MobileUi.dp(activity, 38));
-            lp.leftMargin = MobileUi.dp(activity, 2);
-            lp.rightMargin = MobileUi.dp(activity, 2);
-            tv.setMinWidth(MobileUi.dp(activity, 52));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, MobileUi.dp(activity, 34));
+            lp.leftMargin = MobileUi.dp(activity, 1);
+            lp.rightMargin = MobileUi.dp(activity, 1);
+            tv.setMinWidth(MobileUi.dp(activity, 46));
             tv.setLayoutParams(lp);
             tv.setOnClickListener(new View.OnClickListener() {
                 @Override
@@ -346,15 +346,15 @@ public final class MobilePlayerSettingsSheet {
                 final int action = EXTRA_ACTIONS[i];
                 TextView tv = new TextView(activity);
                 tv.setText(EXTRA_LABELS[i]);
-                tv.setTextSize(13);
+                tv.setTextSize(12);
                 tv.setSingleLine(true);
                 tv.setGravity(Gravity.CENTER);
                 tv.setTextColor(colorNormal);
-                tv.setPadding(MobileUi.dp(activity, 14), 0, MobileUi.dp(activity, 14), 0);
+                tv.setPadding(MobileUi.dp(activity, 10), 0, MobileUi.dp(activity, 10), 0);
                 tv.setBackgroundDrawable(roundBg(activity, groupBg, 10));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, MobileUi.dp(activity, 38));
-                lp.rightMargin = MobileUi.dp(activity, 8);
+                        ViewGroup.LayoutParams.WRAP_CONTENT, MobileUi.dp(activity, 34));
+                lp.rightMargin = MobileUi.dp(activity, 6);
                 tv.setLayoutParams(lp);
                 tv.setOnClickListener(new View.OnClickListener() {
                     @Override
@@ -412,11 +412,11 @@ public final class MobilePlayerSettingsSheet {
                                         int colorNormal, int colorSelected, int heightDp) {
         TextView tv = new TextView(context);
         tv.setText(text);
-        tv.setTextSize(13);
+        tv.setTextSize(12);
         tv.setSingleLine(true);
         tv.setGravity(Gravity.CENTER);
         tv.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, MobileUi.dp(context, 38)));
+                ViewGroup.LayoutParams.WRAP_CONTENT, MobileUi.dp(context, 34)));
         applyOptionState(tv, selected, colorNormal, colorSelected);
         return tv;
     }
@@ -427,8 +427,8 @@ public final class MobilePlayerSettingsSheet {
         if (selected) {
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(0x334C8DFF);
-            bg.setStroke(MobileUi.dp(tv.getContext(), 1.5f), colorSelected);
-            bg.setCornerRadius(MobileUi.dp(tv.getContext(), 8));
+            bg.setStroke(MobileUi.dp(tv.getContext(), 1f), colorSelected);
+            bg.setCornerRadius(MobileUi.dp(tv.getContext(), 7));
             tv.setBackgroundDrawable(bg);
         } else {
             tv.setBackgroundDrawable(null);
@@ -476,7 +476,7 @@ public final class MobilePlayerSettingsSheet {
             if (v != null) {
                 GradientDrawable g = new GradientDrawable();
                 g.setColor(DARK_GROUP);
-                g.setCornerRadius(MobileUi.dp(activity, 12));
+                g.setCornerRadius(MobileUi.dp(activity, 10));
                 v.setBackgroundDrawable(g);
             }
         }
@@ -486,7 +486,7 @@ public final class MobilePlayerSettingsSheet {
             if (v != null) {
                 GradientDrawable g = new GradientDrawable();
                 g.setColor(DARK_GROUP);
-                g.setCornerRadius(MobileUi.dp(activity, 10));
+                g.setCornerRadius(MobileUi.dp(activity, 8));
                 v.setBackgroundDrawable(g);
                 if (v instanceof TextView) ((TextView) v).setTextColor(DARK_TEXT);
             }

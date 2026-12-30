@@ -1019,24 +1019,26 @@ public class MobilePlayActivity extends BaseMobileActivity {
         if (checked < 0 || checked >= items.size()) checked = 0;
         llMenuItems.removeAllViews();
         tvMenuTitle.setText(title == null ? "" : title);
+        tvMenuTitle.setTextSize(12f);
         for (int i = 0; i < items.size(); i++) {
             final int index = i;
             boolean selected = i == checked;
             TextView tv = new TextView(this);
             tv.setText(items.get(i));
-            tv.setTextSize(14);
+            // 与选集弹层统一为 12sp，整体视觉更一致
+            tv.setTextSize(12f);
             tv.setSingleLine(true);
             tv.setEllipsize(TextUtils.TruncateAt.END);
             tv.setGravity(Gravity.CENTER_VERTICAL);
-            tv.setPadding(MobileUi.dp(this, 14), 0, MobileUi.dp(this, 14), 0);
+            tv.setPadding(MobileUi.dp(this, 12), 0, MobileUi.dp(this, 12), 0);
             tv.setTextColor(selected ? 0xFF4C8DFF : 0xFFE8E8EC);
             tv.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
             tv.setBackgroundResource(selected
                     ? R.drawable.mobile_bg_panel_item_selected
                     : R.drawable.mobile_bg_panel_item);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, MobileUi.dp(this, 42));
-            lp.bottomMargin = MobileUi.dp(this, 8);
+                    LinearLayout.LayoutParams.MATCH_PARENT, MobileUi.dp(this, 36));
+            lp.bottomMargin = MobileUi.dp(this, 5);
             tv.setLayoutParams(lp);
             tv.setOnClickListener(new View.OnClickListener() {
                 @Override
