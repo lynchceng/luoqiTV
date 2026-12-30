@@ -190,7 +190,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private void initViews() {
         ImageView ivBack = findViewById(R.id.iv_back);
         etSearch = findViewById(R.id.et_search);
-        final ImageView ivSearchPrefix = findViewById(R.id.iv_search_prefix);
+        ImageView ivDoSearch = findViewById(R.id.iv_do_search);
         final ImageView ivClearInput = findViewById(R.id.iv_clear_input);
         tvSection = findViewById(R.id.tv_section);
         historyFlow = findViewById(R.id.flow_history);
@@ -212,8 +212,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
         if (viewModeIcon != null) viewModeIcon.setColorFilter(iconColor);
         ImageView sourceSelectIcon = findViewById(R.id.btn_source_select);
         if (sourceSelectIcon != null) sourceSelectIcon.setColorFilter(iconColor);
+        if (ivDoSearch != null) ivDoSearch.setColorFilter(iconColor);
         int hintIconColor = ContextCompat.getColor(this, R.color.mobile_text_hint);
-        if (ivSearchPrefix != null) ivSearchPrefix.setColorFilter(hintIconColor);
         if (ivClearInput != null) ivClearInput.setColorFilter(hintIconColor);
 
         ivBack.setOnClickListener(new View.OnClickListener() {
@@ -222,8 +222,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
                 finish();
             }
         });
-        if (ivSearchPrefix != null) {
-            ivSearchPrefix.setOnClickListener(new View.OnClickListener() {
+        if (ivDoSearch != null) {
+            ivDoSearch.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
                     requestSearch(etSearch.getText().toString());
@@ -528,7 +528,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         });
     }
 
-    /** 猜你想搜：每行 2 个圆角胶囊标签，无表格分割线，至多 20 条。 */
+    /** 猜你想搜：每行 2 项纯文字词条，样式与热搜榜一致（无图标、无胶囊背景、无表格线）。 */
     private void fillSuggestList(List<String> words) {
         if (suggestList == null) return;
         suggestList.removeAllViews();
@@ -538,11 +538,11 @@ public class MobileSearchActivity extends BaseMobileActivity {
             return;
         }
         int total = Math.min(words.size(), MAX_SUGGEST_SHOW);
-        int itemHeight = MobileUi.dp(this, 38);
-        int rowGap = MobileUi.dp(this, 8);
-        int colGap = MobileUi.dp(this, 8);
+        int itemHeight = MobileUi.dp(this, 34);
+        int rowGap = MobileUi.dp(this, 1);
+        int padH = MobileUi.dp(this, 6);
         int textColor = ContextCompat.getColor(this, R.color.mobile_text_primary);
-        int iconColor = ContextCompat.getColor(this, R.color.mobile_text_hint);
+        int selectableBgRes = resolveSelectableBgRes();
         for (int i = 0; i < total; i += 2) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -554,12 +554,9 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
             LinearLayout.LayoutParams cellLp = new LinearLayout.LayoutParams(0,
                     LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-            row.addView(createSuggestItem(words.get(i), textColor, iconColor), cellLp);
+            row.addView(createSuggestItem(words.get(i), padH, textColor, selectableBgRes), cellLp);
             if (i + 1 < total) {
-                LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0,
-                        LinearLayout.LayoutParams.MATCH_PARENT, 1f);
-                rightLp.leftMargin = colGap;
-                row.addView(createSuggestItem(words.get(i + 1), textColor, iconColor), rightLp);
+                row.addView(createSuggestItem(words.get(i + 1), padH, textColor, selectableBgRes), cellLp);
             } else {
                 row.addView(new View(this), cellLp);
             }
@@ -567,38 +564,27 @@ public class MobileSearchActivity extends BaseMobileActivity {
         }
     }
 
-    private View createSuggestItem(final String word, int textColor, int iconColor) {
-        LinearLayout item = new LinearLayout(this);
-        item.setOrientation(LinearLayout.HORIZONTAL);
-        item.setGravity(Gravity.CENTER_VERTICAL);
-        item.setPadding(MobileUi.dp(this, 10), 0, MobileUi.dp(this, 10), 0);
-        item.setBackgroundResource(R.drawable.mobile_bg_suggest_chip);
-
-        ImageView icon = new ImageView(this);
-        icon.setImageResource(R.drawable.ic_mobile_search);
-        icon.setColorFilter(iconColor);
-        int iconSize = MobileUi.dp(this, 13);
-        item.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
-
+    private View createSuggestItem(final String word, int padH, int textColor, int selectableBgRes) {
         TextView tv = new TextView(this);
         tv.setText(word);
         tv.setTextSize(13f);
         tv.setTextColor(textColor);
         tv.setGravity(Gravity.CENTER_VERTICAL);
+        tv.setPadding(padH, 0, padH, 0);
         tv.setSingleLine(true);
         tv.setEllipsize(TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams tvLp = new LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-        tvLp.leftMargin = MobileUi.dp(this, 6);
-        item.addView(tv, tvLp);
-
-        item.setOnClickListener(new View.OnClickListener() {
+        if (selectableBgRes != 0) {
+            tv.setBackgroundResource(selectableBgRes);
+        } else {
+            tv.setBackgroundColor(Color.TRANSPARENT);
+        }
+        tv.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 requestSearch(word);
             }
         });
-        return item;
+        return tv;
     }
 
     /** 流式词条：用于搜索历史。 */

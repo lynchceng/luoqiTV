@@ -5,7 +5,7 @@
     android:background="@color/mobile_bg"
     android:orientation="vertical">
 
-    <!-- 顶部栏：返回 + 胶囊搜索框（放大镜前缀 / 一键清空）+ 模糊切换 + 视图切换 + 搜索源 -->
+    <!-- 顶部栏：返回 + 胶囊搜索框（一键清空）+ 模糊切换 + 视图切换 + 搜索源 + 搜索 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="56dp"
@@ -33,15 +33,6 @@
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
-            <ImageView
-                android:id="@+id/iv_search_prefix"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:layout_marginLeft="11dp"
-                android:contentDescription="@string/mobile_search"
-                android:padding="1dp"
-                android:src="@drawable/ic_mobile_search" />
-
             <EditText
                 android:id="@+id/et_search"
                 android:layout_width="0dp"
@@ -51,8 +42,8 @@
                 android:hint="@string/mobile_search_hint"
                 android:imeOptions="actionSearch"
                 android:inputType="text"
-                android:paddingLeft="7dp"
-                android:paddingRight="2dp"
+                android:paddingLeft="14dp"
+                android:paddingRight="4dp"
                 android:singleLine="true"
                 android:textColor="@color/mobile_text_primary"
                 android:textColorHint="@color/mobile_text_hint"
@@ -100,6 +91,16 @@
             android:contentDescription="@string/mobile_source_select"
             android:padding="6dp"
             android:src="@drawable/ic_mobile_tune" />
+
+        <ImageView
+            android:id="@+id/iv_do_search"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:layout_marginLeft="4dp"
+            android:background="@drawable/mobile_bg_search_icon"
+            android:contentDescription="@string/mobile_search"
+            android:padding="6dp"
+            android:src="@drawable/ic_mobile_search" />
     </LinearLayout>
 
     <View

@@ -57,7 +57,6 @@ public class EpgAdapter extends RecyclerView.Adapter<EpgAdapter.VH> {
         long endMs = item.enddateTime == null ? 0 : item.enddateTime.getTime();
         long now = System.currentTimeMillis();
         boolean playing = startMs > 0 && endMs > 0 && now >= startMs && now <= endMs;
-        boolean past = endMs > 0 && now > endMs;
         if (dark) {
             holder.itemView.setBackgroundResource(R.drawable.mobile_bg_channel_dark);
             holder.time.setTextColor(0xFF4C8DFF);
@@ -71,7 +70,8 @@ public class EpgAdapter extends RecyclerView.Adapter<EpgAdapter.VH> {
                     : holder.itemView.getResources().getColor(R.color.mobile_text_primary));
             holder.action.setTextColor(holder.itemView.getResources().getColor(R.color.mobile_primary));
         }
-        holder.action.setText(playing ? "正在播放" : (past ? "回看" : "预约"));
+        // 手机端暂无回看/预约播放能力，仅标记当前正在播出的时段，避免无效按钮误导
+        holder.action.setText(playing ? "正在播放" : "");
         holder.itemView.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

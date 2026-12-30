@@ -361,12 +361,14 @@
                 android:src="@drawable/ic_mobile_close" />
         </LinearLayout>
 
+        <!-- 日期切换尚未实现，隐藏空占位栏，避免节目单顶部出现大片空白 -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_epg_dates"
             android:layout_width="match_parent"
             android:layout_height="40dp"
             android:overScrollMode="never"
-            android:paddingLeft="10dp" />
+            android:paddingLeft="10dp"
+            android:visibility="gone" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rv_epg_list"

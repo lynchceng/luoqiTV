@@ -93,6 +93,9 @@ public class MobileLiveFragment extends Fragment {
     private LiveChannelAdapter channelAdapter;
     private final List<LiveChannelGroup> groups = new ArrayList<>();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    /** 频道分组索引（手机端独立存储），与 ApiConfig 的直播源/线路索引严格区分。 */
+    private static final String KEY_CHANNEL_GROUP_INDEX = "mobile_live_channel_group_index";
+
     private int selectedGroup = 0;
     private int selectedChannel = 0;
     private String logoPattern = "";
@@ -369,7 +372,8 @@ public class MobileLiveFragment extends Fragment {
             if (tvGroupCount != null) {
                 tvGroupCount.setText(list.size() + "个频道");
             }
-            ApiConfig.setLiveGroupIndex(selectedGroup);
+            // 频道分组索引与直播源/线路索引是两个概念：此处仅记忆频道分组，不能写入 ApiConfig
+            Hawk.put(KEY_CHANNEL_GROUP_INDEX, selectedGroup);
         }
         String targetKey = selectedGroup + ":" + selectedChannel + ":"
                 + (target == null || target.getUrl() == null ? "" : target.getUrl());
@@ -547,7 +551,7 @@ public class MobileLiveFragment extends Fragment {
             return;
         }
         loadedOnce = true;
-        int saved = ApiConfig.getLiveGroupIndex();
+        int saved = MobilePrefs.getInt(KEY_CHANNEL_GROUP_INDEX, 0);
         if (saved < 0 || saved >= groups.size()) saved = 0;
         groupAdapter.setData(groups, saved);
         hideStatus();
@@ -573,7 +577,7 @@ public class MobileLiveFragment extends Fragment {
             tvGroupCount.setText(count + "个频道");
         }
         if (save) {
-            ApiConfig.setLiveGroupIndex(index);
+            Hawk.put(KEY_CHANNEL_GROUP_INDEX, index);
         }
         playPreview();
     }
