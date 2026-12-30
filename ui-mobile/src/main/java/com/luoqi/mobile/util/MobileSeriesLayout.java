@@ -2,7 +2,6 @@ package com.luoqi.mobile.util;
 
 import android.content.Context;
 import android.graphics.Paint;
-import android.graphics.TextPaint;
 import android.util.TypedValue;
 import android.view.View;
 
@@ -31,7 +30,7 @@ public final class MobileSeriesLayout {
         final float density = ctx.getResources().getDisplayMetrics().density;
         final float textSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
                 textSizeSp, ctx.getResources().getDisplayMetrics());
-        final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setTextSize(textSizePx);
         final int marginPx = (int) (ITEM_MARGIN_DP * density);
         final int padPx = (int) (ITEM_PAD_DP * density);
@@ -57,9 +56,6 @@ public final class MobileSeriesLayout {
     public static void invalidate(View rv) {
         if (!(rv instanceof RecyclerView)) return;
         RecyclerView recyclerView = (RecyclerView) rv;
-        if (recyclerView.getLayoutManager() instanceof GridLayoutManager) {
-            ((GridLayoutManager) recyclerView.getLayoutManager()).invalidateSpanIndexCache();
-        }
         recyclerView.requestLayout();
     }
 }

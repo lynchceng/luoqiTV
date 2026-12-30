@@ -67,7 +67,8 @@ public final class MobileSuggestHelper {
     private static List<String> loadFromNet(String key) {
         List<String> data = new ArrayList<>();
         OkHttpClient base = OkGoHelper.getDefaultClient();
-        OkHttpClient client = (base == null ? new OkHttpClient() : base.newBuilder())
+        OkHttpClient.Builder builder = base == null ? new OkHttpClient.Builder() : base.newBuilder();
+        OkHttpClient client = builder
                 .connectTimeout(3, TimeUnit.SECONDS)
                 .readTimeout(3, TimeUnit.SECONDS)
                 .writeTimeout(3, TimeUnit.SECONDS)
