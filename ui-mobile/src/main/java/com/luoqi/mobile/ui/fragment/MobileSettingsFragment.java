@@ -50,6 +50,7 @@ import com.luoqi.mobile.ui.MobileLocalFileActivity;
 import com.luoqi.mobile.ui.MobileMainActivity;
 import com.luoqi.mobile.util.MobileBackupHelper;
 import com.luoqi.mobile.util.MobileConfig;
+import com.luoqi.mobile.util.MobileLiveApiHistory;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileResetHelper;
 import com.luoqi.mobile.util.MobileSettingRow;
@@ -1192,6 +1193,18 @@ public class MobileSettingsFragment extends Fragment {
             }
         });
         addRow(liveUrlRef[0]);
+
+        addRow(MobileSettingRow.row(requireContext(), "直播地址历史", "选择/管理历史地址", new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MobileLiveApiHistory.show(requireContext(), new Runnable() {
+                    @Override
+                    public void run() {
+                        MobileSettingRow.setValue(liveUrlRef[0], hawk(HawkConfig.LIVE_API_URL, ""));
+                    }
+                });
+            }
+        }));
 
         final View[] epgUrlRef = new View[1];
         epgUrlRef[0] = MobileSettingRow.row(requireContext(), "EPG 节目单地址", hawk(HawkConfig.EPG_URL, ""), new View.OnClickListener() {

@@ -40,12 +40,14 @@ import com.github.tvbox.osc.util.PlayerHelper;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.github.tvbox.osc.bean.Epginfo;
+import com.github.tvbox.osc.event.RefreshEvent;
 import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.LiveChannelAdapter;
 import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.ui.MobileLivePlayActivity;
 import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobileEpgHelper;
+import com.luoqi.mobile.util.MobileLiveApiHistory;
 import com.luoqi.mobile.util.MobileLiveHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
@@ -53,6 +55,10 @@ import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileUi;
 import com.orhanobut.hawk.Hawk;
+
+import org.greenrobot.eventbus.EventBus;
+import org.greenrobot.eventbus.Subscribe;
+import org.greenrobot.eventbus.ThreadMode;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -107,6 +113,10 @@ public class MobileLiveFragment extends Fragment {
     private String playingChannelKey = "";
     /** 从全屏页返回后是否需要按最新频道/源重启预览。 */
     private boolean pendingSelectionSync = false;
+    /** 直播地址变更后的即时强制重载控制（避免旧请求/旧缓存回退到旧直播源）。 */
+    private int liveLoadSeq = 0;
+    private String loadedLiveApiUrl = "";
+    private boolean pendingForceLiveReload = false;
 
     @Nullable
     @Override
@@ -393,6 +403,35 @@ public class MobileLiveFragment extends Fragment {
     }
 
     @Override
+    public void onStart() {
+        super.onStart();
+        if (!EventBus.getDefault().isRegistered(this)) {
+            EventBus.getDefault().register(this);
+        }
+    }
+
+    @Override
+    public void onStop() {
+        if (EventBus.getDefault().isRegistered(this)) {
+            EventBus.getDefault().unregister(this);
+        }
+        super.onStop();
+    }
+
+    /** 直播地址在设置页或直播设置中变更后，立即强制重载，无需重启 App。 */
+    @Subscribe(threadMode = ThreadMode.MAIN)
+    public void onLiveApiUrlChanged(RefreshEvent event) {
+        if (event == null || event.type != RefreshEvent.TYPE_LIVE_API_URL_CHANGE) return;
+        loadedLiveApiUrl = "";
+        loadedOnce = false;
+        pendingForceLiveReload = true;
+        if (isAdded() && !isHidden() && getView() != null) {
+            pendingForceLiveReload = false;
+            loadLive(true);
+        }
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         if (previewVideo != null && previewStateListener != null) {
@@ -402,10 +441,13 @@ public class MobileLiveFragment extends Fragment {
             previewVideo.setOnClickListener(null);
             previewVideo.setOnTouchListener(null);
         }
-        if (!loadedOnce) {
-            loadLive(false);
-        } else if (ApiConfig.get().shouldReloadLiveConfig() || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
-            loadLive(false);
+        boolean urlChanged = !TextUtils.equals(MobileLiveApiHistory.currentUrl(), loadedLiveApiUrl);
+        boolean forceReload = pendingForceLiveReload || urlChanged;
+        pendingForceLiveReload = false;
+        if (!loadedOnce || forceReload
+                || ApiConfig.get().shouldReloadLiveConfig()
+                || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
+            loadLive(forceReload);
         } else if (pendingSelectionSync) {
             pendingSelectionSync = false;
             mainHandler.post(new Runnable() {
@@ -478,10 +520,13 @@ public class MobileLiveFragment extends Fragment {
     public void onHiddenChanged(boolean hidden) {
         super.onHiddenChanged(hidden);
         if (!hidden) {
-            if (!loadedOnce) {
-                loadLive(false);
-            } else if (ApiConfig.get().shouldReloadLiveConfig() || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
-                loadLive(false);
+            boolean urlChanged = !TextUtils.equals(MobileLiveApiHistory.currentUrl(), loadedLiveApiUrl);
+            boolean forceReload = pendingForceLiveReload || urlChanged;
+            pendingForceLiveReload = false;
+            if (!loadedOnce || forceReload
+                    || ApiConfig.get().shouldReloadLiveConfig()
+                    || !MobileLiveHelper.hasUsableGroups(ApiConfig.get().getChannelGroupList())) {
+                loadLive(forceReload);
             } else if (pendingSelectionSync) {
                 pendingSelectionSync = false;
                 mainHandler.post(new Runnable() {
@@ -499,6 +544,9 @@ public class MobileLiveFragment extends Fragment {
     }
 
     private void loadLive(boolean force) {
+        final int seq = ++liveLoadSeq;
+        // 地址变化时允许打断仍在进行的旧加载，避免旧回调覆盖新地址结果
+        if (force) loading = false;
         if (loading) return;
         List<LiveChannelGroup> existing = ApiConfig.get().getChannelGroupList();
         if (!force && loadedOnce && MobileLiveHelper.hasUsableGroups(existing)
@@ -507,15 +555,17 @@ public class MobileLiveFragment extends Fragment {
             return;
         }
         loading = true;
-        showStatus(force ? "正在刷新直播源…" : "正在加载直播源…");
+        showStatus(force ? "正在加载新的直播地址…" : (loadedOnce ? "正在刷新直播源…" : "正在加载直播源…"));
         MobileLiveHelper.load(!force, new MobileLiveHelper.Callback() {
             @Override
             public void onSuccess(final List<LiveChannelGroup> list) {
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (seq != liveLoadSeq) return;
                         loading = false;
                         if (!isAdded() || getView() == null) return;
+                        loadedLiveApiUrl = MobileLiveApiHistory.currentUrl();
                         bindGroups(list);
                     }
                 });
@@ -526,13 +576,17 @@ public class MobileLiveFragment extends Fragment {
                 mainHandler.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (seq != liveLoadSeq) return;
                         loading = false;
                         if (!isAdded() || getView() == null) return;
                         List<LiveChannelGroup> list = ApiConfig.get().getChannelGroupList();
-                        if (MobileLiveHelper.hasUsableGroups(list)) {
+                        // 强制重载失败时不再回退显示旧地址的分组，避免误以为新地址未生效
+                        if (!force && MobileLiveHelper.hasUsableGroups(list)) {
+                            loadedLiveApiUrl = MobileLiveApiHistory.currentUrl();
                             bindGroups(list);
                         } else {
                             loadedOnce = false;
+                            loadedLiveApiUrl = "";
                             showStatus("直播源加载失败：" + (TextUtils.isEmpty(msg) ? "未知错误" : msg)
                                     + "\n请检查设置中的直播接口地址后点击右上角刷新");
                         }
@@ -850,8 +904,42 @@ public class MobileLiveFragment extends Fragment {
         content.setPadding(MobileUi.dp(ctx, 16), 0, MobileUi.dp(ctx, 16), 0);
         scroll.addView(content);
 
-        // 直播源切换（多源配置）
         final AlertDialog[] dialogRef = new AlertDialog[1];
+
+        // 直播地址历史：切换/删除此前配置过的直播接口地址
+        LinearLayout historyRow = new LinearLayout(ctx);
+        historyRow.setOrientation(LinearLayout.HORIZONTAL);
+        historyRow.setGravity(Gravity.CENTER_VERTICAL);
+        historyRow.setBackgroundResource(R.drawable.mobile_bg_sheet_item);
+        historyRow.setPadding(MobileUi.dp(ctx, 12), MobileUi.dp(ctx, 10),
+                MobileUi.dp(ctx, 12), MobileUi.dp(ctx, 10));
+        LinearLayout.LayoutParams historyLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        historyLp.topMargin = MobileUi.dp(ctx, 8);
+        historyRow.setLayoutParams(historyLp);
+
+        TextView historyLabel = new TextView(ctx);
+        historyLabel.setText("直播地址历史");
+        historyLabel.setTextColor(color(ctx, R.color.mobile_sheet_text_primary));
+        historyLabel.setTextSize(14);
+        historyRow.addView(historyLabel, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        TextView historyHint = new TextView(ctx);
+        historyHint.setText("切换/删除");
+        historyHint.setTextColor(color(ctx, R.color.mobile_primary));
+        historyHint.setTextSize(12);
+        historyRow.addView(historyHint);
+        historyRow.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                if (dialogRef[0] != null) dialogRef[0].dismiss();
+                MobileLiveApiHistory.show(ctx, null);
+            }
+        });
+        content.addView(historyRow);
+
+        // 直播源切换（多源配置）
         final JsonArray liveSources = readLiveSources();
         if (liveSources != null && liveSources.size() > 0) {
             content.addView(sectionTitle(ctx, "直播源"));
