@@ -99,7 +99,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private ImageView ivPreviewPoster;
     private TextView tvPreviewLoading;
     private ImageView ivPreviewPlay;
-    private ImageView ivPreviewSearch;
     private TextView tvPreviewTitle;
     private TextView tvPreviewResolution;
     private TextView tvPreviewCur;
@@ -218,7 +217,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
         ivPreviewPoster = findViewById(R.id.iv_preview_poster);
         tvPreviewLoading = findViewById(R.id.tv_preview_loading);
         ivPreviewPlay = findViewById(R.id.iv_preview_play);
-        ivPreviewSearch = findViewById(R.id.iv_preview_search);
         tvPreviewTitle = findViewById(R.id.tv_preview_title);
         tvPreviewResolution = findViewById(R.id.tv_preview_resolution);
         tvPreviewCur = findViewById(R.id.tv_preview_cur);
@@ -248,7 +246,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
         int white = ContextCompat.getColor(this, R.color.mobile_white);
         ((ImageView) findViewById(R.id.iv_back)).setColorFilter(white);
         ivPreviewPlay.setColorFilter(white);
-        ivPreviewSearch.setColorFilter(white);
         ((ImageView) findViewById(R.id.iv_preview_fullscreen)).setColorFilter(white);
 
         // 功能入口图标跟随主题
@@ -290,12 +287,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
             public void onClick(View v) {
                 // 详情页点击全屏：直接进入横屏全屏播放，无需在播放页再点一次全屏
                 playCurrent(true);
-            }
-        });
-        ivPreviewSearch.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                showQuickSearchSheet();
             }
         });
         sbPreviewProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {

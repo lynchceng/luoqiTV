@@ -105,7 +105,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private ImageView ivPlayPause;
     private ImageView ivBottomPlay;
     private ImageView ivFullscreen;
-    private ImageView ivPlayerSearch;
     private ImageView ivPlayerScale;
     private ImageView ivPlayerCast;
     private ImageView ivPlayerTimer;
@@ -475,7 +474,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
         ivPlayPause = findViewById(R.id.iv_play_pause);
         ivBottomPlay = findViewById(R.id.iv_bottom_play);
         ivFullscreen = findViewById(R.id.iv_fullscreen);
-        ivPlayerSearch = findViewById(R.id.iv_player_search);
         ivPlayerScale = findViewById(R.id.iv_player_scale);
         ivPlayerCast = findViewById(R.id.iv_player_cast);
         ivPlayerTimer = findViewById(R.id.iv_player_timer);
@@ -517,7 +515,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             panelMenu.setLayoutParams(lp);
         }
 
-        int[] icons = {R.id.iv_back, R.id.iv_player_search, R.id.iv_player_timer, R.id.iv_player_audio,
+        int[] icons = {R.id.iv_back, R.id.iv_player_timer, R.id.iv_player_audio,
                 R.id.iv_player_scale, R.id.iv_player_cast, R.id.iv_player_lock,
                 R.id.iv_player_danmu, R.id.iv_prev, R.id.iv_next, R.id.iv_play_pause, R.id.iv_bottom_play,
                 R.id.iv_fullscreen, R.id.iv_episodes_close, R.id.iv_menu_close};
@@ -579,12 +577,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
             @Override
             public void onClick(View v) {
                 showCastMenu();
-            }
-        });
-        if (ivPlayerSearch != null) ivPlayerSearch.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                openSearch();
             }
         });
         if (ivPlayerAudio != null) ivPlayerAudio.setOnClickListener(new View.OnClickListener() {
@@ -787,11 +779,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
                     .format(new java.util.Date()));
         } catch (Throwable ignored) {
         }
-    }
-
-    private void openSearch() {
-        String title = vodInfo == null ? "" : (vodInfo.name == null ? "" : vodInfo.name);
-        startActivity(MobileSearchActivity.createIntent(this, title));
     }
 
     /* ==================== 定时关闭 ==================== */
@@ -1158,9 +1145,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
             }
         });
 
-        seriesAdapter = new SeriesAdapter(true, 10.5f);
-        // 按词条排版宽度自适应 2 列 / 4 列，配合折行彻底避免长选集名称被截断
-        MobileSeriesLayout.bind(rvSeries, seriesAdapter, 10.5f);
+        seriesAdapter = new SeriesAdapter(true, 12f);
+        // 与「线路」「选集」标签统一为 12sp；按词条排版宽度自适应 2 列 / 4 列，长名称折行不截断
+        MobileSeriesLayout.bind(rvSeries, seriesAdapter, 12f);
         seriesAdapter.setOnItemClickListener(new SeriesAdapter.OnItemClickListener() {
             @Override
             public void onItemClick(int position) {

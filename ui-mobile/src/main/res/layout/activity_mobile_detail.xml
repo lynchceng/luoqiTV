@@ -105,13 +105,6 @@
                             android:textSize="11sp" />
                     </LinearLayout>
 
-                    <ImageView
-                        android:id="@+id/iv_preview_search"
-                        android:layout_width="40dp"
-                        android:layout_height="40dp"
-                        android:contentDescription="@string/mobile_quick_search"
-                        android:padding="9dp"
-                        android:src="@drawable/ic_mobile_search" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -176,7 +169,7 @@
                         android:layout_height="38dp"
                         android:layout_marginLeft="2dp"
                         android:contentDescription="@string/mobile_fullscreen"
-                        android:padding="5dp"
+                        android:padding="3dp"
                         android:src="@drawable/ic_mobile_fullscreen" />
                 </LinearLayout>
             </com.luoqi.mobile.widget.MobileAspectFrameLayout>

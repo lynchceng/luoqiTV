@@ -471,8 +471,10 @@ public class MobileSearchActivity extends BaseMobileActivity {
         handler.removeCallbacks(suggestRunnable);
         String wd = text == null ? "" : text.trim();
         if (TextUtils.isEmpty(wd)) {
+            boolean suggestVisible = suggestView != null && suggestView.getVisibility() == View.VISIBLE;
+            boolean resultVisible = resultView != null && resultView.getVisibility() == View.VISIBLE;
             hideSuggestView();
-            if (resultView != null && resultView.getVisibility() == View.VISIBLE) {
+            if (suggestVisible || resultVisible) {
                 showHistoryView();
             }
             return;

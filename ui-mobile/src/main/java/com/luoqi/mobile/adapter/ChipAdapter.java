@@ -100,7 +100,7 @@ public class ChipAdapter extends RecyclerView.Adapter<ChipAdapter.VH> {
                     : R.drawable.mobile_bg_episode_dark);
             int pad = (int) (14 * density);
             holder.tv.setPadding(pad, 0, pad, 0);
-            holder.tv.setTextSize(13);
+            holder.tv.setTextSize(12);
             holder.tv.setTextColor(selected ? 0xFF4C8DFF : 0xFFE8E8EC);
         } else {
             holder.tv.setBackgroundResource(selected
