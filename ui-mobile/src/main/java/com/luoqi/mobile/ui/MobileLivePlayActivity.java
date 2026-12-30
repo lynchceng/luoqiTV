@@ -118,6 +118,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     private EpgAdapter epgAdapter;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private int epgDateOffset = 0;
+    private int epgRequestSeq = 0;
     private int timeoutSourceRetries = 0;
     private long lastNetBytes = 0;
     private long lastNetTime = 0;
@@ -899,13 +900,15 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
     }
 
     private void loadEpg() {
-        if (channels.isEmpty()) return;
+        if (channels.isEmpty() || channelIndex < 0 || channelIndex >= channels.size()) return;
+        final int seq = ++epgRequestSeq;
         LiveChannelItem channel = channels.get(channelIndex);
         String name = channel.getChannelName() == null ? "" : channel.getChannelName();
         Date date = new Date(System.currentTimeMillis() + epgDateOffset * 24 * 3600 * 1000L);
         MobileEpgHelper.fetch(name, date, new MobileEpgHelper.Callback() {
             @Override
             public void onResult(final List<Epginfo> list) {
+                if (seq != epgRequestSeq) return;
                 if (epgAdapter != null) epgAdapter.setData(list);
             }
         });
