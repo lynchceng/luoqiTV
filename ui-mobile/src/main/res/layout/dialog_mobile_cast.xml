@@ -1,0 +1,238 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/cast_sheet_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/mobile_bg_sheet_top"
+    android:orientation="vertical"
+    android:paddingBottom="12dp">
+
+    <View
+        android:layout_width="36dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/mobile_bg_sheet_handle" />
+
+    <ScrollView
+        android:id="@+id/cast_sheet_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:overScrollMode="never"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingLeft="14dp"
+            android:paddingTop="8dp"
+            android:paddingRight="14dp">
+
+            <TextView
+                android:id="@+id/tv_cast_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-medium"
+                android:gravity="center"
+                android:text="投屏"
+                android:textColor="@color/mobile_sheet_text_primary"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/tv_cast_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center"
+                android:text="请将手机与电视连接到同一 Wi-Fi"
+                android:textColor="@color/mobile_sheet_text_sub"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:id="@+id/ll_cast_searching"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginBottom="18dp"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ProgressBar
+                    android:id="@+id/pb_cast"
+                    android:layout_width="28dp"
+                    android:layout_height="28dp"
+                    android:indeterminate="true" />
+
+                <TextView
+                    android:id="@+id/tv_cast_searching"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="正在搜索投屏设备…"
+                    android:textColor="@color/mobile_sheet_text_sub"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tv_cast_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="22dp"
+                android:layout_marginBottom="22dp"
+                android:gravity="center"
+                android:text="未发现投屏设备，请确保在同一局域网"
+                android:textColor="@color/mobile_sheet_text_sub"
+                android:textSize="13sp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/ll_cast_devices"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="vertical"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/ll_cast_remote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tv_cast_clock"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="正在读取电视进度"
+                    android:textColor="@color/mobile_sheet_text_primary"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btn_cast_pause"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_margin="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/mobile_bg_sheet_button"
+                        android:gravity="center"
+                        android:text="暂停"
+                        android:textColor="@color/mobile_sheet_text_primary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btn_cast_play"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_margin="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/mobile_bg_sheet_button"
+                        android:gravity="center"
+                        android:text="继续"
+                        android:textColor="@color/mobile_sheet_text_primary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btn_cast_stop"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_margin="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/mobile_bg_sheet_button"
+                        android:gravity="center"
+                        android:text="停止投屏"
+                        android:textColor="@color/mobile_sheet_text_primary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/btn_cast_back"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_margin="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/mobile_bg_sheet_button"
+                        android:gravity="center"
+                        android:text="后退 30 秒"
+                        android:textColor="@color/mobile_sheet_text_primary"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:id="@+id/btn_cast_forward"
+                        android:layout_width="0dp"
+                        android:layout_height="38dp"
+                        android:layout_margin="3dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/mobile_bg_sheet_button"
+                        android:gravity="center"
+                        android:text="前进 30 秒"
+                        android:textColor="@color/mobile_sheet_text_primary"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/tv_cast_volume"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="电视音量 50%"
+                    android:textColor="@color/mobile_sheet_text_sub"
+                    android:textSize="12sp" />
+
+                <SeekBar
+                    android:id="@+id/sb_cast_volume"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:max="100"
+                    android:progress="50" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/ll_cast_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/btn_cast_refresh"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_margin="3dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/mobile_bg_sheet_button"
+                    android:gravity="center"
+                    android:text="刷新"
+                    android:textColor="@color/mobile_sheet_text_primary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/btn_cast_cancel"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_margin="3dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/mobile_bg_sheet_button"
+                    android:gravity="center"
+                    android:text="取消"
+                    android:textColor="@color/mobile_sheet_text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

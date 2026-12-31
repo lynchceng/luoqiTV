@@ -87,7 +87,7 @@ android {
         // 手机端 APK：只打入 ui-mobile，入口固定走手机竖屏界面
         mobile {
             dimension "device"
-            versionName '1.0.1'
+            versionName '1.0.2'
             buildConfigField "String", "DEVICE_MODE", "\"mobile\""
         }
     }

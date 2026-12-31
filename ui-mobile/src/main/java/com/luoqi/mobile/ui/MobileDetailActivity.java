@@ -32,8 +32,6 @@ import com.github.tvbox.osc.bean.SourceBean;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.cache.CacheManager;
 import com.github.tvbox.osc.cache.RoomDataManger;
-import com.github.tvbox.osc.dlna.CastDevice;
-import com.github.tvbox.osc.dlna.CastVideo;
 import com.github.tvbox.osc.dlna.DLNACastManager;
 import com.github.tvbox.osc.event.RefreshEvent;
 import com.github.tvbox.osc.player.MyVideoView;
@@ -170,8 +168,6 @@ public class MobileDetailActivity extends BaseMobileActivity {
     private int quickSeq = 0;
     private final Set<String> quickPending = new HashSet<>();
 
-    // 投屏
-    private DLNACastManager castManager;
 
     private final Runnable previewTicker = new Runnable() {
         @Override
@@ -1799,56 +1795,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
             MobileUi.toast(this, "正在获取播放地址，请稍后再试");
             return;
         }
-        if (castManager == null) castManager = DLNACastManager.get();
-        try {
-            castManager.init(getApplicationContext());
-        } catch (Throwable ignored) {
-        }
-        castManager.setDeviceListener(new DLNACastManager.DeviceListener() {
-            @Override
-            public void onDeviceChanged() {
-                MobileUi.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        showCastDevices();
-                    }
-                });
-            }
-        });
-        MobileUi.toast(this, "正在搜索投屏设备…");
-        castManager.search();
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                showCastDevices();
-            }
-        }, 3000);
-    }
-
-    private void showCastDevices() {
-        if (castManager == null || isFinishing()) return;
-        List<CastDevice> devices = castManager.getDevices();
-        if (devices == null || devices.isEmpty()) {
-            MobileUi.toast(this, "未发现投屏设备，请确保在同一局域网");
-            return;
-        }
-        final List<CastDevice> list = new ArrayList<>(devices);
-        List<String> names = new ArrayList<>();
-        for (CastDevice d : list) names.add(d.getDisplayName());
-        MobileUi.singleChoice(this, "选择投屏设备", names, 0, new MobileUi.OnChoice() {
-            @Override
-            public void onChoice(int which) {
-                CastVideo video = new CastVideo(previewUrl,
-                        currentTitle(), previewHeaders,
-                        previewVideo == null ? 0 : previewVideo.getCurrentPosition());
-                castManager.cast(list.get(which), video, new DLNACastManager.CastCallback() {
-                    @Override
-                    public void onResult(boolean success, String msg) {
-                        MobileUi.toast(MobileDetailActivity.this, success ? "投屏成功" : ("投屏失败：" + msg));
-                    }
-                });
-            }
-        });
+        com.luoqi.mobile.util.MobileCastSheet.show(this, "投屏", previewUrl, previewHeaders,
+                previewVideo == null ? 0 : previewVideo.getCurrentPosition(), null);
     }
 
     /* ==================== 生命周期 ==================== */
@@ -1986,11 +1934,9 @@ public class MobileDetailActivity extends BaseMobileActivity {
             MobilePlayerShare.release();
         }
         previewVideo = null;
-        if (castManager != null) {
-            try {
-                castManager.release(getApplicationContext());
-            } catch (Throwable ignored) {
-            }
+        try {
+            DLNACastManager.get().release(getApplicationContext());
+        } catch (Throwable ignored) {
         }
         super.onDestroy();
     }

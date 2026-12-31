@@ -38,8 +38,6 @@ import com.github.tvbox.osc.bean.Subtitle;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.cache.CacheManager;
 import com.github.tvbox.osc.cache.RoomDataManger;
-import com.github.tvbox.osc.dlna.CastDevice;
-import com.github.tvbox.osc.dlna.CastVideo;
 import com.github.tvbox.osc.dlna.DLNACastManager;
 import com.github.tvbox.osc.event.RefreshEvent;
 import com.github.tvbox.osc.player.MyVideoView;
@@ -188,7 +186,6 @@ public class MobilePlayActivity extends BaseMobileActivity {
     private SimpleSubtitleView subtitleView;
     private MobileDanmuController danmuController;
     private MobileParseHelper parseHelper;
-    private DLNACastManager castManager;
     private String currentSubtitleCacheKey;
     private String pendingDanmuName;
     private String pendingDanmuEpisode;
@@ -2608,60 +2605,17 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 });
     }
 
-    /** 投屏：搜索设备并推送当前播放地址。 */
+    /** 投屏：CatTV 式底部弹层搜索设备、推送当前地址，并支持暂停/进度/音量遥控。 */
     private void showCastMenu() {
-        if (TextUtils.isEmpty(currentPlayUrl)) {
-            MobileUi.toast(this, "当前没有可投屏的地址");
-            return;
-        }
-        if (castManager == null) castManager = DLNACastManager.get();
-        castManager.init(getApplicationContext());
-        castManager.setDeviceListener(new DLNACastManager.DeviceListener() {
-            @Override
-            public void onDeviceChanged() {
-                MobileUi.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        showCastDevices();
-                    }
-                });
-            }
-        });
-        showTipTimed("正在搜索投屏设备…", 5000L);
-        castManager.search();
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                showCastDevices();
-            }
-        }, 3000);
-    }
-
-    private void showCastDevices() {
-        if (castManager == null || isFinishing()) return;
         hideTip();
-        List<CastDevice> devices = castManager.getDevices();
-        if (devices == null || devices.isEmpty()) {
-            MobileUi.toast(this, "未发现投屏设备，请确保在同一局域网");
-            return;
-        }
-        final List<CastDevice> list = new ArrayList<>(devices);
-        List<String> names = new ArrayList<>();
-        for (CastDevice d : list) names.add(d.getDisplayName());
-        showSideMenu("选择投屏设备", names, 0, new MobileUi.OnChoice() {
-            @Override
-            public void onChoice(int which) {
-                CastVideo video = new CastVideo(currentPlayUrl,
-                        vodInfo == null ? "" : vodInfo.name, currentHeaders,
-                        videoView == null ? 0 : videoView.getCurrentPosition());
-                castManager.cast(list.get(which), video, new DLNACastManager.CastCallback() {
+        com.luoqi.mobile.util.MobileCastSheet.show(this, "投屏", currentPlayUrl, currentHeaders,
+                videoView == null ? 0 : videoView.getCurrentPosition(),
+                new com.luoqi.mobile.util.MobileCastSheet.OnReturnPosition() {
                     @Override
-                    public void onResult(boolean success, String msg) {
-                        MobileUi.toast(MobilePlayActivity.this, success ? "投屏成功" : ("投屏失败：" + msg));
+                    public void onReturnPosition(long positionMs) {
+                        if (videoView != null && positionMs > 0) videoView.seekTo(positionMs);
                     }
                 });
-            }
-        });
     }
 
     /** 上一集 / 下一集。 */
@@ -2789,11 +2743,9 @@ public class MobilePlayActivity extends BaseMobileActivity {
         danmuView = null;
         if (parseHelper != null) parseHelper.destroy();
         if (subtitleView != null) subtitleView.destroy();
-        if (castManager != null) {
-            try {
-                castManager.release(getApplicationContext());
-            } catch (Throwable ignored) {
-            }
+        try {
+            DLNACastManager.get().release(getApplicationContext());
+        } catch (Throwable ignored) {
         }
         saveProgress();
         saveHistory();
