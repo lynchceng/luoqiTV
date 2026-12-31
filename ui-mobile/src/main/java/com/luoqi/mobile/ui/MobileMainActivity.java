@@ -80,6 +80,15 @@ public class MobileMainActivity extends BaseMobileActivity {
     }
 
     @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        MobileUi.resetWindowTransform(this);
+        if (currentTab == TAB_LIVE && fragments[TAB_LIVE] instanceof MobileLiveFragment) {
+            ((MobileLiveFragment) fragments[TAB_LIVE]).handleRotation(newConfig.orientation);
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         MobileFullscreenHost host = MobileFullscreenHost.peek(this);
         if (host != null) host.abort();

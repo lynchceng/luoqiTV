@@ -54,6 +54,7 @@ import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
 import com.luoqi.mobile.util.MobileDanmuMatcher;
 import com.luoqi.mobile.util.MobileFullscreenHost;
 import com.luoqi.mobile.util.MobilePlayOverlay;
+import com.luoqi.mobile.util.MobilePlaybackRotation;
 import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSearchHelper;
@@ -111,6 +112,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     /** 单 Activity 内全屏宿主与控制层（点播与直播共用同一套机制）。 */
     private MobileFullscreenHost fullscreenHost;
     private MobilePlayOverlay playOverlay;
+    private final MobilePlaybackRotation rotation = new MobilePlaybackRotation();
     /** 当前页面是否在前台（用于弹幕设置/刷新事件的过滤，避免后台重复处理）。 */
     private boolean activityResumed = false;
 
@@ -1464,6 +1466,24 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             }
         };
         host.enter(previewContainer, previewVideo, danmuView, cb);
+        rotation.enterFullscreen(true);
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        MobileUi.resetWindowTransform(this);
+        boolean full = fullscreenHost != null && fullscreenHost.isFullscreen();
+        boolean landscape = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        MobilePlaybackRotation.Action action = rotation.onTilt(
+                MobilePlaybackRotation.tiltFromOrientation(newConfig.orientation),
+                full, previewPrepared, true);
+        if (action == MobilePlaybackRotation.Action.COLLAPSE && playOverlay != null) {
+            rotation.leaveFullscreen(landscape);
+            playOverlay.exitFullscreen();
+        } else if (action == MobilePlaybackRotation.Action.EXPAND && !full && previewPrepared) {
+            enterInlineFullscreen();
+        }
     }
 
     @Override
@@ -1553,6 +1573,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
 
     @Override
     public void onExitFullscreen() {
+        rotation.leaveFullscreen(getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
         savePreviewProgress();
     }
 
@@ -2068,6 +2090,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             fullscreenHost.abort();
             fullscreenHost = null;
         }
+        rotation.reset();
         dismissQuickSearch();
         try {
             EventBus.getDefault().unregister(this);

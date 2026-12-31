@@ -49,6 +49,7 @@ import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobileEpgHelper;
 import com.luoqi.mobile.util.MobileFullscreenHost;
 import com.luoqi.mobile.util.MobileLiveOverlay;
+import com.luoqi.mobile.util.MobilePlaybackRotation;
 import com.luoqi.mobile.util.MobileLiveApiHistory;
 import com.luoqi.mobile.util.MobileLiveHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
@@ -90,6 +91,7 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
     private boolean handingToFullscreen = false;
     private MobileFullscreenHost fullscreenHost;
     private MobileLiveOverlay liveOverlay;
+    private final MobilePlaybackRotation rotation = new MobilePlaybackRotation();
     private List<Epginfo> currentEpgList = new ArrayList<>();
     private MobileDoubleTapHelper liveDoubleTapHelper;
     private View livePlayerContainer;
@@ -371,7 +373,24 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
             }
         };
         host.enter(livePlayerContainer, previewVideo, null, cb);
+        rotation.enterFullscreen(true);
         return true;
+    }
+
+    /** 由宿主 Activity 在 onConfigurationChanged 中转发，实现旋转手机自动进出全屏。 */
+    public void handleRotation(int orientation) {
+        boolean full = fullscreenHost != null && fullscreenHost.isFullscreen();
+        boolean landscape = orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        MobilePlaybackRotation.Action action = rotation.onTilt(
+                MobilePlaybackRotation.tiltFromOrientation(orientation),
+                full, previewVideo != null && previewVideo.isPlaying(), true);
+        if (action == MobilePlaybackRotation.Action.COLLAPSE && liveOverlay != null) {
+            rotation.leaveFullscreen(landscape);
+            liveOverlay.exitFullscreen();
+        } else if (action == MobilePlaybackRotation.Action.EXPAND && !full
+                && previewVideo != null && previewVideo.isPlaying()) {
+            enterInlineFullscreen();
+        }
     }
 
     @Override
@@ -422,6 +441,8 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
 
     @Override
     public void onExitFullscreen() {
+        android.content.res.Configuration cfg = getResources().getConfiguration();
+        rotation.leaveFullscreen(cfg.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE);
     }
 
     @Override
@@ -568,6 +589,7 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
             fullscreenHost.abort();
             fullscreenHost = null;
         }
+        rotation.reset();
         if (liveDoubleTapHelper != null) liveDoubleTapHelper.cancelPending();
         releasePreview();
         super.onDestroyView();
