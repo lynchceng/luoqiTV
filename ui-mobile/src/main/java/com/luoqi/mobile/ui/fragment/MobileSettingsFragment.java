@@ -1523,7 +1523,7 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        addRow(MobileSettingRow.row(requireContext(), "清空搜索历史", "", true, new View.OnClickListener() {
+        addRow(MobileSettingRow.row(requireContext(), "清空搜索历史", "", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.confirmDanger(requireContext(), "清空搜索历史", "确定要清空全部搜索历史吗？", "清空", new Runnable() {
@@ -1874,7 +1874,7 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        addRow(MobileSettingRow.row(requireContext(), "清理图片缓存", "", true, new View.OnClickListener() {
+        addRow(MobileSettingRow.row(requireContext(), "清理图片缓存", "", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.confirmDanger(requireContext(), "清理图片缓存", "确定要清理全部图片缓存吗？", "清理", new Runnable() {
@@ -1887,7 +1887,7 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
-        addRow(MobileSettingRow.row(requireContext(), "清理播放缓存", "", true, new View.OnClickListener() {
+        addRow(MobileSettingRow.row(requireContext(), "清理播放缓存", "", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.confirmDanger(requireContext(), "清理播放缓存", "确定要清理全部播放缓存吗？", "清理", new Runnable() {
@@ -1906,7 +1906,7 @@ public class MobileSettingsFragment extends Fragment {
         }));
 
         addGroup("重置");
-        addRow(MobileSettingRow.row(requireContext(), "重置APP", "清空所有数据与配置", true, new View.OnClickListener() {
+        addRow(MobileSettingRow.row(requireContext(), "重置APP", "清空所有数据与配置", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
                 MobileUi.confirmDanger(requireContext(), "重置APP",

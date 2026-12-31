@@ -153,13 +153,43 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- 左侧：弹幕开关 / 锁屏 -->
+        <!-- 左侧：画面比例 / 投屏 -->
         <LinearLayout
             android:id="@+id/player_side_left"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_vertical|start"
             android:layout_marginLeft="12dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/iv_player_scale"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:background="@drawable/mobile_bg_circle"
+                android:contentDescription="画面缩放"
+                android:padding="12dp"
+                android:src="@drawable/ic_mobile_scale" />
+
+            <ImageView
+                android:id="@+id/iv_player_cast"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/mobile_bg_circle"
+                android:contentDescription="@string/mobile_cast"
+                android:padding="12dp"
+                android:src="@drawable/ic_mobile_cast" />
+        </LinearLayout>
+
+        <!-- 右侧：弹幕开关 / 锁屏 -->
+        <LinearLayout
+            android:id="@+id/player_side_right"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|end"
+            android:layout_marginRight="12dp"
             android:gravity="center_horizontal"
             android:orientation="vertical">
 
@@ -181,35 +211,6 @@
                 android:contentDescription="锁定/解锁"
                 android:padding="12dp"
                 android:src="@drawable/ic_mobile_unlock" />
-        </LinearLayout>
-
-        <!-- 右侧：画面缩放 / 投屏 -->
-        <LinearLayout
-            android:id="@+id/player_side_right"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_vertical|end"
-            android:layout_marginRight="12dp"
-            android:orientation="vertical">
-
-            <ImageView
-                android:id="@+id/iv_player_scale"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:background="@drawable/mobile_bg_circle"
-                android:contentDescription="画面缩放"
-                android:padding="12dp"
-                android:src="@drawable/ic_mobile_scale" />
-
-            <ImageView
-                android:id="@+id/iv_player_cast"
-                android:layout_width="48dp"
-                android:layout_height="48dp"
-                android:layout_marginTop="14dp"
-                android:background="@drawable/mobile_bg_circle"
-                android:contentDescription="@string/mobile_cast"
-                android:padding="12dp"
-                android:src="@drawable/ic_mobile_cast" />
         </LinearLayout>
 
         <!-- 中央：上一集 / 播放暂停 / 下一集 -->

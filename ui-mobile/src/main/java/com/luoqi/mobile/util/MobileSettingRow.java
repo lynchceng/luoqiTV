@@ -141,19 +141,13 @@ public final class MobileSettingRow {
 
     /* ---------------- 标准设置行 ---------------- */
 
-    /** 普通设置行：左侧标题，右侧当前值与箭头，整行可点击，长按可复制当前值。 */
+    /** 标准设置行：左侧标题，右侧当前值与箭头，整行可点击，长按可复制当前值；所有设置项统一风格。 */
     public static View row(Context context, String title, String value, View.OnClickListener listener) {
-        return row(context, title, value, false, listener);
-    }
-
-    /** 危险操作行：标题/箭头使用警示红色。 */
-    public static View row(Context context, String title, String value, boolean danger,
-                           View.OnClickListener listener) {
         LinearLayout row = baseRow(context);
         row.setTag(R.id.mobile_row_title, title == null ? "" : title);
 
-        int textColor = color(context, danger ? R.color.setting_danger : R.color.setting_text_primary);
-        int arrowColor = color(context, danger ? R.color.setting_danger : R.color.setting_arrow);
+        int textColor = color(context, R.color.setting_text_primary);
+        int arrowColor = color(context, R.color.setting_arrow);
         boolean longValue = isLongValue(value) || (TextUtils.isEmpty(value) && isLongFieldTitle(title));
 
         if (longValue) {
