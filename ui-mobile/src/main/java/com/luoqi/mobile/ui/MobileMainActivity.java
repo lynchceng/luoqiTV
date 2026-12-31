@@ -80,16 +80,6 @@ public class MobileMainActivity extends BaseMobileActivity {
     }
 
     @Override
-    public void onBackPressed() {
-        MobileFullscreenHost host = MobileFullscreenHost.peek(this);
-        if (host != null && host.isFullscreen()) {
-            host.exit(null);
-            return;
-        }
-        super.onBackPressed();
-    }
-
-    @Override
     protected void onDestroy() {
         MobileFullscreenHost host = MobileFullscreenHost.peek(this);
         if (host != null) host.abort();
@@ -194,6 +184,12 @@ public class MobileMainActivity extends BaseMobileActivity {
 
     @Override
     public void onBackPressed() {
+        // 单 Activity 内全屏时优先收起全屏，不退出主页或切换 Tab
+        MobileFullscreenHost host = MobileFullscreenHost.peek(this);
+        if (host != null && host.isFullscreen()) {
+            host.exit(null);
+            return;
+        }
         // 先交给当前 Tab 内部处理（例如设置二级页返回一级设置页）
         if (currentTab >= 0 && currentTab < TAB_COUNT && fragments[currentTab] != null) {
             Fragment current = fragments[currentTab];

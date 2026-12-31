@@ -13,9 +13,9 @@ import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
-import com.github.tvbox.osc.api.DanmuHelper;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.player.MyVideoView;
+import com.github.tvbox.osc.util.DanmuHelper;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.luoqi.mobile.R;
 import com.orhanobut.hawk.Hawk;
@@ -24,7 +24,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 
-import master.flame.danmaku.danmaku.ui.widget.DanmakuView;
+import master.flame.danmaku.ui.widget.DanmakuView;
 
 /**
  * 点播单 Activity 内全屏控制层：复用 activity_mobile_play.xml 与手机端已有弹层组件，
