@@ -1505,7 +1505,7 @@ public class MobileSettingsFragment extends Fragment {
                     }
                 }
                 MobileUi.singleChoice(requireContext(), "搜索并发线程",
-                        searchThreadsLabels(), checked, new MobileUi.OnChoice() {
+                        java.util.Arrays.asList(searchThreadsLabels()), checked, new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(MobilePrefs.KEY_SEARCH_THREADS, threadOptions[which]);
