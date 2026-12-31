@@ -655,6 +655,7 @@ public class MobileSettingsFragment extends Fragment {
         addIndex(list, MODULE_DATA, "历史记录合并", "历史 合并");
         addIndex(list, MODULE_DATA, "搜索结果展示", "搜索 展示 列表 缩略图");
         addIndex(list, MODULE_DATA, "模糊搜索模式", "模糊 精确 搜索");
+        addIndex(list, MODULE_DATA, "搜索并发线程", "搜索 线程 并发 速度");
         addIndex(list, MODULE_DATA, "搜索源管理", "搜索 源 管理");
         addIndex(list, MODULE_DATA, "清空搜索历史", "清空 搜索 历史");
         // 播放与画质
@@ -1488,6 +1489,33 @@ public class MobileSettingsFragment extends Fragment {
             }
         }));
 
+        final int[] threadOptions = {6, 12, 16, 24, 32};
+        final View[] searchThreadsRef = new View[1];
+        searchThreadsRef[0] = MobileSettingRow.row(requireContext(), "搜索并发线程",
+                searchThreadsName(), new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                int current = MobilePrefs.getInt(MobilePrefs.KEY_SEARCH_THREADS,
+                        MobilePrefs.DEFAULT_SEARCH_THREADS);
+                int checked = 1;
+                for (int i = 0; i < threadOptions.length; i++) {
+                    if (threadOptions[i] == current) {
+                        checked = i;
+                        break;
+                    }
+                }
+                MobileUi.singleChoice(requireContext(), "搜索并发线程",
+                        searchThreadsLabels(), checked, new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        Hawk.put(MobilePrefs.KEY_SEARCH_THREADS, threadOptions[which]);
+                        MobileSettingRow.setValue(searchThreadsRef[0], searchThreadsName());
+                    }
+                });
+            }
+        });
+        addRow(searchThreadsRef[0]);
+
         addRow(MobileSettingRow.row(requireContext(), "搜索源管理", "选择参与搜索的数据源", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1511,6 +1539,20 @@ public class MobileSettingsFragment extends Fragment {
 
     private String searchViewName() {
         return hawk(HawkConfig.SEARCH_VIEW, HawkConfig.DEFAULT_SEARCH_VIEW) == 0 ? "文字列表" : "缩略图";
+    }
+
+    private static String[] searchThreadsLabels() {
+        return new String[]{"6 线程（省流）", "12 线程（推荐）", "16 线程（较快）", "24 线程（快）", "32 线程（最快）"};
+    }
+
+    private String searchThreadsName() {
+        int n = MobilePrefs.getInt(MobilePrefs.KEY_SEARCH_THREADS, MobilePrefs.DEFAULT_SEARCH_THREADS);
+        String[] labels = searchThreadsLabels();
+        int[] values = {6, 12, 16, 24, 32};
+        for (int i = 0; i < values.length; i++) {
+            if (values[i] == n) return labels[i];
+        }
+        return n + " 线程";
     }
 
     private void chooseSearchSources() {

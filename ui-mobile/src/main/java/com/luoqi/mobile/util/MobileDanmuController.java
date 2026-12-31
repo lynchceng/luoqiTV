@@ -56,6 +56,13 @@ public class MobileDanmuController {
     private static final long SEARCH_RETRY_MIN_INTERVAL_MS = 1500L;
     /** 自动重试用尽后的冷却时间：超过后再次被主动请求时允许重新搜索。 */
     private static final long SEARCH_COOLDOWN_MS = 10000L;
+    /** 参考 CatTV：在线弹幕源只返回极少状态弹幕时视为占位，自动重试一次。 */
+    private static final int PLACEHOLDER_MAX_COUNT = 2;
+    private static final int PLACEHOLDER_MAX_RETRY = 1;
+    private static final long PLACEHOLDER_RETRY_BASE_MS = 1200L;
+    /** 弹幕时间轴偏移上限（±60 秒），与播放进度叠加。 */
+    private static final int DANMU_OFFSET_LIMIT_MS = 60000;
+    private static final String KEY_DANMU_OFFSET = "mobile_danmu_offset_ms";
 
     private final MyVideoView videoView;
     private final DanmakuView danmuView;
@@ -76,6 +83,10 @@ public class MobileDanmuController {
     private LoadCallback loadCallback;
     private volatile int seekGeneration;
     private volatile long pendingSeekPosition = -1;
+    /** 已成功加载的弹幕条数，用于播放器内展示加载状态。 */
+    private int danmuCount = 0;
+    private int placeholderRetryCount = 0;
+    private int offsetMs = MobilePrefs.getInt(KEY_DANMU_OFFSET, 0);
 
     // 在线搜索状态（统一收口，避免多个入口互相取消）
     private String searchName = "";
@@ -156,6 +167,55 @@ public class MobileDanmuController {
         return danmuText == null ? "" : danmuText;
     }
 
+    /** 当前已解析的弹幕条数（0 表示尚未成功加载）。 */
+    public int getDanmuCount() {
+        return danmuCount;
+    }
+
+    /** 当前弹幕时间轴偏移（毫秒）。 */
+    public int getOffsetMs() {
+        return offsetMs;
+    }
+
+    /** 参考 CatTV 的 ±500ms 步进偏移，实时作用到弹幕时钟。 */
+    public void adjustOffset(int deltaMs) {
+        if (destroyed) return;
+        int next = Math.max(-DANMU_OFFSET_LIMIT_MS, Math.min(DANMU_OFFSET_LIMIT_MS, offsetMs + deltaMs));
+        if (next == offsetMs) return;
+        offsetMs = next;
+        com.orhanobut.hawk.Hawk.put(KEY_DANMU_OFFSET, offsetMs);
+        seq.incrementAndGet();
+        startedSeq = -1;
+        scheduleWatchdog();
+    }
+
+    public void resetOffset() {
+        adjustOffset(-offsetMs);
+    }
+
+    /** 清空当前弹幕源并按片名/集数重新匹配（对应 CatTV 的「重新匹配」）。 */
+    public void rematch() {
+        if (destroyed) return;
+        String n = searchName;
+        String e = searchEpisode;
+        String k = searchKey;
+        reset();
+        searchAttempts = 0;
+        requestDanmuSource(n, e, k);
+    }
+
+    /** 手动选择弹幕源后直接加载（对应 CatTV 的「搜索弹幕」结果选择）。 */
+    public void useManualSource(String danmu) {
+        if (destroyed || TextUtils.isEmpty(danmu)) return;
+        danmuCount = 0;
+        placeholderRetryCount = 0;
+        searchAttempts = 0;
+        searchStartedAt = SystemClock.uptimeMillis();
+        searching = false;
+        MobilePlayerShare.setDanmuSource(danmu);
+        check(danmu);
+    }
+
     /** 页面级显示/隐藏（封面占位时隐藏），不影响弹幕加载与搜索。 */
     public void setPageHidden(boolean hidden) {
         pageHidden = hidden;
@@ -175,6 +235,8 @@ public class MobileDanmuController {
         temporarilyClosed = false;
         String next = TextUtils.isEmpty(danmu) ? "" : danmu.trim();
         failedCount = 0;
+        danmuCount = 0;
+        placeholderRetryCount = 0;
         // 同一个弹幕源且已准备完成：不重复解析，直接确保已启动即可（切全屏/退全屏走这里，零重载）
         if (!TextUtils.isEmpty(next) && TextUtils.equals(next, danmuText)
                 && danmuView != null && danmuView.isPrepared()) {
@@ -299,7 +361,7 @@ public class MobileDanmuController {
     private void startIfReady(int current) {
         if (current != seq.get() || current == startedSeq || videoView == null || !videoView.isPlaying()
                 || danmuView == null || !danmuView.isPrepared() || !DanmuHelper.isOpen() || pageHidden) return;
-        long position = videoView.getCurrentPosition();
+        long position = Math.max(0L, videoView.getCurrentPosition() + offsetMs);
         applyVisibility();
         danmuView.seekTo(position);
         danmuView.start(position);
@@ -347,6 +409,8 @@ public class MobileDanmuController {
         pendingPrepare = false;
         preparingSeq = -1;
         failedCount = 0;
+        danmuCount = 0;
+        placeholderRetryCount = 0;
         loadCallback = null;
         searching = false;
         searchAttempts = 0;
@@ -367,6 +431,8 @@ public class MobileDanmuController {
         pendingPrepare = false;
         preparingSeq = -1;
         failedCount = 0;
+        danmuCount = 0;
+        placeholderRetryCount = 0;
         searching = false;
         releaseView();
     }
@@ -476,8 +542,9 @@ public class MobileDanmuController {
         final int generation = seekGeneration;
         startedSeq = -1;
         if (executor == null || executor.isShutdown()) executor = Executors.newSingleThreadExecutor();
-        final long initial = pendingSeekPosition >= 0 ? pendingSeekPosition
+        final long basePosition = pendingSeekPosition >= 0 ? pendingSeekPosition
                 : videoView == null ? 0 : Math.max(videoView.getCurrentPosition(), videoView.getPlaybackPosition());
+        final long initial = Math.max(0L, basePosition + offsetMs);
         try {
             executor.execute(new Runnable() {
                 @Override
@@ -506,11 +573,29 @@ public class MobileDanmuController {
                                 if (count <= 0) {
                                     clearPreparing(current);
                                     failedCount++;
+                                    danmuCount = 0;
                                     danmuView.setVisibility(View.GONE);
                                     notifyFailed(current);
                                     return;
                                 }
+                                // 参考 CatTV：在线源仅命中 1~2 条状态弹幕时视为占位数据，延迟重试一次
+                                if (count <= PLACEHOLDER_MAX_COUNT
+                                        && placeholderRetryCount < PLACEHOLDER_MAX_RETRY) {
+                                    clearPreparing(current);
+                                    placeholderRetryCount++;
+                                    long delay = PLACEHOLDER_RETRY_BASE_MS * placeholderRetryCount;
+                                    danmuView.postDelayed(new Runnable() {
+                                        @Override
+                                        public void run() {
+                                            if (destroyed || current != seq.get()) return;
+                                            prepare(source);
+                                        }
+                                    }, delay);
+                                    return;
+                                }
+                                placeholderRetryCount = 0;
                                 failedCount = 0;
+                                danmuCount = count;
                                 danmuView.prepare(parser, context);
                                 clearPreparing(current);
                                 if (loadCallback != null && current == seq.get()) loadCallback = null;
@@ -532,6 +617,7 @@ public class MobileDanmuController {
                             } catch (Throwable t) {
                                 clearPreparing(current);
                                 failedCount++;
+                                danmuCount = 0;
                                 danmuView.setVisibility(View.GONE);
                                 notifyFailed(current);
                             }
@@ -542,6 +628,7 @@ public class MobileDanmuController {
         } catch (Throwable t) {
             clearPreparing(current);
             failedCount++;
+            danmuCount = 0;
             return;
         }
         scheduleWatchdog();

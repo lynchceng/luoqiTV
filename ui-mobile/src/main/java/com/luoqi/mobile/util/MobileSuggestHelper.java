@@ -16,7 +16,9 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import okhttp3.Call;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -35,8 +37,21 @@ public final class MobileSuggestHelper {
     private static final String SUGGEST_URL =
             "https://tv.aiseet.atianqi.com/i-tvbin/qtv_video/search/get_search_smart_box";
     private static final int MAX_SUGGEST = 20;
+    private static final int SUGGEST_TIMEOUT_SEC = 2;
+
+    private static final AtomicInteger SEQUENCE = new AtomicInteger(0);
+    private static volatile int activeSeq = 0;
+    private static volatile Call activeCall;
 
     private MobileSuggestHelper() {
+    }
+
+    /** 取消上一条在途联想请求，参考 CatTV 的 suggestJob.cancel()。 */
+    public static void cancel() {
+        activeSeq = SEQUENCE.incrementAndGet();
+        Call call = activeCall;
+        if (call != null) call.cancel();
+        activeCall = null;
     }
 
     public static void fetch(final String keyword, final Callback callback) {
@@ -46,10 +61,14 @@ public final class MobileSuggestHelper {
             callback.onResult(new ArrayList<String>());
             return;
         }
+        cancel();
+        final int seq = activeSeq;
         new Thread(new Runnable() {
             @Override
             public void run() {
-                List<String> words = loadFromNet(key);
+                if (seq != activeSeq) return;
+                List<String> words = loadFromNet(key, seq);
+                if (seq != activeSeq) return;
                 if (words.size() < MAX_SUGGEST) {
                     appendLocalMatches(words, key, MAX_SUGGEST - words.size());
                 }
@@ -57,6 +76,7 @@ public final class MobileSuggestHelper {
                 MobileUi.post(new Runnable() {
                     @Override
                     public void run() {
+                        if (seq != activeSeq) return;
                         callback.onResult(result);
                     }
                 });
@@ -64,14 +84,14 @@ public final class MobileSuggestHelper {
         }, "mobile-suggest").start();
     }
 
-    private static List<String> loadFromNet(String key) {
+    private static List<String> loadFromNet(String key, int seq) {
         List<String> data = new ArrayList<>();
         OkHttpClient base = OkGoHelper.getDefaultClient();
         OkHttpClient.Builder builder = base == null ? new OkHttpClient.Builder() : base.newBuilder();
         OkHttpClient client = builder
-                .connectTimeout(3, TimeUnit.SECONDS)
-                .readTimeout(3, TimeUnit.SECONDS)
-                .writeTimeout(3, TimeUnit.SECONDS)
+                .connectTimeout(SUGGEST_TIMEOUT_SEC, TimeUnit.SECONDS)
+                .readTimeout(SUGGEST_TIMEOUT_SEC, TimeUnit.SECONDS)
+                .writeTimeout(SUGGEST_TIMEOUT_SEC, TimeUnit.SECONDS)
                 .build();
         HttpUrl url = HttpUrl.parse(SUGGEST_URL)
                 .newBuilder()
@@ -85,8 +105,11 @@ public final class MobileSuggestHelper {
                 .header("User-Agent", UA.randomOne())
                 .build();
         Response response = null;
+        Call call = client.newCall(request);
+        activeCall = call;
         try {
-            response = client.newCall(request).execute();
+            response = call.execute();
+            if (seq != activeSeq) return data;
             if (response.body() == null) return data;
             String body = response.body().string();
             if (TextUtils.isEmpty(body)) return data;
@@ -110,6 +133,7 @@ public final class MobileSuggestHelper {
             }
         } catch (Throwable ignored) {
         } finally {
+            if (activeCall == call) activeCall = null;
             if (response != null) response.close();
         }
         return data;

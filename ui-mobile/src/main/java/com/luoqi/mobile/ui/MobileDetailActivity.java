@@ -1419,7 +1419,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
             }
         }
         startActivity(MobilePlayActivity.createIntent(this, fullscreen));
-        overridePendingTransition(0, 0);
+        com.luoqi.mobile.util.MobilePlayerAnim.applyFullscreenTransition(this);
     }
 
     /**

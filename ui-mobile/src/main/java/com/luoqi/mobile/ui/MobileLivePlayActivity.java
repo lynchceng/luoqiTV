@@ -38,6 +38,7 @@ import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobileEpgHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
+import com.luoqi.mobile.util.MobilePlayerAnim;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
 import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
@@ -391,6 +392,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
         ((ImageView) findViewById(R.id.iv_back)).setColorFilter(Color.WHITE);
         if (ivPlayPause != null) ivPlayPause.setColorFilter(Color.WHITE);
         if (ivFullscreen != null) ivFullscreen.setColorFilter(Color.WHITE);
+        MobilePlayerAnim.attachPressScale(ivPlayPause, ivFullscreen, findViewById(R.id.iv_back));
 
         videoView.setClickable(true);
         tvGestureTip = findViewById(R.id.tv_live_gesture_tip);
@@ -689,9 +691,8 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
 
     /** 统一刷新顶部频道栏与底部操作栏显隐，避免常驻遮挡直播画面。 */
     private void applyControlsVisibility() {
-        int v = controlsVisible ? View.VISIBLE : View.GONE;
-        if (liveTop != null) liveTop.setVisibility(v);
-        if (liveBottom != null) liveBottom.setVisibility(v);
+        MobilePlayerAnim.setControlsVisible(liveTop, controlsVisible, true);
+        MobilePlayerAnim.setControlsVisible(liveBottom, controlsVisible, false);
     }
 
     private boolean isPanelShowing() {
@@ -1217,7 +1218,7 @@ public class MobileLivePlayActivity extends BaseMobileActivity {
             }
         }
         super.finish();
-        overridePendingTransition(0, 0);
+        MobilePlayerAnim.applyFullscreenTransition(this);
     }
 
     @Override

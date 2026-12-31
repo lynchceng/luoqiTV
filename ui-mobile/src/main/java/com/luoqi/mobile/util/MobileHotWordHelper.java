@@ -9,8 +9,14 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
+
+import com.orhanobut.hawk.Hawk;
 
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -27,7 +33,10 @@ public final class MobileHotWordHelper {
     }
 
     private static final String HOT_SEARCH_URL =
-            "https://movie.douban.com/j/search_subjects?type=tv&tag=%E7%83%AD%E9%97%A8&sort=recommend&page_limit=20&page_start=0";
+            "https://movie.douban.com/j/new_search_subjects?sort=U&range=0,10&tags=&playable=1&start=0&year_range=";
+    private static final String DOUBAN_REFERER = "https://movie.douban.com/";
+    private static final String KEY_HOT_CACHE = "mobile_hot_words_cache";
+    private static final String KEY_HOT_DAY = "mobile_hot_words_day";
 
     private static final int MAX_HOT_WORDS = 20;
 
@@ -57,6 +66,13 @@ public final class MobileHotWordHelper {
             callback.onResult(withFallbacks(hit));
             return;
         }
+        // 参考 CatTV：按天持久化热词，跨重启秒开搜索页，不重复请求
+        List<String> daily = loadDailyCache();
+        if (daily != null && !daily.isEmpty()) {
+            cached = daily;
+            callback.onResult(withFallbacks(daily));
+            return;
+        }
         synchronized (MobileHotWordHelper.class) {
             if (cached != null && !cached.isEmpty()) {
                 callback.onResult(withFallbacks(cached));
@@ -71,9 +87,19 @@ public final class MobileHotWordHelper {
         new Thread(new Runnable() {
             @Override
             public void run() {
-                List<String> result = withFallbacks(loadFromNet());
-                final List<String> finalResult = result;
+                List<String> net = loadFromNet();
+                if (net.isEmpty()) {
+                    MobileUi.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            callback.onResult(defaults());
+                        }
+                    });
+                    return;
+                }
+                final List<String> finalResult = withFallbacks(net);
                 cached = finalResult;
+                saveDailyCache(finalResult);
                 MobileUi.post(new Runnable() {
                     @Override
                     public void run() {
@@ -82,6 +108,29 @@ public final class MobileHotWordHelper {
                 });
             }
         }, "mobile-hot-words").start();
+    }
+
+    private static String todayKey() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(new Date());
+    }
+
+    private static List<String> loadDailyCache() {
+        try {
+            if (!todayKey().equals(Hawk.get(KEY_HOT_DAY, ""))) return null;
+            ArrayList<String> words = Hawk.get(KEY_HOT_CACHE, new ArrayList<String>());
+            if (words == null || words.isEmpty()) return null;
+            return new ArrayList<String>(words);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static void saveDailyCache(List<String> words) {
+        try {
+            Hawk.put(KEY_HOT_CACHE, new ArrayList<String>(words));
+            Hawk.put(KEY_HOT_DAY, todayKey());
+        } catch (Throwable ignored) {
+        }
     }
 
     private static List<String> defaults() {
@@ -105,31 +154,23 @@ public final class MobileHotWordHelper {
 
     private static List<String> loadFromNet() {
         List<String> data = new ArrayList<>();
+        int year = Calendar.getInstance().get(Calendar.YEAR);
         try {
             OkHttpClient client = OkGoHelper.getDefaultClient();
             if (client == null) client = new OkHttpClient();
             Request request = new Request.Builder()
-                    .url(HOT_SEARCH_URL)
+                    .url(HOT_SEARCH_URL + year + "," + year)
                     .header("User-Agent", UA.randomOne())
+                    .header("Referer", DOUBAN_REFERER)
                     .build();
             Response response = client.newCall(request).execute();
             try {
                 if (response.body() != null) {
                     String body = response.body().string();
                     if (!TextUtils.isEmpty(body)) {
-                        JsonArray subjects = JsonParser.parseString(body)
-                                .getAsJsonObject().getAsJsonArray("subjects");
-                        if (subjects != null) {
-                            for (JsonElement ele : subjects) {
-                                try {
-                                    JsonObject obj = ele.getAsJsonObject();
-                                    if (obj.has("title") && !obj.get("title").isJsonNull()) {
-                                        addHotWord(data, obj.get("title").getAsString());
-                                    }
-                                } catch (Throwable ignored) {
-                                }
-                            }
-                        }
+                        JsonObject root = JsonParser.parseString(body).getAsJsonObject();
+                        parseHotTitles(data, root.getAsJsonArray("data"));
+                        parseHotTitles(data, root.getAsJsonArray("subjects"));
                     }
                 }
             } finally {
@@ -138,6 +179,19 @@ public final class MobileHotWordHelper {
         } catch (Throwable ignored) {
         }
         return data;
+    }
+
+    private static void parseHotTitles(List<String> out, JsonArray subjects) {
+        if (subjects == null) return;
+        for (JsonElement ele : subjects) {
+            try {
+                JsonObject obj = ele.getAsJsonObject();
+                if (obj.has("title") && !obj.get("title").isJsonNull()) {
+                    addHotWord(out, obj.get("title").getAsString());
+                }
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private static void addHotWord(List<String> data, String title) {

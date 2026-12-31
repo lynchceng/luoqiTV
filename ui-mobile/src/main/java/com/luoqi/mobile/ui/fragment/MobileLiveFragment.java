@@ -337,7 +337,7 @@ public class MobileLiveFragment extends Fragment {
                 && fullList.get(channel) != null) ? fullList.get(channel).getSourceIndex() : -1;
         startActivityForResult(MobileLivePlayActivity.createIntent(
                 requireContext(), selectedGroup, channel, sourceIndex, true), REQUEST_LIVE_PLAYER);
-        if (getActivity() != null) getActivity().overridePendingTransition(0, 0);
+        com.luoqi.mobile.util.MobilePlayerAnim.applyFullscreenTransition(getActivity());
     }
 
     @Override

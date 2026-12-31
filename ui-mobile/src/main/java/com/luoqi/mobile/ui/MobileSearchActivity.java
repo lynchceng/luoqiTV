@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -80,14 +79,17 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private static final int MAX_HOT_WORDS_SHOW = 20;
     /** 猜你想搜最多展示词条数（每行 2 个，共 10 行）。 */
     private static final int MAX_SUGGEST_SHOW = 20;
-    private static final long SUGGEST_DEBOUNCE_MS = 220L;
-    // 与 TV 端搜索调度保持一致：初始 6 个并发，单源 3 秒让出槽位、15 秒超时，线程池最大 12/18/24。
-    private static final int SEARCH_THREAD_COUNT = 6;
-    private static final int SEARCH_MAX_THREAD_COUNT = Build.VERSION.SDK_INT >= 35 ? 24
-            : Build.VERSION.SDK_INT >= 30 ? 18 : 12;
-    private static final long SEARCH_NEXT_BATCH_MS = 3000L;
-    private static final long SEARCH_PUMP_MS = 2000L;
-    private static final long SEARCH_SITE_TIMEOUT_MS = 15000L;
+    private static final long SUGGEST_DEBOUNCE_MS = 120L;
+    // 参考 CatTV 的并发增量搜索：默认 12 并发（设置可调 6~32），1.5 秒让出槽位、1 秒补位、20 秒单源超时。
+    private static final int SEARCH_MAX_THREAD_COUNT = 32;
+    private static final long SEARCH_NEXT_BATCH_MS = 1500L;
+    private static final long SEARCH_PUMP_MS = 1000L;
+    private static final long SEARCH_SITE_TIMEOUT_MS = 20000L;
+
+    private int getSearchThreadCount() {
+        return Math.max(4, Math.min(SEARCH_MAX_THREAD_COUNT,
+                MobilePrefs.getInt(MobilePrefs.KEY_SEARCH_THREADS, MobilePrefs.DEFAULT_SEARCH_THREADS)));
+    }
 
     private EditText etSearch;
     private MobileFlowLayout historyFlow;
@@ -484,7 +486,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private void scheduleSuggest(final String text) {
         if (suppressSuggest) return;
         suggestSeq++;
-        // 只移除联想回调，不影响搜索超时等任务
+        // 取消上一条在途联想请求与延迟任务，只保留当前输入对应的回调
+        MobileSuggestHelper.cancel();
         handler.removeCallbacks(suggestRunnable);
         String wd = text == null ? "" : text.trim();
         if (TextUtils.isEmpty(wd)) {
@@ -509,6 +512,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
     private void hideSuggestView() {
         suggestSeq++;
+        MobileSuggestHelper.cancel();
         handler.removeCallbacks(suggestRunnable);
         if (suggestView != null) suggestView.setVisibility(View.GONE);
     }
@@ -754,7 +758,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
             waitingSearchTasks.add(bean);
         }
         updateResultCount();
-        showStatus("正在搜索…");
+        showStatus("正在搜索… 0/" + totalSources + " 个源");
 
         final String token = currentToken;
         searchExecutor = createSearchExecutor();
@@ -855,7 +859,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
     }
 
     private void startNextSearchBatch(String token) {
-        for (int i = 0; i < SEARCH_THREAD_COUNT; i++) {
+        int count = getSearchThreadCount();
+        for (int i = 0; i < count; i++) {
             if (!startNextSearchTask(token)) return;
         }
     }
@@ -1057,9 +1062,9 @@ public class MobileSearchActivity extends BaseMobileActivity {
         resultAdapter.setData(display);
         if (display.isEmpty()) {
             if (pendingCount > 0) {
-                showStatus("正在搜索…");
+                showStatus("正在搜索… " + finishedSources.size() + "/" + totalSources + " 个源");
             } else {
-                showStatus("未找到相关内容");
+                showStatus(fuzzySearch ? "未找到相关内容，可切换搜索源或调整关键词" : "未找到精确匹配，可切换为模糊搜索");
             }
         } else {
             tvStatus.setVisibility(View.GONE);
@@ -1068,8 +1073,13 @@ public class MobileSearchActivity extends BaseMobileActivity {
     }
 
     private void updateResultCount() {
+        String count = "搜索(" + finishedSources.size() + "/" + totalSources + ")";
         if (tvResultCount != null) {
-            tvResultCount.setText("搜索(" + finishedSources.size() + "/" + totalSources + ")");
+            tvResultCount.setText(count);
+        }
+        if (tvStatus != null && tvStatus.getVisibility() == View.VISIBLE
+                && results.isEmpty() && pendingCount > 0) {
+            tvStatus.setText("正在搜索… " + finishedSources.size() + "/" + totalSources + " 个源");
         }
     }
 
@@ -1080,9 +1090,9 @@ public class MobileSearchActivity extends BaseMobileActivity {
         } catch (Throwable ignored) {
         }
         shutdownExecutor();
-        // 过滤后全局无结果时，降级展示各源原始结果（译名/别名等），避免用户搜不到任何内容
+        // 参考 CatTV：过滤后全局无结果时降级展示各源原始结果，不再用 toast 打断用户，
+        // 状态提示内联在结果区，快源结果在搜索过程中即已增量可见。
         if (results.isEmpty() && applyUnfilteredFallback()) {
-            MobileUi.toast(this, fuzzySearch ? "未找到相关结果，已展示全部搜索结果" : "未找到精确匹配，已展示全部搜索结果");
             rebuildSourceFilter();
         }
         updateResultCount();

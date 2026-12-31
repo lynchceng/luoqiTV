@@ -57,10 +57,12 @@ import com.luoqi.mobile.R;
 import com.luoqi.mobile.adapter.ChipAdapter;
 import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileDanmuController;
+import com.luoqi.mobile.util.MobileDanmuMatcher;
 import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobileParseHelper;
 import com.luoqi.mobile.util.MobilePlayProgressSync;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
+import com.luoqi.mobile.util.MobilePlayerAnim;
 import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSeriesLayout;
@@ -523,6 +525,10 @@ public class MobilePlayActivity extends BaseMobileActivity {
             ImageView icon = findViewById(id);
             if (icon != null) icon.setColorFilter(Color.WHITE);
         }
+        MobilePlayerAnim.attachPressScale(ivPlayPause, ivBottomPlay, ivFullscreen,
+                findViewById(R.id.iv_player_danmu), findViewById(R.id.iv_player_lock),
+                findViewById(R.id.iv_player_scale), findViewById(R.id.iv_player_cast),
+                findViewById(R.id.iv_prev), findViewById(R.id.iv_next));
         updatePlayerButton();
         ivPlayPause.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -561,12 +567,22 @@ public class MobilePlayActivity extends BaseMobileActivity {
                 applyControlLock();
             }
         });
-        if (ivPlayerDanmu != null) ivPlayerDanmu.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleDanmu();
-            }
-        });
+        if (ivPlayerDanmu != null) {
+            ivPlayerDanmu.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    toggleDanmu();
+                }
+            });
+            ivPlayerDanmu.setOnLongClickListener(new View.OnLongClickListener() {
+                @Override
+                public boolean onLongClick(View v) {
+                    showDanmuOptions();
+                    return true;
+                }
+            });
+            ivPlayerDanmu.setContentDescription("弹幕开关（长按调整时间偏移或重新匹配）");
+        }
         if (ivPlayerScale != null) ivPlayerScale.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -953,24 +969,21 @@ public class MobilePlayActivity extends BaseMobileActivity {
     /** 统一刷新控件显隐：锁定时只保留锁图标（且跟随控件显隐，不再常驻），解锁后恢复全部控件。 */
     private void applyControlsVisibility() {
         boolean showAll = controlsVisible && !controlsLocked;
-        int v = showAll ? View.VISIBLE : View.GONE;
-        if (playerTop != null) playerTop.setVisibility(v);
-        if (playerBottomBar != null) playerBottomBar.setVisibility(v);
-        if (playerBottom != null) playerBottom.setVisibility(v);
-        if (playerFunctions != null) playerFunctions.setVisibility(v);
-        if (playerSideRight != null) playerSideRight.setVisibility(v);
-        if (ivPlayerDanmu != null) ivPlayerDanmu.setVisibility(v);
+        MobilePlayerAnim.setControlsVisible(playerTop, showAll, true);
+        MobilePlayerAnim.setControlsVisible(playerBottomBar, showAll, false);
+        MobilePlayerAnim.setControlsVisible(playerBottom, showAll, false);
+        MobilePlayerAnim.setControlsVisible(playerFunctions, showAll, false);
+        MobilePlayerAnim.setControlsVisible(playerSideRight, showAll, false);
+        MobilePlayerAnim.setControlsVisible(ivPlayerDanmu, showAll, false);
         View center = findViewById(R.id.player_center);
-        if (center != null) center.setVisibility(v);
-        if (playerSideLeft != null) {
-            playerSideLeft.setVisibility(controlsVisible ? View.VISIBLE : View.GONE);
-        }
+        MobilePlayerAnim.setControlsVisible(center, showAll, false);
+        MobilePlayerAnim.setControlsVisible(playerSideLeft, controlsVisible, false);
         if (ivLock != null) {
-            ivLock.setVisibility(controlsVisible ? View.VISIBLE : View.GONE);
             ivLock.setImageResource(controlsLocked
                     ? R.drawable.ic_mobile_lock
                     : R.drawable.ic_mobile_unlock);
         }
+        MobilePlayerAnim.setControlsVisible(ivLock, controlsVisible, false);
     }
 
     private void applyControlLock() {
@@ -2119,7 +2132,7 @@ public class MobilePlayActivity extends BaseMobileActivity {
             }
         }
         super.finish();
-        overridePendingTransition(0, 0);
+        MobilePlayerAnim.applyFullscreenTransition(this);
     }
 
     /* ==================== 扩展能力 ==================== */
@@ -2298,6 +2311,63 @@ public class MobilePlayActivity extends BaseMobileActivity {
         ivPlayerDanmu.setImageResource(on ? R.drawable.ic_mobile_danmu : R.drawable.ic_mobile_danmu_off);
         ivPlayerDanmu.setAlpha(on ? 1f : 0.75f);
         ivPlayerDanmu.setColorFilter(Color.WHITE);
+    }
+
+    /** 长按弹幕图标：参考 CatTV 提供时间轴微调、重新匹配与手动搜索弹幕。 */
+    private void showDanmuOptions() {
+        if (danmuController == null) {
+            MobileUi.toast(this, "弹幕组件不可用");
+            return;
+        }
+        int offset = danmuController.getOffsetMs();
+        String title = "弹幕设置（已加载 " + danmuController.getDanmuCount() + " 条，偏移 "
+                + (offset >= 0 ? "+" : "") + (offset / 1000f) + "s）";
+        List<String> items = new ArrayList<>();
+        items.add("弹幕提前 0.5 秒");
+        items.add("弹幕时间归零");
+        items.add("弹幕延后 0.5 秒");
+        items.add("重新匹配弹幕");
+        items.add("手动搜索弹幕源");
+        MobileUi.singleChoice(this, title, items, 1, 1, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                if (danmuController == null) return;
+                switch (which) {
+                    case 0:
+                        danmuController.adjustOffset(-500);
+                        MobileUi.toast(MobilePlayActivity.this, "弹幕已提前 0.5 秒（当前 "
+                                + (danmuController.getOffsetMs() / 1000f) + "s）");
+                        break;
+                    case 1:
+                        danmuController.resetOffset();
+                        MobileUi.toast(MobilePlayActivity.this, "弹幕时间轴已同步");
+                        break;
+                    case 2:
+                        danmuController.adjustOffset(500);
+                        MobileUi.toast(MobilePlayActivity.this, "弹幕已延后 0.5 秒（当前 "
+                                + (danmuController.getOffsetMs() / 1000f) + "s）");
+                        break;
+                    case 3:
+                        danmuController.rematch();
+                        MobileUi.toast(MobilePlayActivity.this, "正在重新匹配弹幕…");
+                        break;
+                    case 4:
+                        MobileDanmuMatcher.show(MobilePlayActivity.this, pendingDanmuName,
+                                pendingDanmuEpisode, new MobileDanmuMatcher.Callback() {
+                            @Override
+                            public void onFound(String danmu) {
+                                if (!DanmuHelper.isOpen()) DanmuHelper.setOpen(true);
+                                danmuController.useManualSource(danmu);
+                                updateDanmuIcon();
+                                MobileUi.toast(MobilePlayActivity.this, "已加载手动选择的弹幕源");
+                            }
+                        });
+                        break;
+                    default:
+                        break;
+                }
+            }
+        });
     }
 
     /** 接收设置页弹幕设置变更与远程弹幕刷新事件，实时作用到当前播放（与 TV 端 PlayFragment 一致）。 */

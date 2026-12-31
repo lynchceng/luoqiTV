@@ -7,6 +7,10 @@ import com.orhanobut.hawk.Hawk;
  * 避免 Hawk.get 返回值在调用处强转时抛 ClassCastException 导致设置页/页面异常。
  */
 public final class MobilePrefs {
+    /** 手机端搜索并发线程数（独立 key，避免影响 TV 端）。 */
+    public static final String KEY_SEARCH_THREADS = "mobile_search_threads";
+    public static final int DEFAULT_SEARCH_THREADS = 12;
+
     private MobilePrefs() {
     }
 
