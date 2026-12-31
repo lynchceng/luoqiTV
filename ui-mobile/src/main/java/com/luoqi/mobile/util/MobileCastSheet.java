@@ -1,7 +1,7 @@
 package com.luoqi.mobile.util;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -13,6 +13,8 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
+
+import androidx.appcompat.app.AlertDialog;
 
 import com.github.tvbox.osc.dlna.CastDevice;
 import com.github.tvbox.osc.dlna.CastVideo;
@@ -236,9 +238,9 @@ public final class MobileCastSheet {
             }
         });
 
-        dialog.setOnDismissListener(new AlertDialog.OnDismissListener() {
+        dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
             @Override
-            public void onDismiss(AlertDialog dialog) {
+            public void onDismiss(DialogInterface dialog) {
                 closed[0] = true;
                 handler.removeCallbacksAndMessages(null);
                 try {
@@ -425,7 +427,7 @@ public final class MobileCastSheet {
             }
             control.execute(new ActionCallback(invocation) {
                 @Override
-                public void success(ActionInvocation<?> invocation) {
+                public void success(ActionInvocation invocation) {
                     if ("GetPositionInfo".equals(op)) {
                         try {
                             Object out = invocation.getOutput("RelTime").getValue();
@@ -439,7 +441,7 @@ public final class MobileCastSheet {
                 }
 
                 @Override
-                public void failure(ActionInvocation<?> invocation, UpnpResponse operation, String defaultMsg) {
+                public void failure(ActionInvocation invocation, UpnpResponse operation, String defaultMsg) {
                     postResult(done, null);
                 }
             });
