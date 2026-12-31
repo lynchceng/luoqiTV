@@ -55,6 +55,7 @@ import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -118,6 +119,9 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private final List<Movie.Video> results = new ArrayList<>();
     private final Map<String, List<Movie.Video>> sourceResults = new HashMap<>();
     private final Set<String> finishedSources = new HashSet<>();
+    /** 各源结果到达序号：左侧源列表按 CatTV 的「先返回先展示」排序。 */
+    private final Map<String, Integer> sourceArriveSeq = new HashMap<>();
+    private int arriveSeq = 0;
     private final Set<String> pendingSearchKeys = Collections.synchronizedSet(new HashSet<String>());
     private final List<SourceBean> waitingSearchTasks = Collections.synchronizedList(new ArrayList<SourceBean>());
     private final Set<String> startedSearchKeys = Collections.synchronizedSet(new HashSet<String>());
@@ -705,6 +709,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
         results.clear();
         finishedSources.clear();
+        sourceArriveSeq.clear();
+        arriveSeq = 0;
         sourceResults.clear();
         rawSourceResults.clear();
         fallbackSearchedKeys.clear();
@@ -795,6 +801,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
             }
         }
         if (!markSearchFinished(key)) return;
+        sourceArriveSeq.put(key, ++arriveSeq);
         releaseSearchSlotAndStartNext(key, absXml.searchToken);
 
         rawSourceResults.put(key, raw);
@@ -1015,6 +1022,17 @@ public class MobileSearchActivity extends BaseMobileActivity {
             if (sourcePanel != null) sourcePanel.setVisibility(View.GONE);
             return;
         }
+        // 与 CatTV SearchHits.sources 一致：有结果的源按响应到达先后排序（快源在前）
+        Collections.sort(visibleSources, new Comparator<SourceBean>() {
+            @Override
+            public int compare(SourceBean left, SourceBean right) {
+                Integer l = sourceArriveSeq.get(left.getKey());
+                Integer r = sourceArriveSeq.get(right.getKey());
+                int lc = l == null ? Integer.MAX_VALUE : l;
+                int rc = r == null ? Integer.MAX_VALUE : r;
+                return lc != rc ? lc - rc : left.getKey().compareTo(right.getKey());
+            }
+        });
         if (sourcePanel != null) sourcePanel.setVisibility(View.VISIBLE);
         boolean showAll = visibleSources.size() > 1;
         List<String> filterNames = new ArrayList<>();

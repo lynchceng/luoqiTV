@@ -60,6 +60,8 @@ public class MobileDanmuController {
     private static final int PLACEHOLDER_MAX_COUNT = 2;
     private static final int PLACEHOLDER_MAX_RETRY = 1;
     private static final long PLACEHOLDER_RETRY_BASE_MS = 1200L;
+    /** 单个候选片名的弹幕查询超时（参考 CatTV 分级超时，保证全部候选在看门狗超时前跑完）。 */
+    private static final long CANDIDATE_TIMEOUT_MS = 5500L;
     /** 弹幕时间轴偏移上限（±60 秒），与播放进度叠加。 */
     private static final int DANMU_OFFSET_LIMIT_MS = 60000;
     private static final String KEY_DANMU_OFFSET = "mobile_danmu_offset_ms";
@@ -69,6 +71,9 @@ public class MobileDanmuController {
     private final DanmakuContext context;
     private final AtomicInteger seq = new AtomicInteger();
     private final Handler watchdog = new Handler(Looper.getMainLooper());
+    private final Handler searchHandler = new Handler(Looper.getMainLooper());
+    private Runnable candidateTimeout;
+    private int candidateSeq = 0;
     private ExecutorService executor;
     private String danmuText = "";
     private int startedSeq = -1;
@@ -275,6 +280,7 @@ public class MobileDanmuController {
         String k = key == null ? "" : key;
         long now = SystemClock.uptimeMillis();
         if (!TextUtils.equals(k, searchKey)) {
+            cancelCandidates();
             searchKey = k;
             searchAttempts = 0;
             searching = false;
@@ -302,32 +308,73 @@ public class MobileDanmuController {
         startSearch();
     }
 
+    private void cancelCandidates() {
+        candidateSeq++;
+        cancelCandidateTimeout();
+        DanmakuApi.cancel();
+    }
+
+    private void cancelCandidateTimeout() {
+        if (candidateTimeout != null) {
+            searchHandler.removeCallbacks(candidateTimeout);
+            candidateTimeout = null;
+        }
+    }
+
+    /** 参考 CatTV DanmuMatches：按清洗片名、去季名、原始片名依次尝试，任一命中即停止。 */
     private void startSearch() {
         if (destroyed || TextUtils.isEmpty(searchName)) return;
         searching = true;
         searchStartedAt = SystemClock.uptimeMillis();
         searchAttempts++;
         final String keyAtSearch = searchKey;
-        DanmakuApi.search(searchName, searchEpisode, new DanmakuApi.SearchCallback() {
+        final List<String> candidates = MobileDanmuQuery.candidates(searchName);
+        final String episode = MobileDanmuQuery.episodeLabel(searchEpisode);
+        final int mySeq = ++candidateSeq;
+        runCandidate(candidates, episode, keyAtSearch, 0, mySeq);
+        scheduleWatchdog();
+    }
+
+    private void runCandidate(final List<String> candidates, final String episode,
+                              final String keyAtSearch, final int index, final int mySeq) {
+        if (destroyed || mySeq != candidateSeq || !TextUtils.equals(keyAtSearch, searchKey)) return;
+        cancelCandidateTimeout();
+        if (index >= candidates.size()) {
+            searching = false;
+            return;
+        }
+        final String candidate = candidates.get(index);
+        candidateTimeout = new Runnable() {
+            @Override
+            public void run() {
+                if (destroyed || mySeq != candidateSeq || !TextUtils.equals(keyAtSearch, searchKey)) return;
+                DanmakuApi.cancel();
+                runCandidate(candidates, episode, keyAtSearch, index + 1, mySeq);
+            }
+        };
+        searchHandler.postDelayed(candidateTimeout, CANDIDATE_TIMEOUT_MS);
+        DanmakuApi.search(candidate, episode, new DanmakuApi.SearchCallback() {
             @Override
             public void onFound(String result) {
-                if (destroyed) return;
-                if (!TextUtils.equals(keyAtSearch, searchKey)) return;
+                if (destroyed || mySeq != candidateSeq || !TextUtils.equals(keyAtSearch, searchKey)) return;
+                cancelCandidateTimeout();
+                if (TextUtils.isEmpty(result)) {
+                    runCandidate(candidates, episode, keyAtSearch, index + 1, mySeq);
+                    return;
+                }
                 searching = false;
                 searchAttempts = 0;
-                if (TextUtils.isEmpty(result)) return;
                 MobilePlayerShare.setDanmuSource(result);
                 check(result);
             }
 
             @Override
             public void onNotFound() {
-                if (destroyed) return;
-                if (!TextUtils.equals(keyAtSearch, searchKey)) return;
-                searching = false;
+                if (destroyed || mySeq != candidateSeq || !TextUtils.equals(keyAtSearch, searchKey)) return;
+                cancelCandidateTimeout();
+                runCandidate(candidates, episode, keyAtSearch, index + 1, mySeq);
             }
         });
-        scheduleWatchdog();
     }
 
     /** 搜索兜底：搜索中但已超时、或未在搜索且还有重试机会时，自动重新发起。 */
@@ -338,7 +385,10 @@ public class MobileDanmuController {
         long now = SystemClock.uptimeMillis();
         if (searching && now - searchStartedAt < SEARCH_TIMEOUT_MS) return;
         if (searchAttempts > 0 && now - searchStartedAt < SEARCH_RETRY_MIN_INTERVAL_MS) return;
-        if (searching) searching = false;
+        if (searching) {
+            cancelCandidates();
+            searching = false;
+        }
         startSearch();
     }
 
@@ -401,7 +451,7 @@ public class MobileDanmuController {
     }
 
     public void reset() {
-        DanmakuApi.cancel();
+        cancelCandidates();
         seekGeneration++;
         pendingSeekPosition = -1;
         temporarilyClosed = false;
@@ -423,7 +473,7 @@ public class MobileDanmuController {
     }
 
     public void close() {
-        DanmakuApi.cancel();
+        cancelCandidates();
         seq.incrementAndGet();
         seekGeneration++;
         pendingSeekPosition = -1;
@@ -463,7 +513,10 @@ public class MobileDanmuController {
 
     public void destroy() {
         destroyed = true;
+        cancelCandidateTimeout();
+        candidateSeq++;
         watchdog.removeCallbacksAndMessages(null);
+        searchHandler.removeCallbacksAndMessages(null);
         reset();
         if (videoView != null) videoView.setDanmuSeekListener(null);
         if (executor != null) {

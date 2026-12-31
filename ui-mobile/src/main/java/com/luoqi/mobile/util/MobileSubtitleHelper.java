@@ -53,9 +53,20 @@ public final class MobileSubtitleHelper {
 
     public static void search(final String title, final Callback<List<Subtitle>> callback) {
         if (callback == null || TextUtils.isEmpty(title)) return;
+        tryCandidates(title, MobileDanmuQuery.candidates(title), 0, callback);
+    }
+
+    /** 与弹幕一致：按清洗片名 → 去季名 → 原始名依次尝试，任一候选有结果即停止。 */
+    private static void tryCandidates(final String original, final List<String> candidates,
+                                      final int index, final Callback<List<Subtitle>> callback) {
+        if (index >= candidates.size()) {
+            callback.onResult(new ArrayList<Subtitle>());
+            return;
+        }
+        final String keyword = candidates.get(index);
         try {
             OkGo.<String>get("https://secure.assrt.net/sub/")
-                    .params("searchword", title)
+                    .params("searchword", keyword)
                     .params("sort", "rank")
                     .params("page", 1)
                     .params("no_redir", "1")
@@ -69,7 +80,8 @@ public final class MobileSubtitleHelper {
                                 for (Element item : items) {
                                     String name = item.attr("title");
                                     String href = item.attr("href");
-                                    if (TextUtils.isEmpty(href) || !contains(name, title)) continue;
+                                    if (TextUtils.isEmpty(href)) continue;
+                                    if (!contains(name, keyword) && !contains(name, original)) continue;
                                     Subtitle one = new Subtitle();
                                     one.setName(name);
                                     one.setUrl("https://assrt.net" + href);
@@ -78,7 +90,11 @@ public final class MobileSubtitleHelper {
                                 }
                             } catch (Throwable ignored) {
                             }
-                            callback.onResult(result);
+                            if (result.isEmpty()) {
+                                tryCandidates(original, candidates, index + 1, callback);
+                            } else {
+                                callback.onResult(result);
+                            }
                         }
 
                         @Override
@@ -88,11 +104,11 @@ public final class MobileSubtitleHelper {
 
                         @Override
                         public void onError(com.lzy.okgo.model.Response<String> response) {
-                            callback.onResult(new ArrayList<Subtitle>());
+                            tryCandidates(original, candidates, index + 1, callback);
                         }
                     });
         } catch (Throwable t) {
-            callback.onResult(new ArrayList<Subtitle>());
+            tryCandidates(original, candidates, index + 1, callback);
         }
     }
 

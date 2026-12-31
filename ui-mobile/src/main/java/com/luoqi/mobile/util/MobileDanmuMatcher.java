@@ -29,16 +29,26 @@ public final class MobileDanmuMatcher {
             return;
         }
         MobileUi.toast(ctx, "正在搜索可匹配的弹幕源…");
-        DanmakuApi.searchList(name, episode, new DanmakuApi.SearchListCallback() {
+        tryCandidates(ctx, MobileDanmuQuery.candidates(name), MobileDanmuQuery.episodeLabel(episode), callback, 0);
+    }
+
+    private static void tryCandidates(final Context ctx, final List<String> candidates, final String episode,
+                                      final Callback callback, final int index) {
+        if (index >= candidates.size()) {
+            MobileUi.post(new Runnable() {
+                @Override
+                public void run() {
+                    MobileUi.toast(ctx, "未找到可匹配的弹幕源");
+                }
+            });
+            return;
+        }
+        final String queryName = candidates.get(index);
+        DanmakuApi.searchList(queryName, episode, new DanmakuApi.SearchListCallback() {
             @Override
             public void onSuccess(List<DanmuSearchResult> results) {
                 if (results == null || results.isEmpty()) {
-                    MobileUi.post(new Runnable() {
-                        @Override
-                        public void run() {
-                            MobileUi.toast(ctx, "未找到可匹配的弹幕源");
-                        }
-                    });
+                    tryCandidates(ctx, candidates, episode, callback, index + 1);
                     return;
                 }
                 final List<DanmuSearchResult> items = new ArrayList<>(results);
@@ -81,12 +91,7 @@ public final class MobileDanmuMatcher {
 
             @Override
             public void onError(String message) {
-                MobileUi.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        MobileUi.toast(ctx, "弹幕搜索失败" + (TextUtils.isEmpty(message) ? "" : "：" + message));
-                    }
-                });
+                tryCandidates(ctx, candidates, episode, callback, index + 1);
             }
         });
     }
