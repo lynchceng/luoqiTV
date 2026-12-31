@@ -970,11 +970,13 @@ public class MobilePlayActivity extends BaseMobileActivity {
         MobilePlayerAnim.setControlsVisible(playerBottomBar, showAll, false);
         MobilePlayerAnim.setControlsVisible(playerBottom, showAll, false);
         MobilePlayerAnim.setControlsVisible(playerFunctions, showAll, false);
-        MobilePlayerAnim.setControlsVisible(playerSideRight, showAll, false);
+        // 左侧容器（画面比例 / 投屏）：锁定时隐藏
+        MobilePlayerAnim.setControlsVisible(playerSideLeft, showAll, false);
+        // 右侧容器（弹幕开关 / 锁屏）：容器跟随控件显隐，弹幕单独隐藏，锁图标保留以便解锁
+        MobilePlayerAnim.setControlsVisible(playerSideRight, controlsVisible, false);
         MobilePlayerAnim.setControlsVisible(ivPlayerDanmu, showAll, false);
         View center = findViewById(R.id.player_center);
         MobilePlayerAnim.setControlsVisible(center, showAll, false);
-        MobilePlayerAnim.setControlsVisible(playerSideLeft, controlsVisible, false);
         if (ivLock != null) {
             ivLock.setImageResource(controlsLocked
                     ? R.drawable.ic_mobile_lock
