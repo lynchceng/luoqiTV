@@ -51,6 +51,9 @@ import com.luoqi.mobile.util.MobileDanmuController;
 import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobilePlayProgressSync;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
+import com.luoqi.mobile.util.MobileDanmuMatcher;
+import com.luoqi.mobile.util.MobileFullscreenHost;
+import com.luoqi.mobile.util.MobilePlayOverlay;
 import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSearchHelper;
@@ -83,7 +86,7 @@ import xyz.doikki.videoplayer.player.VideoView;
  * 顶部 16:9 预览播放器（播放/暂停/进度/全屏）、海报与信息、收藏、换源/快搜/播放器/投屏/设置、
  * 线路与选集；点击剧集在顶部预览播放，点击全屏进入播放页。
  */
-public class MobileDetailActivity extends BaseMobileActivity {
+public class MobileDetailActivity extends BaseMobileActivity implements MobilePlayOverlay.Host {
     private static final String EXTRA_SOURCE_KEY = "source_key";
     private static final String EXTRA_ID = "id";
     private static final String EXTRA_TITLE = "title";
@@ -105,6 +108,9 @@ public class MobileDetailActivity extends BaseMobileActivity {
     // 预览弹幕：开启弹幕且存在弹幕源时，详情页预览同样加载显示
     private DanmakuView danmuView;
     private MobileDanmuController danmuController;
+    /** 单 Activity 内全屏宿主与控制层（点播与直播共用同一套机制）。 */
+    private MobileFullscreenHost fullscreenHost;
+    private MobilePlayOverlay playOverlay;
     /** 当前页面是否在前台（用于弹幕设置/刷新事件的过滤，避免后台重复处理）。 */
     private boolean activityResumed = false;
 
@@ -1339,7 +1345,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
         MobileUi.toast(this, vodInfo.reverseSort ? "已切换为倒序" : "已切换为正序");
     }
 
-    private void switchFlag(int position) {
+    @Override
+    public void switchFlag(int position) {
         if (vodInfo == null || vodInfo.seriesFlags == null || position < 0 || position >= vodInfo.seriesFlags.size()) return;
         String newFlag = vodInfo.seriesFlags.get(position).name;
         if (newFlag == null || newFlag.equals(vodInfo.playFlag)) return;
@@ -1355,7 +1362,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
         requestPreviewUrl(wasStarted);
     }
 
-    private void selectSeries(int position) {
+    @Override
+    public void selectSeries(int position) {
         if (vodInfo == null || TextUtils.isEmpty(vodInfo.playFlag)) return;
         List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
         if (series == null || position < 0 || position >= series.size()) return;
@@ -1378,8 +1386,12 @@ public class MobileDetailActivity extends BaseMobileActivity {
         MobilePlayerSettingsSheet.syncVodPlayerCfg(vodInfo);
         App.getInstance().setVodInfo(vodInfo);
         RoomDataManger.insertVodRecord(sourceKey, vodInfo);
-        // 进入全屏前落盘预览进度，确保全屏播放页从同一位置续播
+        // 进入全屏前落盘预览进度，确保全屏后从同一位置续播
         savePreviewProgress();
+        if (fullscreen) {
+            enterInlineFullscreen();
+            return;
+        }
         boolean share = fullscreen && previewPrepared && previewVideo != null
                 && !TextUtils.isEmpty(previewUrl)
                 && previewUsesTextureRender()
@@ -1416,6 +1428,132 @@ public class MobileDetailActivity extends BaseMobileActivity {
         }
         startActivity(MobilePlayActivity.createIntent(this, fullscreen));
         com.luoqi.mobile.util.MobilePlayerAnim.applyFullscreenTransition(this);
+    }
+
+    /** 单 Activity 内全屏：在当前详情页内连续展开播放器与弹幕，不启动独立全屏 Activity。 */
+    private void enterInlineFullscreen() {
+        if (previewVideo == null || previewContainer == null) return;
+        try {
+            if (previewVideo.getWidth() > 0 && previewVideo.getHeight() > 0) {
+                android.graphics.Bitmap frame = previewVideo.doScreenShot();
+                if (frame != null && ivPreviewPoster != null) {
+                    ivPreviewPoster.setImageBitmap(frame);
+                    ivPreviewPoster.setVisibility(View.VISIBLE);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        final MobileFullscreenHost host = MobileFullscreenHost.install(this);
+        if (host == null) return;
+        fullscreenHost = host;
+        MobileFullscreenHost.Callback cb = new MobileFullscreenHost.Callback() {
+            @Override
+            public void onEntered(android.widget.FrameLayout overlayRoot) {
+                if (isFinishing() || isDestroyed()) return;
+                playOverlay = new MobilePlayOverlay(MobileDetailActivity.this, host, MobileDetailActivity.this);
+                playOverlay.onEntered();
+            }
+
+            @Override
+            public void onExitStart() {
+                if (playOverlay != null) {
+                    playOverlay.destroy();
+                    playOverlay = null;
+                }
+                if (ivPreviewPoster != null) ivPreviewPoster.setVisibility(View.GONE);
+            }
+        };
+        host.enter(previewContainer, previewVideo, danmuView, cb);
+    }
+
+    @Override
+    public VodInfo vodInfo() {
+        return vodInfo;
+    }
+
+    @Override
+    public String sourceKey() {
+        return sourceKey;
+    }
+
+    @Override
+    public MyVideoView videoView() {
+        return previewVideo;
+    }
+
+    @Override
+    public DanmakuView danmuView() {
+        return danmuView;
+    }
+
+    @Override
+    public MobileDanmuController danmuController() {
+        return danmuController;
+    }
+
+    @Override
+    public String currentPlayUrl() {
+        return previewUrl;
+    }
+
+    @Override
+    public HashMap<String, String> currentHeaders() {
+        return previewHeaders;
+    }
+
+    @Override
+    public void togglePlay() {
+        togglePreviewPlay();
+    }
+
+    @Override
+    public void showDanmuOptions() {
+        if (danmuController == null) return;
+        final String title = "弹幕设置（已加载 " + danmuController.getDanmuCount() + " 条，偏移 "
+                + (danmuController.getOffsetMs() / 1000f) + "s）";
+        List<String> items = new ArrayList<>();
+        items.add("弹幕提前 0.5 秒");
+        items.add("弹幕时间归零");
+        items.add("弹幕延后 0.5 秒");
+        items.add("重新匹配弹幕");
+        items.add("手动搜索弹幕源");
+        MobileUi.singleChoice(this, title, items, 0, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                if (danmuController == null) return;
+                switch (which) {
+                    case 0:
+                        danmuController.adjustOffset(-500);
+                        break;
+                    case 1:
+                        danmuController.resetOffset();
+                        break;
+                    case 2:
+                        danmuController.adjustOffset(500);
+                        break;
+                    case 3:
+                        danmuController.rematch();
+                        break;
+                    case 4:
+                        final String ep = currentEpisodeTitle();
+                        MobileDanmuMatcher.show(MobileDetailActivity.this, currentTitle(), ep,
+                                new MobileDanmuMatcher.Callback() {
+                                    @Override
+                                    public void onFound(String danmu) {
+                                        if (danmuController != null) danmuController.useManualSource(danmu);
+                                    }
+                                });
+                        break;
+                    default:
+                        break;
+                }
+            }
+        });
+    }
+
+    @Override
+    public void onExitFullscreen() {
+        savePreviewProgress();
     }
 
     /**
@@ -1539,7 +1677,8 @@ public class MobileDetailActivity extends BaseMobileActivity {
 
     /* ==================== 播放器设置 ==================== */
 
-    private void cyclePlayer() {
+    @Override
+    public void cyclePlayer() {
         int next = (MobilePlayerSettingsSheet.getPlayerOption() + 1) % 3;
         MobilePlayerSettingsSheet.applyPlayerOption(next);
         syncVodCfg();
@@ -1831,6 +1970,7 @@ public class MobileDetailActivity extends BaseMobileActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        MobileUi.resetWindowTransform(this);
         activityResumed = true;
         if (previewVideo != null && previewStateListener != null) {
             previewVideo.removeOnStateChangeListener(previewStateListener);
@@ -1888,6 +2028,15 @@ public class MobileDetailActivity extends BaseMobileActivity {
     }
 
     @Override
+    public void onBackPressed() {
+        if (playOverlay != null && fullscreenHost != null && fullscreenHost.isFullscreen()) {
+            playOverlay.exitFullscreen();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         activityResumed = false;
@@ -1911,6 +2060,14 @@ public class MobileDetailActivity extends BaseMobileActivity {
 
     @Override
     protected void onDestroy() {
+        if (playOverlay != null) {
+            playOverlay.destroy();
+            playOverlay = null;
+        }
+        if (fullscreenHost != null) {
+            fullscreenHost.abort();
+            fullscreenHost = null;
+        }
         dismissQuickSearch();
         try {
             EventBus.getDefault().unregister(this);

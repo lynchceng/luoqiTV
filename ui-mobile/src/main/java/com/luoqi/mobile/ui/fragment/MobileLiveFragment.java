@@ -47,6 +47,8 @@ import com.luoqi.mobile.adapter.LiveGroupAdapter;
 import com.luoqi.mobile.ui.MobileLivePlayActivity;
 import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobileEpgHelper;
+import com.luoqi.mobile.util.MobileFullscreenHost;
+import com.luoqi.mobile.util.MobileLiveOverlay;
 import com.luoqi.mobile.util.MobileLiveApiHistory;
 import com.luoqi.mobile.util.MobileLiveHelper;
 import com.luoqi.mobile.util.MobileLiveLogoHelper;
@@ -74,7 +76,7 @@ import xyz.doikki.videoplayer.player.VideoView;
  * 手机端直播页：顶部内嵌直播预览播放器 + 左侧分组 + 右侧单列频道列表。
  * 直播源加载逻辑对齐 TV 端（含代理直播源二次解析），台标解析对齐 TV 端。
  */
-public class MobileLiveFragment extends Fragment {
+public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Host {
     private RecyclerView rvGroups;
     private RecyclerView rvChannels;
     private View liveContent;
@@ -86,6 +88,9 @@ public class MobileLiveFragment extends Fragment {
     private MyVideoView previewVideo;
     private VideoView.SimpleOnStateChangeListener previewStateListener;
     private boolean handingToFullscreen = false;
+    private MobileFullscreenHost fullscreenHost;
+    private MobileLiveOverlay liveOverlay;
+    private List<Epginfo> currentEpgList = new ArrayList<>();
     private MobileDoubleTapHelper liveDoubleTapHelper;
     private View livePlayerContainer;
     private ImageView ivLiveLogo;
@@ -313,6 +318,7 @@ public class MobileLiveFragment extends Fragment {
             MobileUi.toast(getContext(), "暂无可播放频道");
             return;
         }
+        if (enterInlineFullscreen()) return;
         int channel = selectedChannel;
         if (channel < 0 || channel >= list.size()) channel = 0;
         boolean share = previewVideo != null
@@ -338,6 +344,84 @@ public class MobileLiveFragment extends Fragment {
         startActivityForResult(MobileLivePlayActivity.createIntent(
                 requireContext(), selectedGroup, channel, sourceIndex, true), REQUEST_LIVE_PLAYER);
         com.luoqi.mobile.util.MobilePlayerAnim.applyFullscreenTransition(getActivity());
+    }
+
+    /** 直播单 Activity 内全屏：在当前主页内连续展开直播播放器，不启动独立全屏 Activity。 */
+    private boolean enterInlineFullscreen() {
+        Activity act = getActivity();
+        if (act == null || previewVideo == null || !(livePlayerContainer instanceof ViewGroup)) return false;
+        final MobileFullscreenHost host = MobileFullscreenHost.install(act);
+        if (host == null) return false;
+        fullscreenHost = host;
+        MobileFullscreenHost.Callback cb = new MobileFullscreenHost.Callback() {
+            @Override
+            public void onEntered(android.widget.FrameLayout overlayRoot) {
+                Activity a = getActivity();
+                if (!isAdded() || a == null || a.isFinishing()) return;
+                liveOverlay = new MobileLiveOverlay(a, host, MobileLiveFragment.this);
+                liveOverlay.onEntered();
+            }
+
+            @Override
+            public void onExitStart() {
+                if (liveOverlay != null) {
+                    liveOverlay.destroy();
+                    liveOverlay = null;
+                }
+            }
+        };
+        host.enter(livePlayerContainer, previewVideo, null, cb);
+        return true;
+    }
+
+    @Override
+    public Activity activity() {
+        return getActivity();
+    }
+
+    @Override
+    public MyVideoView videoView() {
+        return previewVideo;
+    }
+
+    @Override
+    public void togglePlay() {
+        togglePreviewPlay();
+    }
+
+    @Override
+    public List<LiveChannelGroup> groups() {
+        return groups;
+    }
+
+    @Override
+    public int selectedGroup() {
+        return selectedGroup;
+    }
+
+    @Override
+    public int selectedChannel() {
+        return selectedChannel;
+    }
+
+    @Override
+    public void selectGroup(int index) {
+        selectGroup(index, true);
+    }
+
+    @Override
+    public List<Epginfo> currentEpg() {
+        return currentEpgList;
+    }
+
+    @Override
+    public String currentChannelName() {
+        LiveChannelItem item = currentChannel();
+        return item == null ? "" : item.getChannelName();
+    }
+
+    @Override
+    public void onExitFullscreen() {
     }
 
     @Override
@@ -476,6 +560,14 @@ public class MobileLiveFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        if (liveOverlay != null) {
+            liveOverlay.destroy();
+            liveOverlay = null;
+        }
+        if (fullscreenHost != null) {
+            fullscreenHost.abort();
+            fullscreenHost = null;
+        }
         if (liveDoubleTapHelper != null) liveDoubleTapHelper.cancelPending();
         releasePreview();
         super.onDestroyView();
@@ -636,7 +728,8 @@ public class MobileLiveFragment extends Fragment {
         playPreview();
     }
 
-    private void selectChannel(int position) {
+    @Override
+    public void selectChannel(int position) {
         List<LiveChannelItem> list = currentChannels();
         if (list == null || position < 0 || position >= list.size()) return;
         selectedChannel = position;
@@ -802,6 +895,7 @@ public class MobileLiveFragment extends Fragment {
             @Override
             public void onResult(List<Epginfo> list) {
                 if (seq != epgRequestSeq || !isAdded()) return;
+                currentEpgList = list == null ? new ArrayList<Epginfo>() : list;
                 String program = matchCurrentEpg(list);
                 if (tvLiveProgram != null) {
                     tvLiveProgram.setText(TextUtils.isEmpty(program) ? "暂无节目预告" : program);
@@ -832,7 +926,8 @@ public class MobileLiveFragment extends Fragment {
     }
 
     /** 顶部直播源点击：弹出直播源列表供切换（与设置页直播源共用同一批数据）。 */
-    private void showSourcePicker() {
+    @Override
+    public void showSourcePicker() {
         if (getContext() == null) return;
         final Context ctx = requireContext();
         final JsonArray sources = readLiveSources();
@@ -874,7 +969,8 @@ public class MobileLiveFragment extends Fragment {
     }
 
     /** 直播设置底部弹层：直播源切换 + 播放偏好（与播放页共用同一批 Hawk 键）。 */
-    private void showLiveSettings() {
+    @Override
+    public void showLiveSettings() {
         if (getContext() == null) return;
         final Context ctx = requireContext();
         LinearLayout root = new LinearLayout(ctx);

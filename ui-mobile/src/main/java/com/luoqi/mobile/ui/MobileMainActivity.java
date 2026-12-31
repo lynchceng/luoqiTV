@@ -15,6 +15,8 @@ import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentTransaction;
 
 import com.luoqi.mobile.R;
+import com.luoqi.mobile.util.MobileFullscreenHost;
+import com.luoqi.mobile.util.MobileUi;
 import com.luoqi.mobile.ui.fragment.MobileCollectFragment;
 import com.luoqi.mobile.ui.fragment.MobileHistoryFragment;
 import com.luoqi.mobile.ui.fragment.MobileHomeFragment;
@@ -69,6 +71,29 @@ public class MobileMainActivity extends BaseMobileActivity {
         } else {
             selectTab(clampTab(getIntent().getIntExtra(EXTRA_TAB, TAB_HOME)));
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        MobileUi.resetWindowTransform(this);
+    }
+
+    @Override
+    public void onBackPressed() {
+        MobileFullscreenHost host = MobileFullscreenHost.peek(this);
+        if (host != null && host.isFullscreen()) {
+            host.exit(null);
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        MobileFullscreenHost host = MobileFullscreenHost.peek(this);
+        if (host != null) host.abort();
+        super.onDestroy();
     }
 
     @Override
