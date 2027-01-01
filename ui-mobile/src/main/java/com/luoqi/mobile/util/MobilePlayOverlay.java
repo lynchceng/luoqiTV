@@ -64,6 +64,7 @@ public final class MobilePlayOverlay {
     private final View root;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private MobilePlayerGestures gestures;
+    private MobilePlayerSideMenu sideMenu;
 
     private View playerTop;
     private View playerBottomBar;
@@ -88,7 +89,6 @@ public final class MobilePlayOverlay {
     private TextView tvGestureTip;
     private TextView tvTip;
     private SeekBar sbProgress;
-    private View panelScrim;
 
     private boolean controlsVisible = true;
     private boolean controlsLocked = false;
@@ -142,6 +142,12 @@ public final class MobilePlayOverlay {
         host.addUiLayer(root);
         bindViews();
         bindActions();
+        sideMenu = new MobilePlayerSideMenu(activity, root, new Runnable() {
+            @Override
+            public void run() {
+                scheduleHideControls(CONTROLS_HIDE_DELAY);
+            }
+        });
         applyControlsVisibility();
         updateDanmuIcon();
         refreshTitle();
@@ -186,7 +192,7 @@ public final class MobilePlayOverlay {
 
                     @Override
                     public boolean blocked() {
-                        return controlsLocked;
+                        return controlsLocked || (sideMenu != null && sideMenu.isShowing());
                     }
 
                     @Override
@@ -206,6 +212,10 @@ public final class MobilePlayOverlay {
     }
 
     public void destroy() {
+        if (sideMenu != null) {
+            sideMenu.hide();
+            sideMenu = null;
+        }
         handler.removeCallbacks(tick);
         handler.removeCallbacks(hideControls);
         handler.removeCallbacks(sleepTicker);
@@ -271,7 +281,6 @@ public final class MobilePlayOverlay {
         tvGestureTip = find(R.id.tv_gesture_tip);
         tvTip = find(R.id.tv_player_tip);
         sbProgress = find(R.id.sb_progress);
-        panelScrim = find(R.id.panel_scrim);
         root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         ViewGroup playerContainer = find(R.id.player_container);
         if (playerContainer != null) playerContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT);
@@ -434,12 +443,6 @@ public final class MobilePlayOverlay {
                 exitFullscreen();
             }
         });
-        if (panelScrim != null) panelScrim.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                scheduleHideControls(CONTROLS_HIDE_DELAY);
-            }
-        });
         if (sbProgress != null) {
             sbProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
@@ -509,7 +512,9 @@ public final class MobilePlayOverlay {
     private void scheduleHideControls(long delay) {
         handler.removeCallbacks(hideControls);
         MyVideoView v = api.videoView();
-        if (controlsVisible && !controlsLocked && v != null && v.isPlaying()) {
+        if (controlsVisible && !controlsLocked
+                && (sideMenu == null || !sideMenu.isShowing())
+                && v != null && v.isPlaying()) {
             handler.postDelayed(hideControls, delay);
         }
     }
@@ -587,7 +592,7 @@ public final class MobilePlayOverlay {
         options.add("30 分钟");
         options.add("60 分钟");
         options.add("90 分钟");
-        MobileUi.singleChoice(activity, "定时关闭", options, sleepOptionIndex(),
+        sideMenu.show("定时关闭", options, sleepOptionIndex(),
                 new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
@@ -677,7 +682,7 @@ public final class MobilePlayOverlay {
             }
         }
         final int flagIndex = Math.max(0, flagKeys.indexOf(vod.playFlag));
-        MobileUi.singleChoice(activity, "选择线路", flags, flagIndex, new MobileUi.OnChoice() {
+        sideMenu.show("选择线路", flags, flagIndex, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 if (which < 0 || which >= flagKeys.size()) return;
@@ -695,7 +700,7 @@ public final class MobilePlayOverlay {
         if (list == null || list.isEmpty()) return;
         List<String> labels = new ArrayList<String>();
         for (VodInfo.VodSeries s : list) labels.add(s.name);
-        MobileUi.singleChoice(activity, "选择剧集", labels, Math.max(0, vod.playIndex),
+        sideMenu.show("选择剧集", labels, Math.max(0, vod.playIndex),
                 new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
@@ -781,7 +786,7 @@ public final class MobilePlayOverlay {
             if (bean.selected) checked = i;
         }
         final String cacheKey = subtitleCacheKey();
-        MobileUi.singleChoice(activity, "选择音轨", names, checked, new MobileUi.OnChoice() {
+        sideMenu.show("选择音轨", names, checked, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 if (which < 0 || which >= audios.size()) return;
@@ -883,7 +888,7 @@ public final class MobilePlayOverlay {
         for (int i = 0; i < values.length; i++) {
             if (Math.abs(values[i] - current) < 0.01f) checked = i;
         }
-        MobileUi.singleChoice(activity, "播放倍速", labels, checked, new MobileUi.OnChoice() {
+        sideMenu.show("播放倍速", labels, checked, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 if (which >= 0 && which < values.length && api.videoView() != null) {
@@ -898,7 +903,7 @@ public final class MobilePlayOverlay {
     private void showScalePicker() {
         final String[] labels = {"默认", "16:9", "4:3", "填充", "裁剪"};
         int saved = MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0);
-        MobileUi.singleChoice(activity, "画面比例", Arrays.asList(labels),
+        sideMenu.show("画面比例", Arrays.asList(labels),
                 Math.max(0, Math.min(labels.length - 1, saved)), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
@@ -944,7 +949,7 @@ public final class MobilePlayOverlay {
         options.add("搜索在线字幕");
         options.add("导入本地字幕");
         options.add("关闭字幕");
-        MobileUi.singleChoice(activity, "字幕设置", options, 0, new MobileUi.OnChoice() {
+        sideMenu.show("字幕设置", options, 0, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 if (which == 0) searchSubtitle();
@@ -1005,7 +1010,7 @@ public final class MobilePlayOverlay {
                 }
                 List<String> names = new ArrayList<String>();
                 for (Subtitle s : result) names.add(s.getName());
-                MobileUi.singleChoice(activity, "选择字幕", names, 0, new MobileUi.OnChoice() {
+                sideMenu.show("选择字幕", names, 0, new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         if (which >= 0 && which < result.size()) loadSubtitleItem(result.get(which));
@@ -1029,7 +1034,7 @@ public final class MobilePlayOverlay {
                 }
                 List<String> names = new ArrayList<String>();
                 for (Subtitle f : files) names.add(f.getName());
-                MobileUi.singleChoice(activity, "选择字幕文件", names, 0, new MobileUi.OnChoice() {
+                sideMenu.show("选择字幕文件", names, 0, new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         if (which >= 0 && which < files.size()) resolveAndLoad(files.get(which));
@@ -1057,6 +1062,20 @@ public final class MobilePlayOverlay {
                         });
             }
         });
+    }
+
+    /** 供详情页弹幕设置中的「手动搜索弹幕源」复用右侧抽屉。 */
+    public MobilePlayerSideMenu sideMenu() {
+        return sideMenu;
+    }
+
+    /** 返回键优先关闭右侧抽屉。 */
+    public boolean onBackPressed() {
+        if (sideMenu != null && sideMenu.isShowing()) {
+            sideMenu.hide();
+            return true;
+        }
+        return false;
     }
 
     public void exitFullscreen() {

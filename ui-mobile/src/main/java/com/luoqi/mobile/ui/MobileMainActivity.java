@@ -196,6 +196,10 @@ public class MobileMainActivity extends BaseMobileActivity {
         // 单 Activity 内全屏时优先收起全屏，不退出主页或切换 Tab
         MobileFullscreenHost host = MobileFullscreenHost.peek(this);
         if (host != null && host.isFullscreen()) {
+            if (currentTab == TAB_LIVE && fragments[TAB_LIVE] instanceof MobileLiveFragment
+                    && ((MobileLiveFragment) fragments[TAB_LIVE]).handleBackPressed()) {
+                return;
+            }
             host.exit(null);
             return;
         }

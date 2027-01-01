@@ -196,6 +196,12 @@
             android:textColor="@color/mobile_white"
             android:textSize="12sp" />
 
+        <!-- 左侧为播放/换台/换源/刷新，右侧为频道/节目单/设置/退出全屏，避免按钮全挤在左下角 -->
+        <View
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+
         <TextView
             android:id="@+id/tv_channel_list"
             android:layout_width="wrap_content"
@@ -228,11 +234,6 @@
             android:text="设置"
             android:textColor="@color/mobile_white"
             android:textSize="12sp" />
-
-        <View
-            android:layout_width="0dp"
-            android:layout_height="1dp"
-            android:layout_weight="1" />
 
         <ImageView
             android:id="@+id/iv_fullscreen"

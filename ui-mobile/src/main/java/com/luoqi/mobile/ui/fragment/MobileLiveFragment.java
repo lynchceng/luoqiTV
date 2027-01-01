@@ -382,6 +382,11 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
         return true;
     }
 
+    /** 返回键优先关闭直播全屏右侧抽屉。 */
+    public boolean handleBackPressed() {
+        return liveOverlay != null && liveOverlay.onBackPressed();
+    }
+
     /** 由宿主 Activity 在 onConfigurationChanged 中转发，实现旋转手机自动进出全屏。 */
     public void handleRotation(int orientation) {
         boolean full = fullscreenHost != null && fullscreenHost.isFullscreen();
@@ -795,12 +800,20 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
         playingChannelKey = selectedGroup + ":" + selectedChannel + ":" + url;
         showPreviewTip("加载中…");
         try {
-            if (livePlayerContainer instanceof ViewGroup) {
+            // 单 Activity 内全屏时播放器已被搬到全屏覆盖层，不能再 attach 回首页预览容器，
+            // 否则画面比例会恢复为预览尺寸并露出主页底部导航；仅非全屏预览才归位。
+            boolean inlineFullscreen = fullscreenHost != null && fullscreenHost.isFullscreen();
+            if (!inlineFullscreen && livePlayerContainer instanceof ViewGroup) {
                 MobilePlayerShare.attach((ViewGroup) livePlayerContainer, previewVideo);
             }
             MobilePlayerShare.setContentKey(playingChannelKey);
             MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_LIVE);
             previewVideo.release();
+            if (inlineFullscreen) {
+                MobilePlayerSettingsSheet.applyLivePlayerCfg(previewVideo);
+                previewVideo.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(
+                        MobilePrefs.getInt(HawkConfig.LIVE_PLAY_SCALE, 0)));
+            }
             HashMap<String, String> headers = buildHeaders(channel);
             if (headers != null && !headers.isEmpty()) {
                 previewVideo.setUrl(url, headers);
@@ -975,13 +988,18 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
             }
             names.add(name);
         }
-        MobileUi.singleChoice(ctx, "切换直播源", names, ApiConfig.getLiveGroupIndex(),
-                new MobileUi.OnChoice() {
-                    @Override
-                    public void onChoice(int which) {
-                        switchLiveSource(which, sources);
-                    }
-                });
+        final MobileUi.OnChoice onChoice = new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                switchLiveSource(which, sources);
+            }
+        };
+        // 单 Activity 内全屏时使用右侧抽屉，避免底部弹层遮挡横屏画面
+        if (fullscreenHost != null && fullscreenHost.isFullscreen() && liveOverlay != null) {
+            liveOverlay.showSourcePicker(names, ApiConfig.getLiveGroupIndex(), onChoice);
+        } else {
+            MobileUi.singleChoice(ctx, "切换直播源", names, ApiConfig.getLiveGroupIndex(), onChoice);
+        }
     }
 
     private void showPreviewTip(String text) {

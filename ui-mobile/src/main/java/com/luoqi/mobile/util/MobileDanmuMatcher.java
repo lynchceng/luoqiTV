@@ -19,21 +19,32 @@ public final class MobileDanmuMatcher {
         void onFound(String danmu);
     }
 
+    /** 候选展示方式：全屏时由右侧抽屉提供，非全屏时回退到底部弹层。 */
+    public interface ChoiceDisplayer {
+        void show(String title, List<String> items, int checked, MobileUi.OnChoice callback);
+    }
+
     private MobileDanmuMatcher() {
     }
 
     public static void show(final Context ctx, final String name, final String episode, final Callback callback) {
+        show(ctx, name, episode, callback, null);
+    }
+
+    public static void show(final Context ctx, final String name, final String episode, final Callback callback,
+                            final ChoiceDisplayer displayer) {
         if (ctx == null || callback == null || TextUtils.isEmpty(name)) return;
         if (!DanmakuApi.canSearch()) {
             MobileUi.toast(ctx, "请先开启弹幕并配置弹幕接口");
             return;
         }
         MobileUi.toast(ctx, "正在搜索可匹配的弹幕源…");
-        tryCandidates(ctx, MobileDanmuQuery.candidates(name), MobileDanmuQuery.episodeLabel(episode), callback, 0);
+        tryCandidates(ctx, MobileDanmuQuery.candidates(name), MobileDanmuQuery.episodeLabel(episode),
+                callback, displayer, 0);
     }
 
     private static void tryCandidates(final Context ctx, final List<String> candidates, final String episode,
-                                      final Callback callback, final int index) {
+                                      final Callback callback, final ChoiceDisplayer displayer, final int index) {
         if (index >= candidates.size()) {
             MobileUi.post(new Runnable() {
                 @Override
@@ -48,7 +59,7 @@ public final class MobileDanmuMatcher {
             @Override
             public void onSuccess(List<DanmuSearchResult> results) {
                 if (results == null || results.isEmpty()) {
-                    tryCandidates(ctx, candidates, episode, callback, index + 1);
+                    tryCandidates(ctx, candidates, episode, callback, displayer, index + 1);
                     return;
                 }
                 final List<DanmuSearchResult> items = new ArrayList<>(results);
@@ -59,7 +70,7 @@ public final class MobileDanmuMatcher {
                 MobileUi.post(new Runnable() {
                     @Override
                     public void run() {
-                        MobileUi.singleChoice(ctx, "搜索弹幕", names, 0, 1, new MobileUi.OnChoice() {
+                        MobileUi.OnChoice choice = new MobileUi.OnChoice() {
                             @Override
                             public void onChoice(int which) {
                                 if (which < 0 || which >= items.size()) return;
@@ -84,7 +95,12 @@ public final class MobileDanmuMatcher {
                                     }
                                 });
                             }
-                        });
+                        };
+                        if (displayer != null) {
+                            displayer.show("搜索弹幕", names, 0, choice);
+                        } else {
+                            MobileUi.singleChoice(ctx, "搜索弹幕", names, 0, 1, choice);
+                        }
                     }
                 });
             }

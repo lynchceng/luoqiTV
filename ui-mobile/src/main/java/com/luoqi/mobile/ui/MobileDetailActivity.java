@@ -1543,7 +1543,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         items.add("弹幕延后 0.5 秒");
         items.add("重新匹配弹幕");
         items.add("手动搜索弹幕源");
-        MobileUi.singleChoice(this, title, items, 0, new MobileUi.OnChoice() {
+        MobileUi.OnChoice danmuChoice = new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 if (danmuController == null) return;
@@ -1568,13 +1568,19 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                                     public void onFound(String danmu) {
                                         if (danmuController != null) danmuController.useManualSource(danmu);
                                     }
-                                });
+                                }, playOverlay != null ? playOverlay.sideMenu() : null);
                         break;
                     default:
                         break;
                 }
             }
-        });
+        };
+        // 全屏播放时走右侧抽屉，预览态保持底部弹层
+        if (playOverlay != null && playOverlay.sideMenu() != null) {
+            playOverlay.sideMenu().show(title, items, 0, danmuChoice);
+        } else {
+            MobileUi.singleChoice(this, title, items, 0, danmuChoice);
+        }
     }
 
     @Override
@@ -2078,6 +2084,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
 
     @Override
     public void onBackPressed() {
+        if (playOverlay != null && playOverlay.onBackPressed()) return;
         if (playOverlay != null && fullscreenHost != null && fullscreenHost.isFullscreen()) {
             playOverlay.exitFullscreen();
             return;

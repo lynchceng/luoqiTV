@@ -57,6 +57,7 @@ public final class MobileLiveOverlay {
     private final View root;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private MobilePlayerGestures gestures;
+    private MobilePlayerSideMenu sideMenu;
 
     private View liveTop;
     private View liveBottom;
@@ -139,6 +140,12 @@ public final class MobileLiveOverlay {
         host.addUiLayer(root);
         bindViews();
         bindActions();
+        sideMenu = new MobilePlayerSideMenu(activity, root, new Runnable() {
+            @Override
+            public void run() {
+                scheduleHideControls(CONTROLS_HIDE_DELAY);
+            }
+        });
         applyControlsVisibility();
         updateStatusOverlay();
         applyCutoutSafeArea(null);
@@ -178,7 +185,7 @@ public final class MobileLiveOverlay {
 
                     @Override
                     public boolean blocked() {
-                        return false;
+                        return sideMenu != null && sideMenu.isShowing();
                     }
 
                     @Override
@@ -196,6 +203,10 @@ public final class MobileLiveOverlay {
     }
 
     public void destroy() {
+        if (sideMenu != null) {
+            sideMenu.hide();
+            sideMenu = null;
+        }
         handler.removeCallbacks(tick);
         handler.removeCallbacks(hideControls);
         handler.removeCallbacks(timeRunnable);
@@ -341,7 +352,8 @@ public final class MobileLiveOverlay {
     private void scheduleHideControls(long delay) {
         handler.removeCallbacks(hideControls);
         MyVideoView v = api.videoView();
-        if (controlsVisible && v != null && v.isPlaying()) {
+        if (controlsVisible && (sideMenu == null || !sideMenu.isShowing())
+                && v != null && v.isPlaying()) {
             handler.postDelayed(hideControls, delay);
         }
     }
@@ -413,7 +425,7 @@ public final class MobileLiveOverlay {
         options.add(Hawk.get(HawkConfig.LIVE_SHOW_TIME, false) ? "隐藏时间" : "显示时间");
         options.add(Hawk.get(HawkConfig.LIVE_SHOW_NET_SPEED, false) ? "隐藏网速" : "显示网速");
         options.add(Hawk.get(HawkConfig.LIVE_SHOW_RESOLUTION, false) ? "隐藏分辨率" : "显示分辨率");
-        MobileUi.singleChoice(activity, "直播设置", options, -1, new MobileUi.OnChoice() {
+        sideMenu.show("直播设置", options, -1, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 switch (which) {
@@ -466,7 +478,7 @@ public final class MobileLiveOverlay {
         }
         List<String> names = new ArrayList<String>();
         for (LiveChannelGroup g : groups) names.add(g.getGroupName());
-        MobileUi.singleChoice(activity, "选择频道组", names,
+        sideMenu.show("选择频道组", names,
                 Math.max(0, api.selectedGroup()), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
@@ -482,7 +494,7 @@ public final class MobileLiveOverlay {
         final ArrayList<LiveChannelItem> channels = group.getLiveChannels();
         List<String> names = new ArrayList<String>();
         for (LiveChannelItem item : channels) names.add(item.getChannelName());
-        MobileUi.singleChoice(activity, "选择频道", names,
+        sideMenu.show("选择频道", names,
                 Math.max(0, api.selectedChannel()), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
@@ -505,11 +517,25 @@ public final class MobileLiveOverlay {
             lines.add((TextUtils.isEmpty(info.start) ? "" : info.start + " ")
                     + (TextUtils.isEmpty(info.title) ? "" : info.title));
         }
-        MobileUi.singleChoice(activity, "节目单", lines, 0, new MobileUi.OnChoice() {
+        sideMenu.show("节目单", lines, 0, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
             }
         });
+    }
+
+    /** 全屏直播源切换走右侧抽屉（由宿主 Fragment 在单 Activity 全屏时调用）。 */
+    public void showSourcePicker(List<String> names, int checked, MobileUi.OnChoice callback) {
+        sideMenu.show("切换直播源", names, checked, callback);
+    }
+
+    /** 返回键优先关闭右侧抽屉。 */
+    public boolean onBackPressed() {
+        if (sideMenu != null && sideMenu.isShowing()) {
+            sideMenu.hide();
+            return true;
+        }
+        return false;
     }
 
     public void exitFullscreen() {
