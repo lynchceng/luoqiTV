@@ -224,7 +224,7 @@ public final class MobileFullscreenHost {
         this.playerLp = player.getLayoutParams();
         this.danmuLp = danmu == null ? null : danmu.getLayoutParams();
         this.originalSystemUi = activity.getWindow().getDecorView().getSystemUiVisibility();
-        this.originalWindowFlags = activity.getWindow().getFlags();
+        this.originalWindowFlags = activity.getWindow().getAttributes().flags;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             try {
                 this.originalCutoutMode = activity.getWindow().getAttributes().layoutInDisplayCutoutMode;
