@@ -44,6 +44,7 @@ public class MobileMainActivity extends BaseMobileActivity {
 
     private final Fragment[] fragments = new Fragment[TAB_COUNT];
     private int currentTab = -1;
+    private boolean activityResumed = false;
 
     public static Intent createIntent(Context context, int tab) {
         Intent intent = new Intent(context, MobileMainActivity.class);
@@ -76,9 +77,16 @@ public class MobileMainActivity extends BaseMobileActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        activityResumed = true;
         MobileUi.resetWindowTransform(this);
         MobileFullscreenHost host = MobileFullscreenHost.peek(this);
         if (host != null && host.isFullscreen()) host.restoreAfterResume(this);
+    }
+
+    @Override
+    protected void onPause() {
+        activityResumed = false;
+        super.onPause();
     }
 
     @Override
@@ -86,7 +94,7 @@ public class MobileMainActivity extends BaseMobileActivity {
         super.onConfigurationChanged(newConfig);
         MobileUi.resetWindowTransform(this);
         // 锁屏/熄屏期间系统上报的方向变化不能触发全屏自动收起或展开
-        if (!isResumed() || !isScreenInteractive()) return;
+        if (!activityResumed || !isScreenInteractive()) return;
         if (currentTab == TAB_LIVE && fragments[TAB_LIVE] instanceof MobileLiveFragment) {
             ((MobileLiveFragment) fragments[TAB_LIVE]).handleRotation(newConfig.orientation);
         }
