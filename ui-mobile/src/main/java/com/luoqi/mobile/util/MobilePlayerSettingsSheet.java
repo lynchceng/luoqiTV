@@ -65,10 +65,9 @@ public final class MobilePlayerSettingsSheet {
     private static final float[] SPEED_VALUES = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f};
     private static final String[] SPEED_LABELS = {"0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0", "3.0"};
     private static final String KEY_SPEED = "mobile_play_speed";
-    private static final String[] EXTRA_LABELS = {"弹幕", "字幕", "音轨", "解析", "清晰度", "投屏", "外部播放器", "上一集", "下一集"};
+    private static final String[] EXTRA_LABELS = {"弹幕", "字幕", "音轨", "解析", "投屏"};
     private static final int[] EXTRA_ACTIONS = {
-            ACTION_DANMU, ACTION_SUBTITLE, ACTION_TRACK, ACTION_PARSE, ACTION_QUALITY,
-            ACTION_CAST, ACTION_EXTERNAL, ACTION_PREV, ACTION_NEXT
+            ACTION_DANMU, ACTION_SUBTITLE, ACTION_TRACK, ACTION_PARSE, ACTION_CAST
     };
 
     private static final int DARK_SHEET = 0xFF1E222B;

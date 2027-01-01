@@ -125,7 +125,10 @@ public final class MobilePlayerGestures {
     }
 
     public void attach() {
-        if (videoView == null || attached) return;
+        if (videoView == null) return;
+        // 即使已处于 attached 状态也要重新挂上监听：宿主在 onResume / 弹窗关闭后
+        // 可能把播放器的 OnTouchListener 清空（如详情页全屏恢复时清除预览手势），
+        // 若此处因 attached=true 直接返回，全屏单击/双击/滑动会永久失效。
         attached = true;
         videoView.setOnTouchListener(touchListener);
     }

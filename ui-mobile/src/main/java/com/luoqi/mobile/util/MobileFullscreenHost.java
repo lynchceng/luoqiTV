@@ -244,11 +244,26 @@ public final class MobileFullscreenHost {
      * 系统锁屏解锁或窗口重新获得焦点后的全屏恢复：
      * 重新应用全屏窗口 flags、刘海模式、沉浸式系统栏与播放器布局，并清除预览态手势残留，
      * 再通知控制层恢复按钮显隐与安全边距，避免画面比例/样式/功能按钮消失。
+     * 注意：仅用于真正的 onResume（锁屏/切后台返回），不能用于普通弹窗关闭导致的回焦，
+     * 否则会把刚打开的右侧菜单/选集抽屉立刻关掉。
      */
     public void restoreAfterResume(Activity activity) {
-        if (!fullscreen || activity == null || activity.isFinishing()) return;
+        if (!restoreWindow(activity, true)) return;
+        if (callback != null) callback.onRestoreState();
+    }
+
+    /**
+     * 仅恢复窗口层面的沉浸全屏与播放器布局（不重置控制层、不关闭任何菜单）。
+     * 用于窗口重新获得焦点（例如设置弹窗关闭、通知栏收起）后的兜底，避免误伤已打开的抽屉。
+     */
+    public void restoreAfterFocus(Activity activity) {
+        restoreWindow(activity, false);
+    }
+
+    private boolean restoreWindow(Activity activity, boolean resetGestureLayer) {
+        if (!fullscreen || activity == null || activity.isFinishing()) return false;
         Activity bound = activityRef.get();
-        if (bound == null || bound != activity) return;
+        if (bound == null || bound != activity) return false;
         if (overlayRoot.getParent() == null) {
             try {
                 ViewGroup content = activity.findViewById(android.R.id.content);
@@ -261,8 +276,11 @@ public final class MobileFullscreenHost {
         MobileUi.applyFullscreenCutout(activity);
         hideSystemUi(activity);
         if (playerView != null) {
-            playerView.setClickable(false);
-            playerView.setOnTouchListener(null);
+            if (resetGestureLayer) {
+                // 预览态点击/双击手势不能带进全屏；全屏手势会在 onRestoreState 中重新绑定
+                playerView.setClickable(false);
+                playerView.setOnTouchListener(null);
+            }
             playerView.setRotation(0f);
             playerView.setScaleX(1f);
             playerView.setScaleY(1f);
@@ -298,14 +316,14 @@ public final class MobileFullscreenHost {
                 hideSystemUi(target);
             }
         }, 500L);
-        if (callback != null) callback.onRestoreState();
+        return true;
     }
 
-    /** 由 BaseMobileActivity.onWindowFocusChanged 转发：解锁回焦后恢复沉浸全屏。 */
+    /** 由 BaseMobileActivity.onWindowFocusChanged 转发：解锁回焦后恢复沉浸全屏（不干扰已打开的菜单/弹窗）。 */
     public static void onActivityWindowFocusChanged(Activity activity, boolean hasFocus) {
         if (!hasFocus || activity == null) return;
         MobileFullscreenHost host = peek(activity);
-        if (host != null) host.restoreAfterResume(activity);
+        if (host != null) host.restoreAfterFocus(activity);
     }
 
     public void setCallback(Callback callback) {

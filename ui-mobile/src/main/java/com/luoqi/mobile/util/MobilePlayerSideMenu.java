@@ -106,9 +106,11 @@ public final class MobilePlayerSideMenu implements MobileDanmuMatcher.ChoiceDisp
     }
 
     public void hide() {
+        boolean wasShowing = showing;
         showing = false;
         if (panelScrim != null) panelScrim.setVisibility(View.GONE);
         if (panelMenu != null) panelMenu.setVisibility(View.GONE);
-        if (onDismiss != null) onDismiss.run();
+        // 仅在面板真正处于展开状态被关闭时回调，避免重复 hide 反复重置控制栏隐藏计时
+        if (wasShowing && onDismiss != null) onDismiss.run();
     }
 }

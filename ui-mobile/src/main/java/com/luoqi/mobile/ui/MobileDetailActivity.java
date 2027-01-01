@@ -28,6 +28,7 @@ import com.github.tvbox.osc.api.ApiConfig;
 import com.github.tvbox.osc.base.App;
 import com.github.tvbox.osc.bean.AbsXml;
 import com.github.tvbox.osc.bean.Movie;
+import com.github.tvbox.osc.bean.ParseBean;
 import com.github.tvbox.osc.bean.SourceBean;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.cache.CacheManager;
@@ -49,6 +50,7 @@ import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileDanmuController;
 import com.luoqi.mobile.util.MobileDoubleTapHelper;
+import com.luoqi.mobile.util.MobileParseHelper;
 import com.luoqi.mobile.util.MobilePlayProgressSync;
 import com.luoqi.mobile.util.MobilePlayerSettingsSheet;
 import com.luoqi.mobile.util.MobileDanmuMatcher;
@@ -157,6 +159,9 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     private boolean previewStarted = false;
     private boolean previewAutoStart = false;
     private boolean previewNeedsParse = false;
+    /** 需要网页解析时的原始页面地址（解析成功后替换为真实视频直链）。 */
+    private String previewParseUrl = "";
+    private MobileParseHelper parseHelper;
     private boolean previewSeeking = false;
     private boolean previewResumeOnReturn = false;
     private long previewDuration = 0;
@@ -686,9 +691,10 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         previewVideo.setProgressManager(new ProgressManager() {
             @Override
             public void saveProgress(String url, long progress) {
-                if (!TextUtils.isEmpty(url) && progress > 0) {
-                    CacheManager.save(MD5.string2MD5(url), progress);
-                }
+                if (TextUtils.isEmpty(url)) return;
+                // progress=0 是 VideoView 在播放完成/清理时写入的“无进度”标记，
+                // 必须落盘覆盖旧值，否则重播会跳回上次缓存进度
+                CacheManager.save(MD5.string2MD5(url), Math.max(0L, progress));
             }
 
             @Override
@@ -707,6 +713,13 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                 if (inInlineFullscreen()) {
                     if (playState == VideoView.STATE_ERROR && tvPreviewLoading != null) {
                         tvPreviewLoading.setVisibility(View.GONE);
+                    }
+                    if (playState == VideoView.STATE_PLAYBACK_COMPLETED && playOverlay != null) {
+                        playOverlay.onPlaybackCompleted();
+                    } else if (playState == VideoView.STATE_ERROR && playOverlay != null) {
+                        playOverlay.onPlaybackError();
+                    } else if (playState == VideoView.STATE_PLAYING && playOverlay != null) {
+                        playOverlay.onPlaybackStarted();
                     }
                     return;
                 }
@@ -763,6 +776,11 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     /** 预览加载提示：仅在用户确实要播放且画面尚未真正出来时显示，避免黑屏或提示常驻。 */
     private void updatePreviewLoading(boolean playing) {
         if (tvPreviewLoading == null) return;
+        if (inInlineFullscreen()) {
+            // 全屏播放中预览容器位于覆盖层之下，任何预览 loading 都不能显示（否则切集时透出“开始缓存”）
+            tvPreviewLoading.setVisibility(View.GONE);
+            return;
+        }
         boolean wantPlay = previewAutoStart || previewStarted;
         boolean show = wantPlay && !playing && previewVideo != null
                 && previewVideo.getVisibility() == View.VISIBLE;
@@ -773,6 +791,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     }
 
     private void showPreviewPoster() {
+        // 全屏中共享播放器挂在全屏容器内，不能切封面/隐藏播放器
+        if (inInlineFullscreen()) return;
         if (ivPreviewPoster != null) ivPreviewPoster.setVisibility(View.VISIBLE);
         if (previewVideo != null) previewVideo.setVisibility(View.GONE);
         if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
@@ -781,6 +801,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
 
     private void showPreviewVideo() {
         if (handingToPlayer || MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())) return;
+        // 全屏中播放器必须留在全屏容器，不能被搬回详情页预览容器
+        if (inInlineFullscreen()) return;
         if (ivPreviewPoster != null) ivPreviewPoster.setVisibility(View.GONE);
         if (previewVideo == null) previewVideo = MobilePlayerShare.getOrCreate(this);
         if (previewVideo != null) {
@@ -833,10 +855,43 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         String oldPreviewKey = previewProgressKey;
         // 切换剧集 / 重新解析前先保存当前预览进度（此时 previewProgressKey 仍是旧剧集的 key）
         savePreviewProgress();
+        if (inInlineFullscreen()) {
+            // 全屏内切换剧集/线路：播放器继续留在全屏容器内，不能 release/搬回预览容器，
+            // 否则全屏覆盖层会透出详情页预览的封面、标题与“开始缓存”提示（出现双标题）
+            previewAutoStart = autoStart;
+            previewPrepared = false;
+            previewStarted = false;
+            previewNeedsParse = false;
+            previewParseUrl = "";
+            previewUrl = "";
+            previewHeaders = null;
+            previewDuration = 0;
+            try {
+                if (previewVideo != null && previewVideo.isPlaying()) previewVideo.pause();
+            } catch (Throwable ignored) {
+            }
+            tvPreviewTitle.setText(buildEpisodeTitle(vodInfo.name, vs.name));
+            tvPreviewResolution.setText("");
+            tvPreviewCur.setText("00:00");
+            tvPreviewTotal.setText("00:00");
+            sbPreviewProgress.setProgress(0);
+            ivPreviewPlay.setImageResource(R.drawable.ic_mobile_play);
+            previewProgressKey = buildPreviewProgressKey();
+            if (!TextUtils.equals(oldPreviewKey, previewProgressKey)) {
+                // 换集/换线：清空上一集弹幕源并重置弹幕控制器，等播放地址返回后重新搜索
+                MobilePlayerShare.setDanmuSource("");
+                if (danmuController != null) danmuController.reset();
+            }
+            inheritPreviewProgressIfNeeded();
+            if (playOverlay != null) playOverlay.onSwitchingEpisode();
+            sourceViewModel.getPlay(sourceKey, vodInfo.playFlag, previewProgressKey, vs.url, "");
+            return;
+        }
         previewAutoStart = autoStart;
         previewPrepared = false;
         previewStarted = false;
         previewNeedsParse = false;
+        previewParseUrl = "";
         previewUrl = "";
         previewHeaders = null;
         previewDuration = 0;
@@ -956,15 +1011,20 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         String url = extractUrl(info.opt("url"));
         if (TextUtils.isEmpty(url)) return;
         String direct = playUrl + url;
+        previewParseUrl = direct;
+        previewHeaders = extractHeaders(info);
         if ((parse || jx) && !DefaultConfig.isVideoFormat(direct)) {
-            // 需要网页嗅探解析：预览不处理，由全屏播放页完成解析；弹幕仍按片名+集数提前搜索并共享给全屏页
+            // 需要网页嗅探解析：预览不处理，全屏中可点击设置-解析触发解析
             previewNeedsParse = true;
             tvPreviewResolution.setText("[点击全屏播放]");
             updatePreviewDanmu();
+            if (inInlineFullscreen() && playOverlay != null) {
+                playOverlay.onEpisodeNeedsParse();
+            }
             return;
         }
+        previewNeedsParse = false;
         previewUrl = direct;
-        previewHeaders = extractHeaders(info);
         previewPrepared = true;
         MobilePlayerShare.setContentKey(previewProgressKey);
         if (!MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())) {
@@ -972,6 +1032,18 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         }
         MobilePlayerShare.setCurrentMedia(previewUrl, previewHeaders);
         applyPreviewPlayerCfg();
+        if (inInlineFullscreen()) {
+            // 全屏中换集/换线：不把播放器搬回预览容器，通知全屏控制层原地重建并播放新地址
+            previewStarted = true;
+            ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
+            if (danmuController == null || danmuController.isDestroyed()) {
+                danmuController = MobilePlayerShare.getDanmuController(this);
+                if (danmuController != null) danmuController.bind();
+            }
+            updatePreviewDanmu();
+            if (playOverlay != null) playOverlay.playSwitchedEpisode();
+            return;
+        }
         showPreviewVideo();
         try {
             // 使用与全屏播放页一致的进度 key，startPlay 时会自动读取缓存进度续播
@@ -1087,8 +1159,10 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                     requestPreviewUrl(true);
                     return;
                 }
-                if (state == VideoView.STATE_PLAYBACK_COMPLETED) {
-                    previewVideo.replay(false);
+                if (state == VideoView.STATE_PLAYBACK_COMPLETED
+                        || state == VideoView.STATE_ERROR) {
+                    // 播放完成/出错后 start()/resume() 无效，需要 replay 重新准备数据源
+                    previewVideo.replay(true);
                 } else if (state == VideoView.STATE_PAUSED) {
                     previewVideo.resume();
                 } else {
@@ -1149,6 +1223,17 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     private void seekPreview(long positionMs, boolean resume) {
         if (previewVideo == null || !previewPrepared) return;
         try {
+            int state = previewVideo.getCurrentPlayState();
+            if (state == VideoView.STATE_PLAYBACK_COMPLETED
+                    || state == VideoView.STATE_ERROR
+                    || state == VideoView.STATE_IDLE) {
+                // 播放完成后 seekTo()/start() 均不生效，统一 replay 重新准备
+                previewVideo.replay(true);
+                previewStarted = true;
+                ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
+                startPreviewTicker();
+                return;
+            }
             previewVideo.seekTo(Math.max(0, positionMs));
             if (resume) {
                 previewVideo.start();
@@ -1771,6 +1856,89 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         return rebuildSharedPlayer();
     }
 
+    /** 重播前清理当前集进度缓存，确保重建后的播放器从头开始播放。 */
+    @Override
+    public void clearCurrentProgress() {
+        if (TextUtils.isEmpty(previewProgressKey)) return;
+        try {
+            CacheManager.save(MD5.string2MD5(previewProgressKey), 0L);
+        } catch (Throwable ignored) {
+        }
+        MobilePlayProgressSync.clearSuppression();
+    }
+
+    /**
+     * 设置面板「解析」：对当前地址重新走网页嗅探/解析，成功后原地播放。
+     * 全屏中不退出全屏，解析成功后直接在全屏容器内重建播放器加载新直链。
+     */
+    @Override
+    public void reparseCurrent() {
+        String target = previewParseUrl;
+        if (TextUtils.isEmpty(target)) target = previewUrl;
+        if (TextUtils.isEmpty(target)) {
+            MobileUi.toast(this, "当前没有可解析的播放地址");
+            return;
+        }
+        if (DefaultConfig.isVideoFormat(target)) {
+            MobileUi.toast(this, "当前已是直链，无需解析");
+            return;
+        }
+        final HashMap<String, String> headers = previewHeaders;
+        MobileUi.toast(this, "正在解析播放地址…");
+        if (playOverlay != null) playOverlay.showParseTip();
+        if (parseHelper != null) {
+            try {
+                parseHelper.destroy();
+            } catch (Throwable ignored) {
+            }
+        }
+        parseHelper = new MobileParseHelper(this);
+        ParseBean defaultParse = MobileParseHelper.getDefaultParseBean();
+        parseHelper.parseWithBean(defaultParse, target, headers, new MobileParseHelper.Callback() {
+            @Override
+            public void onResult(String url) {
+                if (isFinishing() || isDestroyed()) return;
+                if (TextUtils.isEmpty(url)) {
+                    if (playOverlay != null) playOverlay.hideParseTip();
+                    MobileUi.toast(MobileDetailActivity.this, "解析失败，请切换线路或站点");
+                    return;
+                }
+                previewUrl = url;
+                previewHeaders = headers;
+                previewParseUrl = "";
+                previewNeedsParse = false;
+                previewPrepared = true;
+                MobilePlayerShare.setContentKey(previewProgressKey);
+                MobilePlayerShare.setCurrentMedia(previewUrl, previewHeaders);
+                applyPreviewPlayerCfg();
+                if (inInlineFullscreen()) {
+                    previewStarted = true;
+                    if (playOverlay != null) playOverlay.playSwitchedEpisode();
+                    return;
+                }
+                showPreviewVideo();
+                try {
+                    previewVideo.setProgressKey(previewProgressKey);
+                    if (previewHeaders != null && !previewHeaders.isEmpty()) {
+                        previewVideo.setUrl(previewUrl, previewHeaders);
+                    } else {
+                        previewVideo.setUrl(previewUrl);
+                    }
+                    int state = previewVideo.getCurrentPlayState();
+                    if (state == VideoView.STATE_ERROR || state == VideoView.STATE_PLAYBACK_COMPLETED) {
+                        previewVideo.replay(false);
+                    } else {
+                        previewVideo.start();
+                    }
+                    previewStarted = true;
+                    ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
+                    startPreviewTicker();
+                } catch (Throwable ignored) {
+                }
+            }
+        });
+    }
+
     /** 全屏下切换播放内核：不能走 requestPreviewUrl/showPreviewPoster，
      * 否则共享播放器会被挂回详情页预览容器，导致全屏内 Exo/IJK 切换无效甚至画面消失。
      * 直接重建共享播放器并延迟重启，保持单 Activity 全屏连续。 */
@@ -2243,6 +2411,13 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         }
         rotation.reset();
         dismissQuickSearch();
+        if (parseHelper != null) {
+            try {
+                parseHelper.destroy();
+            } catch (Throwable ignored) {
+            }
+            parseHelper = null;
+        }
         try {
             EventBus.getDefault().unregister(this);
         } catch (Throwable ignored) {

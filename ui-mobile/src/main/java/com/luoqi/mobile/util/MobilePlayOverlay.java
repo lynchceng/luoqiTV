@@ -1,6 +1,7 @@
 package com.luoqi.mobile.util;
 
 import android.app.Activity;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,6 +14,7 @@ import android.widget.ImageView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import androidx.appcompat.app.AlertDialog;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -61,6 +63,10 @@ public final class MobilePlayOverlay {
         void onExitFullscreen();
         /** 切换内核/卡死自愈：重建全新共享播放器并返回新实例。 */
         MyVideoView rebuildPlayer();
+        /** 设置面板「解析」：对当前地址重新走网页嗅探/解析。 */
+        void reparseCurrent();
+        /** 重播前清理当前集进度缓存，确保从头开始而不是跳回旧进度。 */
+        void clearCurrentProgress();
     }
 
     private static final long CONTROLS_HIDE_DELAY = 3500L;
@@ -113,12 +119,19 @@ public final class MobilePlayOverlay {
     private boolean controlsLocked = false;
     private boolean seeking = false;
     private boolean episodesShowing = false;
+    private boolean dialogShowing = false;
+    private boolean hideScheduled = false;
     private long sleepRemainMs = 0L;
+    /** 播放完成/出错后重播时，等播放器就绪再执行的跳转位置（-1 表示无）。 */
+    private long pendingSeekMs = -1L;
+    private String lastTitleKey = "";
 
     /** 刷新/切换内核时先释放旧解码器与 Surface，延迟一拍再 setUrl/start，避免有声无画或长时间黑屏。 */
     private MyVideoView pendingRestartView;
     private String pendingRestartUrl;
     private HashMap<String, String> pendingRestartHeaders;
+    /** 重播（从头播放）时在启动前清理进度缓存。 */
+    private boolean pendingRestartFromStart = false;
     /** 卡死看门狗：长时间停在 PREPARING/BUFFERING 且无时长（连进度都拿不到）时自动重建播放器。 */
     private static final long STALL_TIMEOUT_MS = 8000L;
     private static final long REBUILD_COOLDOWN_MS = 12000L;
@@ -132,11 +145,17 @@ public final class MobilePlayOverlay {
             MyVideoView v = pendingRestartView;
             String url = pendingRestartUrl;
             HashMap<String, String> headers = pendingRestartHeaders;
+            boolean fromStart = pendingRestartFromStart;
             pendingRestartView = null;
             pendingRestartUrl = null;
             pendingRestartHeaders = null;
+            pendingRestartFromStart = false;
             if (v == null || api.videoView() != v || TextUtils.isEmpty(url)) return;
             try {
+                if (fromStart) {
+                    // 旧播放器释放时可能又写回了旧进度，这里在启动前统一清零
+                    api.clearCurrentProgress();
+                }
                 if (headers != null && !headers.isEmpty()) v.setUrl(url, headers);
                 else v.setUrl(url);
                 v.start();
@@ -153,13 +172,16 @@ public final class MobilePlayOverlay {
         public void run() {
             updateProgress();
             updateClock();
+            applyPendingSeek();
             checkPlaybackStall();
+            ensureHideScheduled();
             handler.postDelayed(this, TICK_INTERVAL);
         }
     };
     private final Runnable hideControls = new Runnable() {
         @Override
         public void run() {
+            hideScheduled = false;
             if (controlsVisible && !controlsLocked) setControlsVisible(false);
         }
     };
@@ -199,7 +221,7 @@ public final class MobilePlayOverlay {
         sideMenu = new MobilePlayerSideMenu(activity, root, new Runnable() {
             @Override
             public void run() {
-                scheduleHideControls(CONTROLS_HIDE_DELAY);
+                onPanelClosed();
             }
         });
         initEpisodeDrawer();
@@ -243,8 +265,21 @@ public final class MobilePlayOverlay {
         }
         bindFullscreenGestures();
         applyCutoutSafeArea(null);
+        refreshTitle();
         updateProgress();
         updateDanmuIcon();
+        ensureHideScheduled();
+    }
+
+    /** 右侧抽屉/选集面板关闭后的统一收尾：恢复控制栏并按需重新计时隐藏。 */
+    private void onPanelClosed() {
+        if (episodesShowing || dialogShowing) return;
+        if (sideMenu != null && sideMenu.isShowing()) return;
+        if (!controlsVisible) {
+            setControlsVisible(true);
+        } else {
+            scheduleHideControls(CONTROLS_HIDE_DELAY);
+        }
     }
 
     /** 把统一手势控制器绑定到当前共享播放器（内核重建后需重新绑定到新实例）。 */
@@ -259,6 +294,7 @@ public final class MobilePlayOverlay {
                 new MobilePlayerGestures.Listener() {
                     @Override
                     public void onSingleTap() {
+                        if (controlsLocked) return;
                         setControlsVisible(!controlsVisible);
                     }
 
@@ -272,7 +308,8 @@ public final class MobilePlayOverlay {
 
                     @Override
                     public boolean blocked() {
-                        return controlsLocked || (sideMenu != null && sideMenu.isShowing());
+                        return controlsLocked || dialogShowing || episodesShowing
+                                || (sideMenu != null && sideMenu.isShowing());
                     }
 
                     @Override
@@ -290,6 +327,7 @@ public final class MobilePlayOverlay {
 
     /** 系统锁屏解锁 / 窗口回焦后恢复控制栏、安全边距与全屏手势。 */
     public void restoreAfterResume() {
+        pendingSeekMs = -1L;
         hideEpisodeDrawer();
         if (sideMenu != null) sideMenu.hide();
         controlsLocked = false;
@@ -303,6 +341,8 @@ public final class MobilePlayOverlay {
     }
 
     public void destroy() {
+        dialogShowing = false;
+        pendingSeekMs = -1L;
         hideEpisodeDrawer();
         if (sideMenu != null) {
             sideMenu.hide();
@@ -313,7 +353,7 @@ public final class MobilePlayOverlay {
         pendingRestartUrl = null;
         pendingRestartHeaders = null;
         handler.removeCallbacks(tick);
-        handler.removeCallbacks(hideControls);
+        cancelHideControls();
         handler.removeCallbacks(sleepTicker);
         handler.removeCallbacks(hideTipRunnable);
         if (gestures != null) {
@@ -520,9 +560,12 @@ public final class MobilePlayOverlay {
             @Override
             public void onClick(View v) {
                 controlsLocked = !controlsLocked;
-                if (controlsLocked) setControlsVisible(true);
-                applyControlsVisibility();
-                if (controlsLocked) scheduleHideControls(2000L);
+                if (controlsLocked) {
+                    setControlsVisible(true);
+                } else {
+                    applyControlsVisibility();
+                    scheduleHideControls(CONTROLS_HIDE_DELAY);
+                }
             }
         });
         View exit = ivFullscreen != null ? ivFullscreen : find(R.id.iv_back);
@@ -582,7 +625,7 @@ public final class MobilePlayOverlay {
         if (visible) {
             scheduleHideControls(CONTROLS_HIDE_DELAY);
         } else {
-            handler.removeCallbacks(hideControls);
+            cancelHideControls();
         }
     }
 
@@ -605,14 +648,33 @@ public final class MobilePlayOverlay {
     }
 
     private void scheduleHideControls(long delay) {
-        handler.removeCallbacks(hideControls);
-        MyVideoView v = api.videoView();
-        if (controlsVisible && !controlsLocked
-                && (sideMenu == null || !sideMenu.isShowing())
-                && !episodesShowing
-                && v != null && v.isPlaying()) {
+        cancelHideControls();
+        if (canAutoHideControls()) {
+            hideScheduled = true;
             handler.postDelayed(hideControls, delay);
         }
+    }
+
+    /** 播放真正开始/恢复后补挂自动隐藏计时，避免切集或刷新后控制栏一直不消失。 */
+    private void ensureHideScheduled() {
+        if (hideScheduled) return;
+        if (canAutoHideControls()) {
+            hideScheduled = true;
+            handler.postDelayed(hideControls, CONTROLS_HIDE_DELAY);
+        }
+    }
+
+    private boolean canAutoHideControls() {
+        MyVideoView v = api.videoView();
+        return controlsVisible && !controlsLocked
+                && !dialogShowing && !episodesShowing
+                && (sideMenu == null || !sideMenu.isShowing())
+                && v != null && v.isPlaying();
+    }
+
+    private void cancelHideControls() {
+        handler.removeCallbacks(hideControls);
+        hideScheduled = false;
     }
 
     private void updatePlayIcon() {
@@ -648,15 +710,39 @@ public final class MobilePlayOverlay {
 
     private void refreshTitle() {
         VodInfo vod = api.vodInfo();
-        if (tvTitle != null && vod != null && !TextUtils.isEmpty(vod.name)) {
-            tvTitle.setText(vod.name);
+        lastTitleKey = titleKeyOf(vod);
+        if (tvTitle != null && vod != null) {
+            // 第一行显示影片名，第二行（tv_player_resolution）显示当前集数 + 分辨率
+            String name = vod.name == null ? "" : vod.name.trim();
+            if (TextUtils.isEmpty(name)) name = episodeLabel(vod);
+            if (!name.equals(tvTitle.getText().toString())) tvTitle.setText(name);
         }
-        if (tvResolution != null) tvResolution.setText("");
         if (tvClock != null) {
             tvClock.setText(new java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
                     .format(new java.util.Date()));
         }
         updatePlayerLabel();
+        updateResolution();
+    }
+
+    private static String titleKeyOf(VodInfo vod) {
+        if (vod == null) return "";
+        return (vod.name == null ? "" : vod.name) + "|"
+                + (vod.playFlag == null ? "" : vod.playFlag) + "|" + vod.playIndex;
+    }
+
+    /** 当前播放集数名称（第X集 / EP01 / 正片等），无则返回空串。 */
+    private static String episodeLabel(VodInfo vod) {
+        try {
+            List<VodInfo.VodSeries> series = vod == null || vod.seriesMap == null
+                    || TextUtils.isEmpty(vod.playFlag) ? null : vod.seriesMap.get(vod.playFlag);
+            if (series != null && vod.playIndex >= 0 && vod.playIndex < series.size()) {
+                VodInfo.VodSeries vs = series.get(vod.playIndex);
+                if (vs != null && vs.name != null) return vs.name.trim();
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 
     private void updateClock() {
@@ -672,15 +758,20 @@ public final class MobilePlayOverlay {
         if (!label.equals(tvBtnPlayer.getText().toString())) tvBtnPlayer.setText(label);
     }
 
-    /** 点播全屏与详情页预览一致显示 [宽X高] 分辨率。 */
+    /** 点播全屏左上角第二行：当前播放集数 + 与详情页预览一致的 [宽X高] 分辨率。 */
     private void updateResolution() {
         if (tvResolution == null) return;
         MyVideoView v = api.videoView();
         int[] size = v == null ? null : v.getVideoSize();
-        String next = "";
+        String res = "";
         if (size != null && size.length >= 2 && size[0] > 0 && size[1] > 0) {
-            next = "[" + size[0] + "X" + size[1] + "]";
+            res = "[" + size[0] + "X" + size[1] + "]";
         }
+        String ep = episodeLabel(api.vodInfo());
+        String next;
+        if (!TextUtils.isEmpty(ep) && !TextUtils.isEmpty(res)) next = ep + "  " + res;
+        else if (!TextUtils.isEmpty(ep)) next = ep;
+        else next = res;
         if (!next.equals(tvResolution.getText().toString())) tvResolution.setText(next);
     }
 
@@ -694,9 +785,13 @@ public final class MobilePlayOverlay {
         }
         if (tvCurTime != null) tvCurTime.setText(MobileUi.formatTime(position));
         if (tvTotalTime != null) tvTotalTime.setText(duration > 0 ? MobileUi.formatTime(duration) : "--:--");
+        VodInfo vod = api.vodInfo();
+        // 集数/线路切换后同步刷新左上角标题（影片名 + 当前集数）
+        if (vod != null && !titleKeyOf(vod).equals(lastTitleKey)) {
+            refreshTitle();
+        }
         updateResolution();
         updatePlayerLabel();
-        VodInfo vod = api.vodInfo();
         if (episodesShowing && vod != null) {
             String flag = vod.playFlag == null ? "" : vod.playFlag;
             if (!flag.equals(lastDrawerFlag) || vod.playIndex != lastDrawerIndex) {
@@ -902,15 +997,30 @@ public final class MobilePlayOverlay {
     private void seekRelative(long positionMs, boolean resume) {
         MyVideoView v = api.videoView();
         if (v == null || positionMs < 0L) return;
+        int state = v.getCurrentPlayState();
+        if (state == VideoView.STATE_PLAYBACK_COMPLETED
+                || state == VideoView.STATE_ERROR
+                || state == VideoView.STATE_IDLE) {
+            // 播放完成/出错后 seekTo()/start() 均不生效：重建播放器从头（或指定位置）重新加载
+            pendingSeekMs = positionMs > 0L ? positionMs : -1L;
+            restartPlaybackWithRebuild("正在重新播放…", positionMs <= 0L);
+            return;
+        }
         v.seekTo(positionMs);
-        if (resume) v.start();
+        if (resume) {
+            if (state == VideoView.STATE_PAUSED) {
+                v.resume();
+            } else {
+                v.start();
+            }
+        }
         MobilePlayProgressSync.clearSuppression();
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     /** 刷新 / 切换内核统一走整实例重建，避免旧解码器异步释放与新实例竞争。 */
     public void restartPlayback() {
-        restartPlaybackWithRebuild();
+        restartPlaybackWithRebuild("正在重新加载…", false);
     }
 
     /**
@@ -918,6 +1028,15 @@ public final class MobilePlayOverlay {
      * 会与新解码器/Surface 竞争导致永久卡住），改为重建全新播放器实例并重新挂载到全屏容器。
      */
     public void restartPlaybackWithRebuild() {
+        restartPlaybackWithRebuild("正在重新加载…", false);
+    }
+
+    /** 全屏内切换剧集/线路后调用：使用最新地址重建播放器并继续全屏播放。 */
+    public void playSwitchedEpisode() {
+        restartPlaybackWithRebuild("正在加载…", false);
+    }
+
+    private void restartPlaybackWithRebuild(String tip, boolean fromStart) {
         String url = api.currentPlayUrl();
         if (TextUtils.isEmpty(url)) url = MobilePlayerShare.getCurrentUrl();
         HashMap<String, String> headers = api.currentHeaders();
@@ -930,6 +1049,7 @@ public final class MobilePlayOverlay {
         pendingRestartView = null;
         pendingRestartUrl = null;
         pendingRestartHeaders = null;
+        pendingRestartFromStart = fromStart;
         if (gestures != null) {
             gestures.detach();
             gestures = null;
@@ -952,7 +1072,7 @@ public final class MobilePlayOverlay {
         pendingRestartUrl = url;
         pendingRestartHeaders = headers;
         MobilePlayerShare.setCurrentMedia(url, headers);
-        showTipTimed("正在重新加载…", 2500L);
+        showTipTimed(TextUtils.isEmpty(tip) ? "正在重新加载…" : tip, 6000L);
         lastRestartAtMs = SystemClock.uptimeMillis();
         stallSinceMs = 0L;
         handler.postDelayed(delayedRestart, 90L);
@@ -962,10 +1082,33 @@ public final class MobilePlayOverlay {
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
+    /** 重播/片尾跳转在播放器重建后就绪时执行一次 pendingSeek。 */
+    private void applyPendingSeek() {
+        if (pendingSeekMs < 0L) return;
+        MyVideoView v = api.videoView();
+        if (v == null) {
+            pendingSeekMs = -1L;
+            return;
+        }
+        int state = v.getCurrentPlayState();
+        if (state == VideoView.STATE_PREPARED
+                || state == VideoView.STATE_PLAYING
+                || state == VideoView.STATE_PAUSED) {
+            long dur = v.getDuration();
+            long target = dur > 0L ? Math.min(pendingSeekMs, dur) : pendingSeekMs;
+            pendingSeekMs = -1L;
+            try {
+                v.seekTo(target);
+            } catch (Throwable ignored) {
+            }
+            MobilePlayProgressSync.clearSuppression();
+        }
+    }
+
     /** 看门狗：长时间无时长（PREPARING/BUFFERING 卡死）时自动重建播放器自愈。 */
     private void checkPlaybackStall() {
         MyVideoView v = api.videoView();
-        if (v == null || pendingRestartView != null) {
+        if (v == null || pendingRestartView != null || pendingSeekMs >= 0L) {
             stallSinceMs = 0L;
             return;
         }
@@ -992,6 +1135,77 @@ public final class MobilePlayOverlay {
         stallSinceMs = 0L;
         lastRestartAtMs = now;
         restartPlaybackWithRebuild();
+    }
+
+    /* ==================== 全屏内换集 / 播完续播 ==================== */
+
+    /** 全屏内切换剧集/线路：显示加载提示并刷新标题，等待新地址返回后重建播放。 */
+    public void onSwitchingEpisode() {
+        handler.removeCallbacks(delayedRestart);
+        pendingRestartView = null;
+        pendingRestartUrl = null;
+        pendingRestartHeaders = null;
+        pendingRestartFromStart = false;
+        pendingSeekMs = -1L;
+        stallSinceMs = 0L;
+        autoRebuildCount = 0;
+        controlsLocked = false;
+        setControlsVisible(true);
+        refreshTitle();
+        showTipTimed("正在加载…", 8000L);
+        updatePlayIcon();
+    }
+
+    /** 全屏播放完成：有下一集自动续播；最后一集提示并保留控制栏方便重播。 */
+    public void onPlaybackCompleted() {
+        if (pendingRestartView != null) return;
+        VodInfo vod = api.vodInfo();
+        boolean hasNext = false;
+        if (vod != null && vod.seriesMap != null && !TextUtils.isEmpty(vod.playFlag)) {
+            List<VodInfo.VodSeries> list = vod.seriesMap.get(vod.playFlag);
+            hasNext = list != null && vod.playIndex + 1 >= 0 && vod.playIndex + 1 < list.size();
+        }
+        if (hasNext) {
+            controlsLocked = false;
+            setControlsVisible(true);
+            showTipTimed("正在播放下一集…", 8000L);
+            shiftSeries(1);
+            return;
+        }
+        controlsLocked = false;
+        setControlsVisible(true);
+        updatePlayIcon();
+        updateProgress();
+        MobileUi.toast(activity, "播放结束");
+    }
+
+    public void onPlaybackError() {
+        hideTip();
+        updatePlayIcon();
+        controlsLocked = false;
+        setControlsVisible(true);
+        showTipTimed("播放失败，请点击刷新或切换线路", 5000L);
+    }
+
+    public void onPlaybackStarted() {
+        stallSinceMs = 0L;
+        autoRebuildCount = 0;
+        hideTip();
+        ensureHideScheduled();
+    }
+
+    public void onEpisodeNeedsParse() {
+        controlsLocked = false;
+        setControlsVisible(true);
+        showTipTimed("该线路需要解析，请在设置中点击「解析」", 6000L);
+    }
+
+    public void showParseTip() {
+        showTipTimed("正在解析播放地址…", 15000L);
+    }
+
+    public void hideParseTip() {
+        hideTip();
     }
 
     private void openExternalPlayer() {
@@ -1067,7 +1281,8 @@ public final class MobilePlayOverlay {
     /* ==================== 设置弹层 ==================== */
 
     private void showSettings() {
-        MobilePlayerSettingsSheet.showSide(activity, new MobilePlayerSettingsSheet.Listener() {
+        cancelHideControls();
+        AlertDialog dialog = MobilePlayerSettingsSheet.showSide(activity, new MobilePlayerSettingsSheet.Listener() {
             @Override
             public void onPlayerChanged(int option) {
                 api.applyPlayerOption(option);
@@ -1113,27 +1328,28 @@ public final class MobilePlayOverlay {
                         showTrackMenu();
                         break;
                     case MobilePlayerSettingsSheet.ACTION_PARSE:
-                    case MobilePlayerSettingsSheet.ACTION_QUALITY:
-                        showEpisodePicker();
+                        api.reparseCurrent();
                         break;
                     case MobilePlayerSettingsSheet.ACTION_CAST:
                         showCast();
-                        break;
-                    case MobilePlayerSettingsSheet.ACTION_EXTERNAL:
-                        openExternalPlayer();
-                        break;
-                    case MobilePlayerSettingsSheet.ACTION_PREV:
-                        shiftSeries(-1);
-                        break;
-                    case MobilePlayerSettingsSheet.ACTION_NEXT:
-                        shiftSeries(1);
                         break;
                     default:
                         break;
                 }
             }
         });
-        scheduleHideControls(CONTROLS_HIDE_DELAY);
+        if (dialog != null) {
+            dialogShowing = true;
+            dialog.setOnDismissListener(new DialogInterface.OnDismissListener() {
+                @Override
+                public void onDismiss(DialogInterface d) {
+                    dialogShowing = false;
+                    onPanelClosed();
+                }
+            });
+        } else {
+            dialogShowing = false;
+        }
     }
 
     private void showSpeedPicker() {
