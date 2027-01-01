@@ -107,7 +107,7 @@ public final class MobileDanmuMatcher {
 
             @Override
             public void onError(String message) {
-                tryCandidates(ctx, candidates, episode, callback, index + 1);
+                tryCandidates(ctx, candidates, episode, callback, displayer, index + 1);
             }
         });
     }
