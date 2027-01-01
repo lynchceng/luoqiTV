@@ -1032,6 +1032,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         }
         final MobileDoubleTapHelper helper = previewDoubleTapHelper;
         helper.cancelPending();
+        previewVideo.setClickable(true);
         previewVideo.setOnTouchListener(new View.OnTouchListener() {
             @Override
             public boolean onTouch(View v, MotionEvent ev) {
@@ -1464,6 +1465,11 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                 }
                 if (ivPreviewPoster != null) ivPreviewPoster.setVisibility(View.GONE);
             }
+
+            @Override
+            public void onRestored() {
+                if (!isFinishing() && !isDestroyed()) bindPreviewDoubleTap();
+            }
         };
         host.enter(previewContainer, previewVideo, danmuView, cb);
         rotation.enterFullscreen(true);
@@ -1698,6 +1704,27 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     }
 
     /* ==================== 播放器设置 ==================== */
+
+    @Override
+    public void applyPlayerOption(int option) {
+        MobilePlayerSettingsSheet.applyPlayerOption(option);
+        syncVodCfg();
+        updateActionPlayerLabel();
+        boolean wasStarted = previewStarted || previewAutoStart;
+        requestPreviewUrl(wasStarted);
+    }
+
+    @Override
+    public void syncPlayerCfg() {
+        syncVodCfg();
+        updateActionPlayerLabel();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (playOverlay != null) playOverlay.onActivityResult(requestCode, resultCode, data);
+    }
 
     @Override
     public void cyclePlayer() {

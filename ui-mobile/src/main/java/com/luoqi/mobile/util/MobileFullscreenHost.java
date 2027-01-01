@@ -4,13 +4,17 @@ import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.graphics.Rect;
 import android.os.Build;
+import android.view.DisplayCutout;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.AccelerateInterpolator;
 import android.widget.FrameLayout;
 
 import java.lang.ref.WeakReference;
+import java.util.WeakHashMap;
 
 /**
  * 手机端「单 Activity 内全屏」宿主：参考 CatTV 的做法，在同一个页面内把共享播放器
@@ -23,6 +27,8 @@ public final class MobileFullscreenHost {
         void onEntered(FrameLayout overlayRoot);
         /** 收起动画开始前调用，宿主可在此淡出全屏控制 UI。 */
         void onExitStart();
+        /** 播放器已归还预览容器后调用，宿主可在此恢复预览态手势。 */
+        void onRestored();
     }
 
     private static final long ENTER_DURATION_MS = 340L;
@@ -43,9 +49,13 @@ public final class MobileFullscreenHost {
     private ViewGroup.LayoutParams playerLp;
     private ViewGroup.LayoutParams danmuLp;
     private int originalSystemUi;
+    private int originalWindowFlags;
+    private int originalCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT;
     private View playerView;
     private View danmuView;
     private View previewAnchor;
+    private final WeakHashMap<View, int[]> originalPaddings = new WeakHashMap<View, int[]>();
+    private int[] safeInsets = new int[4];
 
     private Callback callback;
 
@@ -106,6 +116,71 @@ public final class MobileFullscreenHost {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    /**
+     * 刘海 / 水滴 / 挖孔安全区：全屏窗口延伸到屏幕边缘后，顶部栏与两侧按钮需要避开挖孔，
+     * 否则横屏时按钮会被刘海遮挡。传入 WindowInsets Listener 给出的实时边距。
+     */
+    public void applySafePadding(WindowInsets insets, View... views) {
+        applyPaddingInsets(cutoutInsetsFrom(insets), views);
+    }
+
+    /** 未拿到 WindowInsets 时，从 DecorView 读取当前挖孔安全区并应用到控制栏。 */
+    public void applySafePadding(View... views) {
+        WindowInsets insets = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Activity activity = activityRef.get();
+            if (activity != null) {
+                try {
+                    insets = activity.getWindow().getDecorView().getRootWindowInsets();
+                } catch (Throwable ignored) {
+                }
+            }
+            if (insets == null) {
+                try {
+                    insets = overlayRoot.getRootWindowInsets();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        applyPaddingInsets(cutoutInsetsFrom(insets), views);
+    }
+
+    public int[] getSafeInsets() {
+        return safeInsets.clone();
+    }
+
+    private static int[] cutoutInsetsFrom(WindowInsets insets) {
+        int[] out = new int[4];
+        if (insets == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return out;
+        try {
+            DisplayCutout cutout = insets.getDisplayCutout();
+            if (cutout != null) {
+                out[0] = Math.max(0, cutout.getSafeInsetLeft());
+                out[1] = Math.max(0, cutout.getSafeInsetTop());
+                out[2] = Math.max(0, cutout.getSafeInsetRight());
+                out[3] = Math.max(0, cutout.getSafeInsetBottom());
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private void applyPaddingInsets(int[] insets, View... views) {
+        safeInsets = insets;
+        if (views == null) return;
+        for (View view : views) {
+            if (view == null) continue;
+            int[] base = originalPaddings.get(view);
+            if (base == null) {
+                base = new int[]{view.getPaddingLeft(), view.getPaddingTop(),
+                        view.getPaddingRight(), view.getPaddingBottom()};
+                originalPaddings.put(view, base);
+            }
+            view.setPadding(base[0] + insets[0], base[1] + insets[1],
+                    base[2] + insets[2], base[3] + insets[3]);
+        }
+    }
+
     /** 展开动画结束后，把共享播放器与弹幕并入全屏布局的 player_container，保持原有层级。 */
     public void attachPlayerTo(ViewGroup container) {
         if (container == null) return;
@@ -149,6 +224,17 @@ public final class MobileFullscreenHost {
         this.playerLp = player.getLayoutParams();
         this.danmuLp = danmu == null ? null : danmu.getLayoutParams();
         this.originalSystemUi = activity.getWindow().getDecorView().getSystemUiVisibility();
+        this.originalWindowFlags = activity.getWindow().getFlags();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                this.originalCutoutMode = activity.getWindow().getAttributes().layoutInDisplayCutoutMode;
+            } catch (Throwable ignored) {
+            }
+        }
+        // 预览态的点击/双击手势不能带进全屏，否则会拦截全屏控制栏的单击显隐；
+        // 退出全屏后由宿主回调恢复预览态手势。
+        player.setClickable(false);
+        player.setOnTouchListener(null);
 
         Rect start = screenRect(anchor);
         int screenW = Math.max(1, activity.getResources().getDisplayMetrics().widthPixels);
@@ -157,6 +243,8 @@ public final class MobileFullscreenHost {
         Rect end = new Rect(0, 0, screenW, screenH);
 
         overlayRoot.setVisibility(View.VISIBLE);
+        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        MobileUi.applyFullscreenCutout(activity);
         hideSystemUi(activity);
         moveIntoStage(player, danmu, start);
         transitioning = true;
@@ -240,6 +328,7 @@ public final class MobileFullscreenHost {
         restoreSystemUi(activity);
         fullscreen = false;
         transitioning = false;
+        if (callback != null) callback.onRestored();
         if (afterExit != null) afterExit.run();
     }
 
@@ -260,6 +349,7 @@ public final class MobileFullscreenHost {
             }
         }
         overlayRoot.removeAllViews();
+        if (activity != null) restoreSystemUi(activity);
         fullscreen = false;
         transitioning = false;
         callback = null;
@@ -350,6 +440,20 @@ public final class MobileFullscreenHost {
     }
 
     private void restoreSystemUi(Activity activity) {
-        activity.getWindow().getDecorView().setSystemUiVisibility(originalSystemUi);
+        try {
+            activity.getWindow().getDecorView().setSystemUiVisibility(originalSystemUi);
+            activity.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            if ((originalWindowFlags & WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN) != 0) {
+                activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                WindowManager.LayoutParams lp = activity.getWindow().getAttributes();
+                lp.layoutInDisplayCutoutMode = originalCutoutMode;
+                activity.getWindow().setAttributes(lp);
+            }
+        } catch (Throwable ignored) {
+        }
+        MobileUi.resetWindowTransform(activity);
+        originalPaddings.clear();
     }
 }

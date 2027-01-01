@@ -1,35 +1,39 @@
 package com.luoqi.mobile.util;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.text.TextUtils;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import com.github.tvbox.osc.bean.Subtitle;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.player.MyVideoView;
 import com.github.tvbox.osc.util.DanmuHelper;
 import com.github.tvbox.osc.util.HawkConfig;
+import com.github.tvbox.osc.util.PlayerHelper;
 import com.luoqi.mobile.R;
 import com.orhanobut.hawk.Hawk;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 
 import master.flame.danmaku.ui.widget.DanmakuView;
+import xyz.doikki.videoplayer.player.AbstractPlayer;
 
 /**
  * 点播单 Activity 内全屏控制层：复用 activity_mobile_play.xml 与手机端已有弹层组件，
  * 由 MobileFullscreenHost 在同一 Activity 内展示，不启动独立全屏 Activity。
- * 仅用于 ui-mobile。
+ * 手势、定时关闭、音轨、字幕、清晰度、投屏等能力对齐原 MobilePlayActivity。仅用于 ui-mobile。
  */
 public final class MobilePlayOverlay {
     public interface Host {
@@ -44,18 +48,22 @@ public final class MobilePlayOverlay {
         void selectSeries(int position);
         void switchFlag(int position);
         void cyclePlayer();
+        void applyPlayerOption(int option);
+        void syncPlayerCfg();
         void showDanmuOptions();
         void onExitFullscreen();
     }
 
     private static final long CONTROLS_HIDE_DELAY = 3500L;
     private static final long TICK_INTERVAL = 250L;
+    private static final int REQUEST_PICK_SUBTITLE = 2001;
 
     private final Activity activity;
     private final MobileFullscreenHost host;
     private final Host api;
     private final View root;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private MobilePlayerGestures gestures;
 
     private View playerTop;
     private View playerBottomBar;
@@ -69,17 +77,23 @@ public final class MobilePlayOverlay {
     private ImageView ivDanmu;
     private ImageView ivLock;
     private ImageView ivFullscreen;
+    private ImageView ivPlayerTimer;
+    private ImageView ivPlayerAudio;
     private TextView tvTitle;
     private TextView tvCurTime;
     private TextView tvTotalTime;
     private TextView tvClock;
     private TextView tvResolution;
+    private TextView tvPlayerTimer;
+    private TextView tvGestureTip;
+    private TextView tvTip;
     private SeekBar sbProgress;
     private View panelScrim;
 
     private boolean controlsVisible = true;
     private boolean controlsLocked = false;
     private boolean seeking = false;
+    private long sleepRemainMs = 0L;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -95,6 +109,29 @@ public final class MobilePlayOverlay {
             if (controlsVisible && !controlsLocked) setControlsVisible(false);
         }
     };
+    private final Runnable sleepTicker = new Runnable() {
+        @Override
+        public void run() {
+            sleepRemainMs -= 1000L;
+            if (sleepRemainMs <= 0L) {
+                sleepRemainMs = 0L;
+                updateSleepTimerText();
+                MyVideoView v = api.videoView();
+                if (v != null && v.isPlaying()) v.pause();
+                updatePlayIcon();
+                MobileUi.toast(activity, "定时关闭已到，已暂停播放");
+                return;
+            }
+            updateSleepTimerText();
+            handler.postDelayed(this, 1000L);
+        }
+    };
+    private final Runnable hideTipRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (tvTip != null) tvTip.setVisibility(View.GONE);
+        }
+    };
 
     public MobilePlayOverlay(Activity activity, MobileFullscreenHost host, Host api) {
         this.activity = activity;
@@ -108,6 +145,16 @@ public final class MobilePlayOverlay {
         applyControlsVisibility();
         updateDanmuIcon();
         refreshTitle();
+        applyCutoutSafeArea(null);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT_WATCH) {
+            root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override
+                public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
+                    applyCutoutSafeArea(insets);
+                    return insets;
+                }
+            });
+        }
         handler.post(tick);
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
@@ -122,6 +169,38 @@ public final class MobilePlayOverlay {
                     MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0)));
         } catch (Throwable ignored) {
         }
+        gestures = new MobilePlayerGestures(activity, api.videoView(), tvGestureTip, true,
+                new MobilePlayerGestures.Listener() {
+                    @Override
+                    public void onSingleTap() {
+                        setControlsVisible(!controlsVisible);
+                    }
+
+                    @Override
+                    public void onDoubleTap() {
+                        if (controlsLocked) return;
+                        api.togglePlay();
+                        updatePlayIcon();
+                        scheduleHideControls(CONTROLS_HIDE_DELAY);
+                    }
+
+                    @Override
+                    public boolean blocked() {
+                        return controlsLocked;
+                    }
+
+                    @Override
+                    public long durationMs() {
+                        return 0L;
+                    }
+
+                    @Override
+                    public void onSeekFinished(long targetMs) {
+                        MobilePlayProgressSync.clearSuppression();
+                    }
+                });
+        gestures.attach();
+        applyCutoutSafeArea(null);
         updateProgress();
         updateDanmuIcon();
     }
@@ -129,7 +208,43 @@ public final class MobilePlayOverlay {
     public void destroy() {
         handler.removeCallbacks(tick);
         handler.removeCallbacks(hideControls);
+        handler.removeCallbacks(sleepTicker);
+        handler.removeCallbacks(hideTipRunnable);
+        if (gestures != null) {
+            gestures.detach();
+            gestures = null;
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.KITKAT_WATCH) {
+            root.setOnApplyWindowInsetsListener(null);
+        }
         root.setOnClickListener(null);
+    }
+
+    /** 供宿主 Activity 转发本地字幕文件选择结果。 */
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode != REQUEST_PICK_SUBTITLE || resultCode != Activity.RESULT_OK
+                || data == null || data.getData() == null) return;
+        String path = MobileSubtitleHelper.copyUriToCache(activity, data.getData());
+        if (TextUtils.isEmpty(path)) {
+            MobileUi.toast(activity, "字幕导入失败");
+            return;
+        }
+        MobileSubtitleHelper.load(path, subtitleCacheKey(), subtitleView(),
+                new MobileSubtitleHelper.Callback<String>() {
+                    @Override
+                    public void onResult(String value) {
+                        MobileUi.toast(activity,
+                                TextUtils.isEmpty(value) ? "字幕加载失败" : "字幕已加载");
+                    }
+                });
+    }
+
+    private void applyCutoutSafeArea(WindowInsets insets) {
+        if (insets == null) {
+            host.applySafePadding(playerTop, playerSideLeft, playerSideRight, playerBottomBar);
+        } else {
+            host.applySafePadding(insets, playerTop, playerSideLeft, playerSideRight, playerBottomBar);
+        }
     }
 
     private void bindViews() {
@@ -145,18 +260,25 @@ public final class MobilePlayOverlay {
         ivDanmu = find(R.id.iv_player_danmu);
         ivLock = find(R.id.iv_player_lock);
         ivFullscreen = find(R.id.iv_fullscreen);
+        ivPlayerTimer = find(R.id.iv_player_timer);
+        ivPlayerAudio = find(R.id.iv_player_audio);
         tvTitle = find(R.id.tv_player_title);
         tvCurTime = find(R.id.tv_cur_time);
         tvTotalTime = find(R.id.tv_total_time);
         tvClock = find(R.id.tv_player_clock);
         tvResolution = find(R.id.tv_player_resolution);
+        tvPlayerTimer = find(R.id.tv_player_timer);
+        tvGestureTip = find(R.id.tv_gesture_tip);
+        tvTip = find(R.id.tv_player_tip);
         sbProgress = find(R.id.sb_progress);
         panelScrim = find(R.id.panel_scrim);
         root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         ViewGroup playerContainer = find(R.id.player_container);
         if (playerContainer != null) playerContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         MobilePlayerAnim.attachPressScale(ivPlayPause, ivBottomPlay, ivDanmu, ivLock,
-                ivFullscreen, find(R.id.iv_player_cast), find(R.id.iv_player_scale));
+                ivFullscreen, ivPlayerTimer, ivPlayerAudio, find(R.id.iv_player_cast),
+                find(R.id.iv_player_scale));
+        updateSleepTimerText();
     }
 
     private <T extends View> T find(int id) {
@@ -164,12 +286,8 @@ public final class MobilePlayOverlay {
     }
 
     private void bindActions() {
-        root.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                toggleControls();
-            }
-        });
+        // 单击显隐 / 双击播放 / 长按三倍速 / 滑动进度与亮度音量统一由 MobilePlayerGestures 接管，
+        // 直接绑定在共享播放器上，避免预览态监听或父容器点击拦截导致控制栏无法唤出。
         if (ivPlayPause != null) ivPlayPause.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -223,10 +341,48 @@ public final class MobilePlayOverlay {
                 scheduleHideControls(CONTROLS_HIDE_DELAY);
             }
         });
+        bindClick(R.id.btn_refresh, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                restartPlayback();
+            }
+        });
+        bindClick(R.id.btn_replay, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                seekRelative(0L, true);
+            }
+        });
+        bindClick(R.id.btn_intro, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                seekRelative(0L, true);
+            }
+        });
+        bindClick(R.id.btn_outro, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                MyVideoView vv = api.videoView();
+                long dur = vv == null ? 0L : Math.max(0L, vv.getDuration());
+                seekRelative(Math.max(0L, dur - 120000L), true);
+            }
+        });
         bindClick(R.id.btn_subtitle, new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                searchSubtitle();
+                showSubtitleMenu();
+            }
+        });
+        bindClick(R.id.iv_player_timer, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showSleepTimerMenu();
+            }
+        });
+        bindClick(R.id.iv_player_audio, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showTrackMenu();
             }
         });
         bindClick(R.id.iv_player_scale, new View.OnClickListener() {
@@ -278,6 +434,12 @@ public final class MobilePlayOverlay {
                 exitFullscreen();
             }
         });
+        if (panelScrim != null) panelScrim.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                scheduleHideControls(CONTROLS_HIDE_DELAY);
+            }
+        });
         if (sbProgress != null) {
             sbProgress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override
@@ -303,43 +465,17 @@ public final class MobilePlayOverlay {
                     if (v != null && v.getDuration() > 0) {
                         long target = (long) (v.getDuration() * (seekBar.getProgress() / 1000f));
                         v.seekTo(target);
+                        MobilePlayProgressSync.clearSuppression();
                     }
+                    scheduleHideControls(CONTROLS_HIDE_DELAY);
                 }
             });
         }
-        bindDoubleTapGesture();
     }
 
     private void bindClick(int id, View.OnClickListener listener) {
         View v = find(id);
         if (v != null) v.setOnClickListener(listener);
-    }
-
-    private void bindDoubleTapGesture() {
-        final View surface = find(R.id.player_container);
-        if (surface == null) return;
-        final long[] lastTap = new long[1];
-        surface.setOnTouchListener(new View.OnTouchListener() {
-            @Override
-            public boolean onTouch(View v, MotionEvent event) {
-                if (event.getAction() == MotionEvent.ACTION_UP) {
-                    long now = SystemClock.uptimeMillis();
-                    if (now - lastTap[0] < 300L) {
-                        lastTap[0] = 0L;
-                        api.togglePlay();
-                        updatePlayIcon();
-                        setControlsVisible(!controlsVisible);
-                        return true;
-                    }
-                    lastTap[0] = now;
-                }
-                return false;
-            }
-        });
-    }
-
-    private void toggleControls() {
-        setControlsVisible(!controlsVisible);
     }
 
     private void setControlsVisible(boolean visible) {
@@ -416,14 +552,14 @@ public final class MobilePlayOverlay {
         }
         if (tvResolution != null) tvResolution.setText("");
         if (tvClock != null) {
-            tvClock.setText(new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+            tvClock.setText(new java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
                     .format(new java.util.Date()));
         }
     }
 
     private void updateClock() {
         if (tvClock != null) {
-            tvClock.setText(new java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+            tvClock.setText(new java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
                     .format(new java.util.Date()));
         }
     }
@@ -441,6 +577,70 @@ public final class MobilePlayOverlay {
         updatePlayIcon();
         updateDanmuIcon();
     }
+
+    /* ==================== 定时关闭 ==================== */
+
+    private void showSleepTimerMenu() {
+        List<String> options = new ArrayList<String>();
+        options.add("关闭定时");
+        options.add("15 分钟");
+        options.add("30 分钟");
+        options.add("60 分钟");
+        options.add("90 分钟");
+        MobileUi.singleChoice(activity, "定时关闭", options, sleepOptionIndex(),
+                new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        int minutes;
+                        switch (which) {
+                            case 1: minutes = 15; break;
+                            case 2: minutes = 30; break;
+                            case 3: minutes = 60; break;
+                            case 4: minutes = 90; break;
+                            default: minutes = 0; break;
+                        }
+                        setSleepTimer(minutes * 60L * 1000L);
+                        MobileUi.toast(activity, minutes <= 0 ? "已关闭定时"
+                                : ("将在 " + minutes + " 分钟后暂停播放"));
+                    }
+                });
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+    }
+
+    private int sleepOptionIndex() {
+        long minutes = sleepRemainMs / 60000L;
+        if (minutes <= 0) return 0;
+        if (minutes <= 15) return 1;
+        if (minutes <= 30) return 2;
+        if (minutes <= 60) return 3;
+        return 4;
+    }
+
+    private void setSleepTimer(long ms) {
+        handler.removeCallbacks(sleepTicker);
+        sleepRemainMs = Math.max(0L, ms);
+        updateSleepTimerText();
+        if (sleepRemainMs > 0L) handler.postDelayed(sleepTicker, 1000L);
+    }
+
+    private void updateSleepTimerText() {
+        if (tvPlayerTimer == null) return;
+        if (sleepRemainMs <= 0L) {
+            tvPlayerTimer.setText("00:00");
+            return;
+        }
+        long totalSec = (sleepRemainMs + 999L) / 1000L;
+        long h = totalSec / 3600L;
+        long m = (totalSec % 3600L) / 60L;
+        long s = totalSec % 60L;
+        if (h > 0) {
+            tvPlayerTimer.setText(String.format(Locale.getDefault(), "%d:%02d:%02d", h, m, s));
+        } else {
+            tvPlayerTimer.setText(String.format(Locale.getDefault(), "%02d:%02d", m, s));
+        }
+    }
+
+    /* ==================== 选集 / 清晰度 / 播放控制 ==================== */
 
     private void shiftSeries(int delta) {
         VodInfo vod = api.vodInfo();
@@ -485,6 +685,7 @@ public final class MobilePlayOverlay {
                 showEpisodeList();
             }
         });
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     private void showEpisodeList() {
@@ -494,25 +695,126 @@ public final class MobilePlayOverlay {
         if (list == null || list.isEmpty()) return;
         List<String> labels = new ArrayList<String>();
         for (VodInfo.VodSeries s : list) labels.add(s.name);
-        MobileUi.singleChoice(activity, "选择剧集", labels, Math.max(0, vod.playIndex), new MobileUi.OnChoice() {
+        MobileUi.singleChoice(activity, "选择剧集", labels, Math.max(0, vod.playIndex),
+                new MobileUi.OnChoice() {
+                    @Override
+                    public void onChoice(int which) {
+                        if (which >= 0 && which < list.size()) api.selectSeries(which);
+                    }
+                });
+    }
+
+    private void seekRelative(long positionMs, boolean resume) {
+        MyVideoView v = api.videoView();
+        if (v == null || positionMs < 0L) return;
+        v.seekTo(positionMs);
+        if (resume) v.start();
+        MobilePlayProgressSync.clearSuppression();
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+    }
+
+    private void restartPlayback() {
+        MyVideoView v = api.videoView();
+        String url = api.currentPlayUrl();
+        if (v == null || TextUtils.isEmpty(url)) {
+            MobileUi.toast(activity, "暂无可刷新的播放地址");
+            return;
+        }
+        try {
+            v.release();
+            v.setUrl(url, api.currentHeaders());
+            v.start();
+            MobileUi.toast(activity, "正在重新加载");
+        } catch (Throwable ignored) {
+            MobileUi.toast(activity, "刷新失败");
+        }
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+    }
+
+    private void openExternalPlayer() {
+        String url = api.currentPlayUrl();
+        if (TextUtils.isEmpty(url)) {
+            MobileUi.toast(activity, "当前没有播放地址");
+            return;
+        }
+        try {
+            VodInfo vod = api.vodInfo();
+            boolean ok = PlayerHelper.runExternalPlayer(MobilePrefs.getInt(HawkConfig.PLAY_TYPE, 2),
+                    activity, url, vod == null ? "" : vod.name, "", api.currentHeaders(),
+                    api.videoView() == null ? 0L : api.videoView().getCurrentPosition());
+            if (!ok) MobileUi.toast(activity, "未安装对应的外部播放器");
+        } catch (Throwable ignored) {
+            MobileUi.toast(activity, "无法调用外部播放器");
+        }
+    }
+
+    /* ==================== 音轨 ==================== */
+
+    private void showTrackMenu() {
+        MyVideoView v = api.videoView();
+        if (v == null) return;
+        final AbstractPlayer player = v.getMediaPlayer();
+        if (player == null) {
+            MobileUi.toast(activity, "播放器尚未就绪");
+            return;
+        }
+        final com.github.tvbox.osc.player.TrackInfo info;
+        if (player instanceof com.github.tvbox.osc.player.IjkMediaPlayer) {
+            info = ((com.github.tvbox.osc.player.IjkMediaPlayer) player).getTrackInfo();
+        } else if (player instanceof com.github.tvbox.osc.player.ExoPlayer) {
+            info = ((com.github.tvbox.osc.player.ExoPlayer) player).getTrackInfo();
+        } else {
+            info = null;
+        }
+        if (info == null || info.getAudio() == null || info.getAudio().isEmpty()) {
+            MobileUi.toast(activity, "当前视频没有可切换的音轨");
+            return;
+        }
+        final List<com.github.tvbox.osc.player.TrackInfoBean> audios = info.getAudio();
+        List<String> names = new ArrayList<String>();
+        int checked = 0;
+        for (int i = 0; i < audios.size(); i++) {
+            com.github.tvbox.osc.player.TrackInfoBean bean = audios.get(i);
+            String label = TextUtils.isEmpty(bean.name) ? ("音轨 " + (i + 1)) : bean.name;
+            if (!TextUtils.isEmpty(bean.language)) label += " (" + bean.language + ")";
+            names.add(label);
+            if (bean.selected) checked = i;
+        }
+        final String cacheKey = subtitleCacheKey();
+        MobileUi.singleChoice(activity, "选择音轨", names, checked, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
-                if (which >= 0 && which < list.size()) api.selectSeries(which);
+                if (which < 0 || which >= audios.size()) return;
+                try {
+                    com.github.tvbox.osc.player.TrackInfoBean bean = audios.get(which);
+                    if (player instanceof com.github.tvbox.osc.player.IjkMediaPlayer) {
+                        ((com.github.tvbox.osc.player.IjkMediaPlayer) player).setTrack(bean.trackId, cacheKey);
+                    } else if (player instanceof com.github.tvbox.osc.player.ExoPlayer) {
+                        ((com.github.tvbox.osc.player.ExoPlayer) player).setTrack(bean, cacheKey);
+                    }
+                    MobileUi.toast(activity, "音轨已切换");
+                } catch (Throwable ignored) {
+                    MobileUi.toast(activity, "音轨切换失败");
+                }
             }
         });
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
+
+    /* ==================== 设置弹层 ==================== */
 
     private void showSettings() {
         MobilePlayerSettingsSheet.showSide(activity, new MobilePlayerSettingsSheet.Listener() {
             @Override
             public void onPlayerChanged(int option) {
-                api.cyclePlayer();
+                api.applyPlayerOption(option);
             }
 
             @Override
             public void onScaleChanged(int scale) {
                 MyVideoView v = api.videoView();
                 if (v != null) v.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(scale));
+                api.syncPlayerCfg();
             }
 
             @Override
@@ -524,27 +826,44 @@ public final class MobilePlayOverlay {
             @Override
             public void onAction(int action) {
                 switch (action) {
+                    case MobilePlayerSettingsSheet.ACTION_INTRO:
+                        seekRelative(0L, true);
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_OUTRO:
+                        MyVideoView v = api.videoView();
+                        long dur = v == null ? 0L : Math.max(0L, v.getDuration());
+                        seekRelative(Math.max(0L, dur - 120000L), true);
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_REPLAY:
+                        seekRelative(0L, true);
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_REFRESH:
+                        restartPlayback();
+                        break;
                     case MobilePlayerSettingsSheet.ACTION_DANMU:
                         api.showDanmuOptions();
                         break;
+                    case MobilePlayerSettingsSheet.ACTION_SUBTITLE:
+                        showSubtitleMenu();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_TRACK:
+                        showTrackMenu();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_PARSE:
+                    case MobilePlayerSettingsSheet.ACTION_QUALITY:
+                        showEpisodePicker();
+                        break;
                     case MobilePlayerSettingsSheet.ACTION_CAST:
                         showCast();
+                        break;
+                    case MobilePlayerSettingsSheet.ACTION_EXTERNAL:
+                        openExternalPlayer();
                         break;
                     case MobilePlayerSettingsSheet.ACTION_PREV:
                         shiftSeries(-1);
                         break;
                     case MobilePlayerSettingsSheet.ACTION_NEXT:
                         shiftSeries(1);
-                        break;
-                    case MobilePlayerSettingsSheet.ACTION_REFRESH:
-                        MyVideoView v = api.videoView();
-                        if (v != null && !TextUtils.isEmpty(api.currentPlayUrl())) {
-                            v.setUrl(api.currentPlayUrl(), api.currentHeaders());
-                        }
-                        break;
-                    case MobilePlayerSettingsSheet.ACTION_REPLAY:
-                        MyVideoView vr = api.videoView();
-                        if (vr != null) vr.seekTo(0L);
                         break;
                     default:
                         break;
@@ -569,23 +888,27 @@ public final class MobilePlayOverlay {
             public void onChoice(int which) {
                 if (which >= 0 && which < values.length && api.videoView() != null) {
                     api.videoView().setSpeed(values[which]);
+                    MobilePlayerSettingsSheet.setSpeed(values[which]);
                 }
             }
         });
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     private void showScalePicker() {
         final String[] labels = {"默认", "16:9", "4:3", "填充", "裁剪"};
         int saved = MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0);
-        MobileUi.singleChoice(activity, "画面比例", java.util.Arrays.asList(labels),
+        MobileUi.singleChoice(activity, "画面比例", Arrays.asList(labels),
                 Math.max(0, Math.min(labels.length - 1, saved)), new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
                         Hawk.put(HawkConfig.PLAY_SCALE, which);
                         MyVideoView v = api.videoView();
                         if (v != null) v.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(which));
+                        api.syncPlayerCfg();
                     }
                 });
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     private void showCast() {
@@ -600,6 +923,69 @@ public final class MobilePlayOverlay {
                         if (vv != null && positionMs > 0) vv.seekTo(positionMs);
                     }
                 });
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+    }
+
+    /* ==================== 字幕 ==================== */
+
+    private String subtitleCacheKey() {
+        VodInfo vod = api.vodInfo();
+        return api.sourceKey() + "_" + (vod == null ? "" : vod.id);
+    }
+
+    private com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView subtitleView() {
+        View v = root.findViewById(R.id.subtitle_view);
+        return v instanceof com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView
+                ? (com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView) v : null;
+    }
+
+    private void showSubtitleMenu() {
+        List<String> options = new ArrayList<String>();
+        options.add("搜索在线字幕");
+        options.add("导入本地字幕");
+        options.add("关闭字幕");
+        MobileUi.singleChoice(activity, "字幕设置", options, 0, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                if (which == 0) searchSubtitle();
+                else if (which == 1) pickLocalSubtitle();
+                else closeSubtitle();
+            }
+        });
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+    }
+
+    private void pickLocalSubtitle() {
+        try {
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("*/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            activity.startActivityForResult(intent, REQUEST_PICK_SUBTITLE);
+        } catch (Throwable ignored) {
+            MobileUi.toast(activity, "无法打开系统文件选择器");
+        }
+    }
+
+    private void closeSubtitle() {
+        com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView view = subtitleView();
+        if (view == null) return;
+        view.setVisibility(View.GONE);
+        view.reset();
+        view.clearSubtitleCache();
+        MobileUi.toast(activity, "字幕已关闭");
+    }
+
+    private void showTipTimed(String text, long delayMillis) {
+        if (tvTip == null) return;
+        tvTip.setText(text);
+        tvTip.setVisibility(View.VISIBLE);
+        handler.removeCallbacks(hideTipRunnable);
+        handler.postDelayed(hideTipRunnable, delayMillis);
+    }
+
+    private void hideTip() {
+        handler.removeCallbacks(hideTipRunnable);
+        if (tvTip != null) tvTip.setVisibility(View.GONE);
     }
 
     private void searchSubtitle() {
@@ -608,16 +994,17 @@ public final class MobilePlayOverlay {
             MobileUi.toast(activity, "暂无片名，无法搜索字幕");
             return;
         }
-        MobileUi.toast(activity, "正在搜索字幕…");
-        MobileSubtitleHelper.search(vod.name, new MobileSubtitleHelper.Callback<List<com.github.tvbox.osc.bean.Subtitle>>() {
+        showTipTimed("正在搜索字幕…", 15000L);
+        MobileSubtitleHelper.search(vod.name, new MobileSubtitleHelper.Callback<List<Subtitle>>() {
             @Override
-            public void onResult(final List<com.github.tvbox.osc.bean.Subtitle> result) {
+            public void onResult(final List<Subtitle> result) {
+                hideTip();
                 if (result == null || result.isEmpty()) {
                     MobileUi.toast(activity, "未找到匹配字幕");
                     return;
                 }
                 List<String> names = new ArrayList<String>();
-                for (com.github.tvbox.osc.bean.Subtitle s : result) names.add(s.getName());
+                for (Subtitle s : result) names.add(s.getName());
                 MobileUi.singleChoice(activity, "选择字幕", names, 0, new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
@@ -628,10 +1015,10 @@ public final class MobilePlayOverlay {
         });
     }
 
-    private void loadSubtitleItem(final com.github.tvbox.osc.bean.Subtitle subtitle) {
-        MobileSubtitleHelper.listFiles(subtitle, new MobileSubtitleHelper.Callback<List<com.github.tvbox.osc.bean.Subtitle>>() {
+    private void loadSubtitleItem(final Subtitle subtitle) {
+        MobileSubtitleHelper.listFiles(subtitle, new MobileSubtitleHelper.Callback<List<Subtitle>>() {
             @Override
-            public void onResult(final List<com.github.tvbox.osc.bean.Subtitle> files) {
+            public void onResult(final List<Subtitle> files) {
                 if (files == null || files.isEmpty()) {
                     MobileUi.toast(activity, "该字幕无可用文件");
                     return;
@@ -641,7 +1028,7 @@ public final class MobilePlayOverlay {
                     return;
                 }
                 List<String> names = new ArrayList<String>();
-                for (com.github.tvbox.osc.bean.Subtitle f : files) names.add(f.getName());
+                for (Subtitle f : files) names.add(f.getName());
                 MobileUi.singleChoice(activity, "选择字幕文件", names, 0, new MobileUi.OnChoice() {
                     @Override
                     public void onChoice(int which) {
@@ -652,8 +1039,7 @@ public final class MobilePlayOverlay {
         });
     }
 
-    private void resolveAndLoad(final com.github.tvbox.osc.bean.Subtitle subtitle) {
-        final String cacheKey = api.sourceKey() + "_" + (api.vodInfo() == null ? "" : api.vodInfo().id);
+    private void resolveAndLoad(final Subtitle subtitle) {
         MobileSubtitleHelper.resolveUrl(subtitle, new MobileSubtitleHelper.Callback<String>() {
             @Override
             public void onResult(String url) {
@@ -661,10 +1047,7 @@ public final class MobilePlayOverlay {
                     MobileUi.toast(activity, "字幕地址解析失败");
                     return;
                 }
-                View subtitleView = root.findViewById(R.id.subtitle_view);
-                MobileSubtitleHelper.load(url, cacheKey,
-                        subtitleView instanceof com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView
-                                ? (com.github.tvbox.osc.subtitle.widget.SimpleSubtitleView) subtitleView : null,
+                MobileSubtitleHelper.load(url, subtitleCacheKey(), subtitleView(),
                         new MobileSubtitleHelper.Callback<String>() {
                             @Override
                             public void onResult(String path) {

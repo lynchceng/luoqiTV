@@ -371,6 +371,11 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
                     liveOverlay = null;
                 }
             }
+
+            @Override
+            public void onRestored() {
+                // 直播预览不绑定画面手势，退出全屏后保持无触摸监听即可
+            }
         };
         host.enter(livePlayerContainer, previewVideo, null, cb);
         rotation.enterFullscreen(true);
