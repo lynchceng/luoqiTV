@@ -126,6 +126,23 @@ public final class MobileFullscreenHost {
 
     /** 未拿到 WindowInsets 时，从 DecorView 读取当前挖孔安全区并应用到控制栏。 */
     public void applySafePadding(View... views) {
+        applyPaddingInsets(cutoutInsetsFrom(currentRootInsets()), views);
+    }
+
+    /**
+     * 仅应用上下安全边距：横屏挖孔通常位于屏幕左右边缘中部，
+     * 底部进度/功能栏不与挖孔重叠，若叠加左右边距会导致整条底栏明显偏离左侧。
+     */
+    public void applySafePaddingVertical(WindowInsets insets, View... views) {
+        int[] all = cutoutInsetsFrom(insets);
+        applyPaddingInsets(new int[]{0, all[1], 0, all[3]}, views);
+    }
+
+    public void applySafePaddingVertical(View... views) {
+        applySafePaddingVertical(currentRootInsets(), views);
+    }
+
+    private WindowInsets currentRootInsets() {
         WindowInsets insets = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Activity activity = activityRef.get();
@@ -142,7 +159,7 @@ public final class MobileFullscreenHost {
                 }
             }
         }
-        applyPaddingInsets(cutoutInsetsFrom(insets), views);
+        return insets;
     }
 
     public int[] getSafeInsets() {

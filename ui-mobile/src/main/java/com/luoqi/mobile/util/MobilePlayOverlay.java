@@ -12,6 +12,9 @@ import android.widget.ImageView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
 import com.github.tvbox.osc.bean.Subtitle;
 import com.github.tvbox.osc.bean.VodInfo;
 import com.github.tvbox.osc.player.MyVideoView;
@@ -19,6 +22,8 @@ import com.github.tvbox.osc.util.DanmuHelper;
 import com.github.tvbox.osc.util.HawkConfig;
 import com.github.tvbox.osc.util.PlayerHelper;
 import com.luoqi.mobile.R;
+import com.luoqi.mobile.adapter.ChipAdapter;
+import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.orhanobut.hawk.Hawk;
 
 import java.util.ArrayList;
@@ -88,12 +93,47 @@ public final class MobilePlayOverlay {
     private TextView tvPlayerTimer;
     private TextView tvGestureTip;
     private TextView tvTip;
+    private TextView tvBtnPlayer;
     private SeekBar sbProgress;
+
+    private View panelEpisodes;
+    private View panelScrim;
+    private RecyclerView rvFlags;
+    private RecyclerView rvSeries;
+    private ChipAdapter flagAdapter;
+    private SeriesAdapter seriesAdapter;
+    private String lastDrawerFlag = "";
+    private int lastDrawerIndex = -1;
 
     private boolean controlsVisible = true;
     private boolean controlsLocked = false;
     private boolean seeking = false;
+    private boolean episodesShowing = false;
     private long sleepRemainMs = 0L;
+
+    /** 刷新/切换内核时先释放旧解码器与 Surface，延迟一拍再 setUrl/start，避免有声无画或长时间黑屏。 */
+    private MyVideoView pendingRestartView;
+    private String pendingRestartUrl;
+    private HashMap<String, String> pendingRestartHeaders;
+    private final Runnable delayedRestart = new Runnable() {
+        @Override
+        public void run() {
+            MyVideoView v = pendingRestartView;
+            String url = pendingRestartUrl;
+            HashMap<String, String> headers = pendingRestartHeaders;
+            pendingRestartView = null;
+            pendingRestartUrl = null;
+            pendingRestartHeaders = null;
+            if (v == null || api.videoView() != v || TextUtils.isEmpty(url)) return;
+            try {
+                if (headers != null && !headers.isEmpty()) v.setUrl(url, headers);
+                else v.setUrl(url);
+                v.start();
+            } catch (Throwable ignored) {
+                MobileUi.toast(activity, "刷新失败");
+            }
+        }
+    };
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -148,6 +188,18 @@ public final class MobilePlayOverlay {
                 scheduleHideControls(CONTROLS_HIDE_DELAY);
             }
         });
+        initEpisodeDrawer();
+        panelScrim = find(R.id.panel_scrim);
+        if (panelScrim != null) {
+            // 统一关闭右侧功能抽屉与选集抽屉（选集抽屉自带的遮罩复用同一个 panel_scrim）
+            panelScrim.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    if (sideMenu != null) sideMenu.hide();
+                    hideEpisodeDrawer();
+                }
+            });
+        }
         applyControlsVisibility();
         updateDanmuIcon();
         refreshTitle();
@@ -212,10 +264,15 @@ public final class MobilePlayOverlay {
     }
 
     public void destroy() {
+        hideEpisodeDrawer();
         if (sideMenu != null) {
             sideMenu.hide();
             sideMenu = null;
         }
+        handler.removeCallbacks(delayedRestart);
+        pendingRestartView = null;
+        pendingRestartUrl = null;
+        pendingRestartHeaders = null;
         handler.removeCallbacks(tick);
         handler.removeCallbacks(hideControls);
         handler.removeCallbacks(sleepTicker);
@@ -250,10 +307,14 @@ public final class MobilePlayOverlay {
     }
 
     private void applyCutoutSafeArea(WindowInsets insets) {
+        // 横屏左右挖孔位于屏幕中部：顶部栏与两侧按钮避开左右/顶部安全区，
+        // 底部进度栏只避让上下安全区，避免整条底栏被推离左侧。
         if (insets == null) {
-            host.applySafePadding(playerTop, playerSideLeft, playerSideRight, playerBottomBar);
+            host.applySafePadding(playerTop, playerSideLeft, playerSideRight);
+            host.applySafePaddingVertical(playerBottomBar);
         } else {
-            host.applySafePadding(insets, playerTop, playerSideLeft, playerSideRight, playerBottomBar);
+            host.applySafePadding(insets, playerTop, playerSideLeft, playerSideRight);
+            host.applySafePaddingVertical(insets, playerBottomBar);
         }
     }
 
@@ -280,7 +341,10 @@ public final class MobilePlayOverlay {
         tvPlayerTimer = find(R.id.tv_player_timer);
         tvGestureTip = find(R.id.tv_gesture_tip);
         tvTip = find(R.id.tv_player_tip);
+        tvBtnPlayer = find(R.id.btn_player);
         sbProgress = find(R.id.sb_progress);
+        // 与 updateProgress() 统一使用 0..1000 归一化刻度，SeekBar 默认 max=100 会导致进度错位
+        if (sbProgress != null) sbProgress.setMax(1000);
         root.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         ViewGroup playerContainer = find(R.id.player_container);
         if (playerContainer != null) playerContainer.setBackgroundColor(android.graphics.Color.TRANSPARENT);
@@ -514,6 +578,7 @@ public final class MobilePlayOverlay {
         MyVideoView v = api.videoView();
         if (controlsVisible && !controlsLocked
                 && (sideMenu == null || !sideMenu.isShowing())
+                && !episodesShowing
                 && v != null && v.isPlaying()) {
             handler.postDelayed(hideControls, delay);
         }
@@ -560,6 +625,7 @@ public final class MobilePlayOverlay {
             tvClock.setText(new java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
                     .format(new java.util.Date()));
         }
+        updatePlayerLabel();
     }
 
     private void updateClock() {
@@ -567,6 +633,24 @@ public final class MobilePlayOverlay {
             tvClock.setText(new java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
                     .format(new java.util.Date()));
         }
+    }
+
+    private void updatePlayerLabel() {
+        if (tvBtnPlayer == null) return;
+        String label = MobilePlayerSettingsSheet.getPlayerLabel();
+        if (!label.equals(tvBtnPlayer.getText().toString())) tvBtnPlayer.setText(label);
+    }
+
+    /** 点播全屏与详情页预览一致显示 [宽X高] 分辨率。 */
+    private void updateResolution() {
+        if (tvResolution == null) return;
+        MyVideoView v = api.videoView();
+        int[] size = v == null ? null : v.getVideoSize();
+        String next = "";
+        if (size != null && size.length >= 2 && size[0] > 0 && size[1] > 0) {
+            next = "[" + size[0] + "X" + size[1] + "]";
+        }
+        if (!next.equals(tvResolution.getText().toString())) tvResolution.setText(next);
     }
 
     private void updateProgress() {
@@ -579,6 +663,15 @@ public final class MobilePlayOverlay {
         }
         if (tvCurTime != null) tvCurTime.setText(MobileUi.formatTime(position));
         if (tvTotalTime != null) tvTotalTime.setText(duration > 0 ? MobileUi.formatTime(duration) : "--:--");
+        updateResolution();
+        updatePlayerLabel();
+        VodInfo vod = api.vodInfo();
+        if (episodesShowing && vod != null) {
+            String flag = vod.playFlag == null ? "" : vod.playFlag;
+            if (!flag.equals(lastDrawerFlag) || vod.playIndex != lastDrawerIndex) {
+                refreshEpisodeDrawer();
+            }
+        }
         updatePlayIcon();
         updateDanmuIcon();
     }
@@ -661,52 +754,118 @@ public final class MobilePlayOverlay {
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
+    /** 右侧选集抽屉：横向线路标签 + 自适应剧集网格，与原 MobilePlayActivity.panel_episodes 一致。 */
+    private void initEpisodeDrawer() {
+        panelEpisodes = find(R.id.panel_episodes);
+        rvFlags = find(R.id.rv_flags);
+        rvSeries = find(R.id.rv_series);
+        if (panelEpisodes != null && panelEpisodes.getLayoutParams() != null) {
+            int longSide = Math.max(activity.getResources().getDisplayMetrics().widthPixels,
+                    activity.getResources().getDisplayMetrics().heightPixels);
+            panelEpisodes.getLayoutParams().width =
+                    Math.min(MobileUi.dp(activity, 340), (int) (longSide * 0.42f));
+        }
+        bindClick(R.id.iv_episodes_close, new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                hideEpisodeDrawer();
+            }
+        });
+        if (rvFlags == null || rvSeries == null) return;
+        flagAdapter = new ChipAdapter(ChipAdapter.STYLE_PLAYER_CHIP);
+        rvFlags.setLayoutManager(new LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false));
+        rvFlags.setAdapter(flagAdapter);
+        flagAdapter.setOnItemClickListener(new ChipAdapter.OnItemClickListener() {
+            @Override
+            public void onItemClick(int position) {
+                api.switchFlag(position);
+                refreshEpisodeDrawer();
+            }
+        });
+        seriesAdapter = new SeriesAdapter(true, 12f);
+        MobileSeriesLayout.bind(rvSeries, seriesAdapter, 12f);
+        seriesAdapter.setOnItemClickListener(new SeriesAdapter.OnItemClickListener() {
+            @Override
+            public void onItemClick(int position) {
+                hideEpisodeDrawer();
+                api.selectSeries(position);
+            }
+        });
+    }
+
+    private void refreshEpisodeDrawer() {
+        final VodInfo vod = api.vodInfo();
+        if (vod == null || flagAdapter == null || seriesAdapter == null) return;
+        List<String> names = new ArrayList<String>();
+        int selected = 0;
+        if (vod.seriesFlags != null) {
+            for (int i = 0; i < vod.seriesFlags.size(); i++) {
+                VodInfo.VodSeriesFlag f = vod.seriesFlags.get(i);
+                names.add(f.name);
+                boolean sel = f.name != null && f.name.equals(vod.playFlag);
+                f.selected = sel;
+                if (sel) selected = i;
+            }
+        }
+        if (names.isEmpty() && vod.seriesMap != null) {
+            int i = 0;
+            for (String key : vod.seriesMap.keySet()) {
+                names.add(key);
+                if (key.equals(vod.playFlag)) selected = i;
+                i++;
+            }
+        }
+        flagAdapter.setData(names);
+        flagAdapter.setSelectedIndex(selected);
+        List<VodInfo.VodSeries> series = vod.seriesMap == null || TextUtils.isEmpty(vod.playFlag)
+                ? null : vod.seriesMap.get(vod.playFlag);
+        if (series == null) series = new ArrayList<VodInfo.VodSeries>();
+        for (int i = 0; i < series.size(); i++) {
+            if (series.get(i) != null) series.get(i).selected = i == vod.playIndex;
+        }
+        seriesAdapter.setData(series, vod.playIndex);
+        MobileSeriesLayout.invalidate(rvSeries);
+        TextView tvCount = find(R.id.tv_episode_count);
+        if (tvCount != null) tvCount.setText("共 " + series.size() + " 集");
+        lastDrawerFlag = vod.playFlag == null ? "" : vod.playFlag;
+        lastDrawerIndex = vod.playIndex;
+    }
+
     private void showEpisodePicker() {
         final VodInfo vod = api.vodInfo();
         if (vod == null || vod.seriesMap == null || vod.seriesMap.isEmpty()) {
             MobileUi.toast(activity, "暂无选集");
             return;
         }
-        final List<String> flags = new ArrayList<String>();
-        final List<String> flagKeys = new ArrayList<String>();
-        if (vod.seriesFlags != null) {
-            for (VodInfo.VodSeriesFlag f : vod.seriesFlags) {
-                flags.add(f.name);
-                flagKeys.add(f.name);
+        if (sideMenu != null) sideMenu.hide();
+        if (panelEpisodes == null) {
+            // 兼容布局缺失：仍以右侧抽屉兜底
+            List<String> flags = new ArrayList<String>();
+            if (vod.seriesFlags != null) {
+                for (VodInfo.VodSeriesFlag f : vod.seriesFlags) flags.add(f.name);
             }
+            if (flags.isEmpty()) flags.addAll(vod.seriesMap.keySet());
+            sideMenu.show("选择线路", flags, Math.max(0, flags.indexOf(vod.playFlag)),
+                    new MobileUi.OnChoice() {
+                        @Override
+                        public void onChoice(int which) {
+                            if (which >= 0 && which < flags.size()) api.switchFlag(which);
+                        }
+                    });
+            return;
         }
-        if (flags.isEmpty()) {
-            for (String key : vod.seriesMap.keySet()) {
-                flags.add(key);
-                flagKeys.add(key);
-            }
-        }
-        final int flagIndex = Math.max(0, flagKeys.indexOf(vod.playFlag));
-        sideMenu.show("选择线路", flags, flagIndex, new MobileUi.OnChoice() {
-            @Override
-            public void onChoice(int which) {
-                if (which < 0 || which >= flagKeys.size()) return;
-                api.switchFlag(which);
-                showEpisodeList();
-            }
-        });
+        refreshEpisodeDrawer();
+        if (panelScrim != null) panelScrim.setVisibility(View.VISIBLE);
+        panelEpisodes.setVisibility(View.VISIBLE);
+        episodesShowing = true;
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
-    private void showEpisodeList() {
-        final VodInfo vod = api.vodInfo();
-        if (vod == null || vod.seriesMap == null || TextUtils.isEmpty(vod.playFlag)) return;
-        final List<VodInfo.VodSeries> list = vod.seriesMap.get(vod.playFlag);
-        if (list == null || list.isEmpty()) return;
-        List<String> labels = new ArrayList<String>();
-        for (VodInfo.VodSeries s : list) labels.add(s.name);
-        sideMenu.show("选择剧集", labels, Math.max(0, vod.playIndex),
-                new MobileUi.OnChoice() {
-                    @Override
-                    public void onChoice(int which) {
-                        if (which >= 0 && which < list.size()) api.selectSeries(which);
-                    }
-                });
+    private void hideEpisodeDrawer() {
+        episodesShowing = false;
+        if (panelEpisodes != null) panelEpisodes.setVisibility(View.GONE);
+        if (panelScrim != null) panelScrim.setVisibility(View.GONE);
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     private void seekRelative(long positionMs, boolean resume) {
@@ -718,21 +877,24 @@ public final class MobilePlayOverlay {
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
-    private void restartPlayback() {
+    /** 供宿主切换播放内核后复用：释放旧 Surface 并延迟重启当前地址。 */
+    public void restartPlayback() {
         MyVideoView v = api.videoView();
         String url = api.currentPlayUrl();
         if (v == null || TextUtils.isEmpty(url)) {
             MobileUi.toast(activity, "暂无可刷新的播放地址");
             return;
         }
+        handler.removeCallbacks(delayedRestart);
+        pendingRestartView = v;
+        pendingRestartUrl = url;
+        pendingRestartHeaders = api.currentHeaders();
         try {
             v.release();
-            v.setUrl(url, api.currentHeaders());
-            v.start();
-            MobileUi.toast(activity, "正在重新加载");
         } catch (Throwable ignored) {
-            MobileUi.toast(activity, "刷新失败");
         }
+        showTipTimed("正在重新加载…", 2500L);
+        handler.postDelayed(delayedRestart, 80L);
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
@@ -1069,8 +1231,12 @@ public final class MobilePlayOverlay {
         return sideMenu;
     }
 
-    /** 返回键优先关闭右侧抽屉。 */
+    /** 返回键优先关闭右侧抽屉与选集面板。 */
     public boolean onBackPressed() {
+        if (episodesShowing) {
+            hideEpisodeDrawer();
+            return true;
+        }
         if (sideMenu != null && sideMenu.isShowing()) {
             sideMenu.hide();
             return true;

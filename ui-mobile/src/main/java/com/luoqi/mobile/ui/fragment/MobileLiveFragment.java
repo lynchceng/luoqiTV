@@ -115,6 +115,8 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
     private boolean loading = false;
     private boolean loadedOnce = false;
     private int epgRequestSeq = 0;
+    private int playPreviewSeq = 0;
+    private Runnable pendingPlayPreviewTask;
     private static final int REQUEST_LIVE_PLAYER = 2001;
     /** 当前预览实际播放的 分组:频道:播放地址，用于判断全屏页是否切换了频道/源。 */
     private String playingChannelKey = "";
@@ -591,6 +593,11 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
 
     @Override
     public void onDestroyView() {
+        playPreviewSeq++;
+        if (pendingPlayPreviewTask != null) {
+            mainHandler.removeCallbacks(pendingPlayPreviewTask);
+            pendingPlayPreviewTask = null;
+        }
         if (liveOverlay != null) {
             liveOverlay.destroy();
             liveOverlay = null;
@@ -799,6 +806,10 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
         if (isHidden() || !isResumed()) return;
         playingChannelKey = selectedGroup + ":" + selectedChannel + ":" + url;
         showPreviewTip("加载中…");
+        final int seq = ++playPreviewSeq;
+        if (pendingPlayPreviewTask != null) mainHandler.removeCallbacks(pendingPlayPreviewTask);
+        final MyVideoView video = previewVideo;
+        final HashMap<String, String> headers = buildHeaders(channel);
         try {
             // 单 Activity 内全屏时播放器已被搬到全屏覆盖层，不能再 attach 回首页预览容器，
             // 否则画面比例会恢复为预览尺寸并露出主页底部导航；仅非全屏预览才归位。
@@ -814,13 +825,24 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
                 previewVideo.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(
                         MobilePrefs.getInt(HawkConfig.LIVE_PLAY_SCALE, 0)));
             }
-            HashMap<String, String> headers = buildHeaders(channel);
-            if (headers != null && !headers.isEmpty()) {
-                previewVideo.setUrl(url, headers);
-            } else {
-                previewVideo.setUrl(url);
-            }
-            previewVideo.start();
+            // 旧渲染 Surface / 解码器释放需要一拍，立即 setUrl+start 偶发有声音但画面黑屏或长时间卡住
+            pendingPlayPreviewTask = new Runnable() {
+                @Override
+                public void run() {
+                    if (seq != playPreviewSeq || !isAdded() || isHidden() || video != previewVideo) return;
+                    try {
+                        if (headers != null && !headers.isEmpty()) {
+                            video.setUrl(url, headers);
+                        } else {
+                            video.setUrl(url);
+                        }
+                        video.start();
+                    } catch (Throwable ignored) {
+                        showPreviewTip("播放失败，点击进入全屏换源");
+                    }
+                }
+            };
+            mainHandler.postDelayed(pendingPlayPreviewTask, 60L);
         } catch (Throwable t) {
             showPreviewTip("播放失败，点击进入全屏换源");
         }

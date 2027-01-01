@@ -224,10 +224,13 @@ public final class MobileLiveOverlay {
     }
 
     private void applyCutoutSafeArea(WindowInsets insets) {
+        // 顶部与右上角叠加区避让左右/顶部挖孔；底部按钮栏只避让上下，避免被推离左侧
         if (insets == null) {
-            host.applySafePadding(liveTop, liveBottom, llStatusOverlay);
+            host.applySafePadding(liveTop, llStatusOverlay);
+            host.applySafePaddingVertical(liveBottom);
         } else {
-            host.applySafePadding(insets, liveTop, liveBottom, llStatusOverlay);
+            host.applySafePadding(insets, liveTop, llStatusOverlay);
+            host.applySafePaddingVertical(insets, liveBottom);
         }
     }
 

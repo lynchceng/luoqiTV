@@ -1711,11 +1711,45 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
 
     /* ==================== 播放器设置 ==================== */
 
+    private boolean inInlineFullscreen() {
+        return fullscreenHost != null && fullscreenHost.isFullscreen();
+    }
+
+    /** 全屏下切换播放内核：不能走 requestPreviewUrl/showPreviewPoster，
+     * 否则共享播放器会被挂回详情页预览容器，导致全屏内 Exo/IJK 切换无效甚至画面消失。
+     * 直接对当前共享播放器应用配置并延迟重启，保持单 Activity 全屏连续。 */
+    private void reloadPlayerForOptionChange() {
+        applyPreviewPlayerCfg();
+        if (TextUtils.isEmpty(previewUrl)) {
+            previewUrl = MobilePlayerShare.getCurrentUrl();
+            previewHeaders = MobilePlayerShare.getCurrentHeaders();
+        }
+        MobilePlayerShare.setCurrentMedia(previewUrl, previewHeaders);
+        if (playOverlay != null) {
+            playOverlay.restartPlayback();
+        } else if (previewVideo != null && !TextUtils.isEmpty(previewUrl)) {
+            try {
+                previewVideo.release();
+                if (previewHeaders != null && !previewHeaders.isEmpty()) {
+                    previewVideo.setUrl(previewUrl, previewHeaders);
+                } else {
+                    previewVideo.setUrl(previewUrl);
+                }
+                previewVideo.start();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     @Override
     public void applyPlayerOption(int option) {
         MobilePlayerSettingsSheet.applyPlayerOption(option);
         syncVodCfg();
         updateActionPlayerLabel();
+        if (inInlineFullscreen()) {
+            reloadPlayerForOptionChange();
+            return;
+        }
         boolean wasStarted = previewStarted || previewAutoStart;
         requestPreviewUrl(wasStarted);
     }
@@ -1739,6 +1773,10 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         syncVodCfg();
         updateActionPlayerLabel();
         MobileUi.toast(this, "播放器：" + MobilePlayerSettingsSheet.getPlayerLabel());
+        if (inInlineFullscreen()) {
+            reloadPlayerForOptionChange();
+            return;
+        }
         boolean wasStarted = previewStarted || previewAutoStart;
         requestPreviewUrl(wasStarted);
     }
@@ -1750,6 +1788,10 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                 MobilePlayerSettingsSheet.applyPlayerOption(option);
                 syncVodCfg();
                 updateActionPlayerLabel();
+                if (inInlineFullscreen()) {
+                    reloadPlayerForOptionChange();
+                    return;
+                }
                 boolean wasStarted = previewStarted || previewAutoStart;
                 requestPreviewUrl(wasStarted);
             }
