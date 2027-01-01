@@ -66,7 +66,7 @@ public class MobileDanmuController {
     private static final int DANMU_OFFSET_LIMIT_MS = 60000;
     private static final String KEY_DANMU_OFFSET = "mobile_danmu_offset_ms";
 
-    private final MyVideoView videoView;
+    private MyVideoView videoView;
     private final DanmakuView danmuView;
     private final DanmakuContext context;
     private final AtomicInteger seq = new AtomicInteger();
@@ -133,6 +133,23 @@ public class MobileDanmuController {
                 onSeek(position);
             }
         });
+    }
+
+    /**
+     * 内核切换/卡死自愈重建共享播放器后，把已加载的弹幕控制器重新绑定到新的播放器实例，
+     * 保留弹幕源、偏移与设置，避免重新搜索/重新加载弹幕。
+     */
+    public void rebindPlayer(MyVideoView newPlayer) {
+        if (destroyed || newPlayer == null) return;
+        if (videoView != null && videoView != newPlayer) {
+            try {
+                videoView.setDanmuView(null);
+                videoView.setDanmuSeekListener(null);
+            } catch (Throwable ignored) {
+            }
+        }
+        videoView = newPlayer;
+        bind();
     }
 
     public void applySettings() {

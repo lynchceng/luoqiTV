@@ -230,6 +230,17 @@ public final class MobileLiveOverlay {
         updateStatus();
     }
 
+    /** 系统锁屏解锁 / 窗口回焦后恢复控制栏、抽屉状态、安全边距与全屏手势。 */
+    public void restoreAfterResume() {
+        hideDrawers();
+        if (sideMenu != null) sideMenu.hide();
+        setControlsVisible(true);
+        applyCutoutSafeArea(null);
+        if (gestures != null) gestures.attach();
+        updateStatus();
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+    }
+
     public void destroy() {
         hideDrawers();
         if (sideMenu != null) {

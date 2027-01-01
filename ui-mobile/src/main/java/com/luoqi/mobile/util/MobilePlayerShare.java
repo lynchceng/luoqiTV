@@ -75,6 +75,38 @@ public final class MobilePlayerShare {
         return player;
     }
 
+    /**
+     * 内核切换 / 播放器卡死自愈：彻底丢弃当前共享播放器实例并创建全新实例。
+     * 旧的 IjkPlayer.release() 是异步释放，原地 release 后立刻复用同一 VideoView 容易与新解码器/Surface
+     * 竞争导致永久卡在 PREPARING（无时长、刷新/切换内核都无效），因此改为整实例重建。
+     * 弹幕视图与弹幕控制器继续复用，仅把控制器重新绑定到新播放器。
+     */
+    public static MyVideoView recreate(Context context) {
+        MyVideoView old = player;
+        detachDanmu();
+        if (old != null) {
+            detach(old);
+            try {
+                // 先解除旧播放器对共享弹幕视图的持有，避免 release 时把共享弹幕一起释放
+                old.setDanmuView(null);
+                old.setDanmuSeekListener(null);
+                old.release();
+            } catch (Throwable ignored) {
+            }
+        }
+        Context ctx = context != null ? context : App.getInstance();
+        player = new MyVideoView(ctx);
+        player.setLayoutParams(new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (danmuController != null) {
+            try {
+                danmuController.rebindPlayer(player);
+            } catch (Throwable ignored) {
+            }
+        }
+        return player;
+    }
+
     /** 把共享播放器挂到指定容器最底层（不销毁原播放器），并在原父容器中先移除。 */
     public static void attach(ViewGroup container, MyVideoView view) {
         if (container == null || view == null) return;

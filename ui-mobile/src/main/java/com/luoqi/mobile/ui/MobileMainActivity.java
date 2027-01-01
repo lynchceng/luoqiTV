@@ -77,14 +77,28 @@ public class MobileMainActivity extends BaseMobileActivity {
     protected void onResume() {
         super.onResume();
         MobileUi.resetWindowTransform(this);
+        MobileFullscreenHost host = MobileFullscreenHost.peek(this);
+        if (host != null && host.isFullscreen()) host.restoreAfterResume(this);
     }
 
     @Override
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         MobileUi.resetWindowTransform(this);
+        // 锁屏/熄屏期间系统上报的方向变化不能触发全屏自动收起或展开
+        if (!isResumed() || !isScreenInteractive()) return;
         if (currentTab == TAB_LIVE && fragments[TAB_LIVE] instanceof MobileLiveFragment) {
             ((MobileLiveFragment) fragments[TAB_LIVE]).handleRotation(newConfig.orientation);
+        }
+    }
+
+    private boolean isScreenInteractive() {
+        try {
+            android.os.PowerManager pm =
+                    (android.os.PowerManager) getSystemService(android.content.Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable ignored) {
+            return true;
         }
     }
 

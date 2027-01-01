@@ -378,6 +378,12 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
             public void onRestored() {
                 // 直播预览不绑定画面手势，退出全屏后保持无触摸监听即可
             }
+
+            @Override
+            public void onRestoreState() {
+                if (!isAdded()) return;
+                if (liveOverlay != null) liveOverlay.restoreAfterResume();
+            }
         };
         host.enter(livePlayerContainer, previewVideo, null, cb);
         rotation.enterFullscreen(true);
@@ -563,6 +569,13 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
             previewVideo.setOnClickListener(null);
             previewVideo.setOnTouchListener(null);
         }
+        Activity act = getActivity();
+        if (fullscreenHost != null && fullscreenHost.isFullscreen()) {
+            // 系统锁屏解锁后仍在直播全屏：只恢复全屏宿主状态，不重载直播源、不重启预览
+            fullscreenHost.restoreAfterResume(act);
+            handingToFullscreen = false;
+            return;
+        }
         boolean urlChanged = !TextUtils.equals(MobileLiveApiHistory.currentUrl(), loadedLiveApiUrl);
         boolean forceReload = pendingForceLiveReload || urlChanged;
         pendingForceLiveReload = false;
@@ -591,7 +604,7 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
         if (previewVideo != null && previewStateListener != null) {
             previewVideo.removeOnStateChangeListener(previewStateListener);
         }
-        if (!handingToFullscreen) {
+        if (!handingToFullscreen && !(fullscreenHost != null && fullscreenHost.isFullscreen())) {
             pausePreview();
         }
     }

@@ -10,6 +10,7 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.github.tvbox.osc.util.AppManager;
+import com.luoqi.mobile.util.MobileFullscreenHost;
 import com.luoqi.mobile.util.MobileTheme;
 
 /**
@@ -85,6 +86,13 @@ public class BaseMobileActivity extends AppCompatActivity {
         super.onConfigurationChanged(newConfig);
         // 横竖屏切换/折叠屏展开等配置变化后，重新锁定标准字体缩放
         enforceDefaultFontScale();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // 系统锁屏解锁、下拉通知栏返回后重新获得焦点时，恢复单 Activity 沉浸全屏状态
+        MobileFullscreenHost.onActivityWindowFocusChanged(this, hasFocus);
     }
 
     @Override

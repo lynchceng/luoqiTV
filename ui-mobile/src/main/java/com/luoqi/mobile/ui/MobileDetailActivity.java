@@ -702,6 +702,14 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         previewStateListener = new VideoView.SimpleOnStateChangeListener() {
             @Override
             public void onPlayStateChanged(int playState) {
+                // 全屏中播放器由全屏控制层托管：预览状态回调不能把共享播放器隐藏/切换成封面，
+                // 否则切换内核失败或缓冲异常时全屏画面会直接消失
+                if (inInlineFullscreen()) {
+                    if (playState == VideoView.STATE_ERROR && tvPreviewLoading != null) {
+                        tvPreviewLoading.setVisibility(View.GONE);
+                    }
+                    return;
+                }
                 switch (playState) {
                     case VideoView.STATE_PREPARING:
                     case VideoView.STATE_BUFFERING:
@@ -1129,9 +1137,12 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         handler.removeCallbacks(previewTicker);
         if (previewVideo != null) {
             try {
+                // 先解除播放器对共享弹幕视图的持有，避免 release 时把共享弹幕一起释放
+                previewVideo.setDanmuView(null);
                 previewVideo.release();
             } catch (Throwable ignored) {
             }
+            if (danmuController != null) danmuController.bind();
         }
     }
 
@@ -1470,6 +1481,12 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             public void onRestored() {
                 if (!isFinishing() && !isDestroyed()) bindPreviewDoubleTap();
             }
+
+            @Override
+            public void onRestoreState() {
+                if (isFinishing() || isDestroyed()) return;
+                if (playOverlay != null) playOverlay.restoreAfterResume();
+            }
         };
         host.enter(previewContainer, previewVideo, danmuView, cb);
         rotation.enterFullscreen(true);
@@ -1479,6 +1496,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     public void onConfigurationChanged(android.content.res.Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         MobileUi.resetWindowTransform(this);
+        // 系统锁屏/熄屏期间上报的方向变化不代表用户握持方向，不能据此自动收起全屏
+        if (!activityResumed || !isScreenInteractive()) return;
         boolean full = fullscreenHost != null && fullscreenHost.isFullscreen();
         boolean landscape = newConfig.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         MobilePlaybackRotation.Action action = rotation.onTilt(
@@ -1715,28 +1734,66 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         return fullscreenHost != null && fullscreenHost.isFullscreen();
     }
 
+    /** 屏幕是否处于亮屏可交互状态：锁屏/熄屏期间忽略方向变化，避免全屏被误收起。 */
+    private boolean isScreenInteractive() {
+        try {
+            android.os.PowerManager pm =
+                    (android.os.PowerManager) getSystemService(android.content.Context.POWER_SERVICE);
+            return pm == null || pm.isInteractive();
+        } catch (Throwable ignored) {
+            return true;
+        }
+    }
+
+    /**
+     * 内核切换 / 卡死自愈：重建共享播放器实例（全新解码器与渲染视图），复用弹幕控制器与当前媒体信息。
+     * 旧 IjkPlayer.release() 异步释放，原地复用同一个 VideoView 会与新解码器竞争导致卡死。
+     */
+    private MyVideoView rebuildSharedPlayer() {
+        if (previewVideo != null && previewStateListener != null) {
+            try {
+                previewVideo.removeOnStateChangeListener(previewStateListener);
+            } catch (Throwable ignored) {
+            }
+        }
+        MyVideoView fresh = MobilePlayerShare.recreate(this);
+        if (fresh == null) return null;
+        previewVideo = fresh;
+        initPreviewPlayer();
+        applyPreviewPlayerCfg();
+        fresh.setProgressKey(previewProgressKey);
+        return fresh;
+    }
+
+    /** 供全屏控制层在切换内核/卡死自愈时重建播放器并重新挂载到全屏容器。 */
+    @Override
+    public MyVideoView rebuildPlayer() {
+        return rebuildSharedPlayer();
+    }
+
     /** 全屏下切换播放内核：不能走 requestPreviewUrl/showPreviewPoster，
      * 否则共享播放器会被挂回详情页预览容器，导致全屏内 Exo/IJK 切换无效甚至画面消失。
-     * 直接对当前共享播放器应用配置并延迟重启，保持单 Activity 全屏连续。 */
+     * 直接重建共享播放器并延迟重启，保持单 Activity 全屏连续。 */
     private void reloadPlayerForOptionChange() {
-        applyPreviewPlayerCfg();
         if (TextUtils.isEmpty(previewUrl)) {
             previewUrl = MobilePlayerShare.getCurrentUrl();
             previewHeaders = MobilePlayerShare.getCurrentHeaders();
         }
         MobilePlayerShare.setCurrentMedia(previewUrl, previewHeaders);
         if (playOverlay != null) {
-            playOverlay.restartPlayback();
-        } else if (previewVideo != null && !TextUtils.isEmpty(previewUrl)) {
-            try {
-                previewVideo.release();
-                if (previewHeaders != null && !previewHeaders.isEmpty()) {
-                    previewVideo.setUrl(previewUrl, previewHeaders);
-                } else {
-                    previewVideo.setUrl(previewUrl);
+            playOverlay.restartPlaybackWithRebuild();
+        } else {
+            MyVideoView fresh = rebuildSharedPlayer();
+            if (fresh != null && !TextUtils.isEmpty(previewUrl)) {
+                try {
+                    if (previewHeaders != null && !previewHeaders.isEmpty()) {
+                        fresh.setUrl(previewUrl, previewHeaders);
+                    } else {
+                        fresh.setUrl(previewUrl);
+                    }
+                    fresh.start();
+                } catch (Throwable ignored) {
                 }
-                previewVideo.start();
-            } catch (Throwable ignored) {
             }
         }
     }
@@ -1751,6 +1808,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             return;
         }
         boolean wasStarted = previewStarted || previewAutoStart;
+        // 预览态切换内核同样重建播放器实例，避免旧 IJK 异步释放污染新解码器
+        rebuildSharedPlayer();
         requestPreviewUrl(wasStarted);
     }
 
@@ -1778,6 +1837,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             return;
         }
         boolean wasStarted = previewStarted || previewAutoStart;
+        rebuildSharedPlayer();
         requestPreviewUrl(wasStarted);
     }
 
@@ -1793,6 +1853,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                     return;
                 }
                 boolean wasStarted = previewStarted || previewAutoStart;
+                rebuildSharedPlayer();
                 requestPreviewUrl(wasStarted);
             }
 
@@ -2072,9 +2133,18 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         if (previewVideo != null && previewStateListener != null) {
             previewVideo.removeOnStateChangeListener(previewStateListener);
             previewVideo.addOnStateChangeListener(previewStateListener);
-            previewVideo.setClickable(true);
-            previewVideo.setOnClickListener(null);
-            bindPreviewDoubleTap();
+            // 全屏中不能把预览态双击手势绑回共享播放器，否则锁屏解锁后全屏单点/手势失效
+            if (!inInlineFullscreen()) {
+                previewVideo.setClickable(true);
+                previewVideo.setOnClickListener(null);
+                bindPreviewDoubleTap();
+            } else {
+                previewVideo.setClickable(false);
+                previewVideo.setOnTouchListener(null);
+            }
+        }
+        if (inInlineFullscreen() && fullscreenHost != null) {
+            fullscreenHost.restoreAfterResume(this);
         }
         if (vodInfo != null && vodInfo.seriesMap != null && !vodInfo.seriesMap.isEmpty()) {
             boolean changed = false;
@@ -2103,20 +2173,25 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             // 先按当前剧集刷新进度 key，保证全屏页换集/换线后返回也能直接接管播放器，而不是重新解析
             String currentKey = buildPreviewProgressKey();
             if (!TextUtils.isEmpty(currentKey)) previewProgressKey = currentKey;
-            boolean adopted = tryAdoptSharedPlayer();
-            if (adopted) {
-                // 全屏页把播放器交还：已无缝接管，无需重新解析/缓冲
+            if (inInlineFullscreen()) {
+                // 系统锁屏解锁后仍在全屏：播放器与弹幕由全屏控制层托管，不触发预览接管/进度回跳
                 previewResumeOnReturn = false;
-            } else if (changed) {
-                previewResumeOnReturn = false;
-                requestPreviewUrl(false);
-            } else if (previewPrepared) {
-                boolean resume = previewResumeOnReturn;
-                previewResumeOnReturn = false;
-                syncPreviewProgress(resume);
+            } else {
+                boolean adopted = tryAdoptSharedPlayer();
+                if (adopted) {
+                    // 全屏页把播放器交还：已无缝接管，无需重新解析/缓冲
+                    previewResumeOnReturn = false;
+                } else if (changed) {
+                    previewResumeOnReturn = false;
+                    requestPreviewUrl(false);
+                } else if (previewPrepared) {
+                    boolean resume = previewResumeOnReturn;
+                    previewResumeOnReturn = false;
+                    syncPreviewProgress(resume);
+                }
+                // 弹幕开关/设置可能在设置页被修改：未接管共享播放器时按当前设置刷新预览弹幕
+                if (!adopted) updatePreviewDanmu();
             }
-            // 弹幕开关/设置可能在设置页被修改：未接管共享播放器时按当前设置刷新预览弹幕
-            if (!adopted) updatePreviewDanmu();
         }
         handingToPlayer = false;
         if (!MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())) {
@@ -2139,7 +2214,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         super.onPause();
         activityResumed = false;
         if (previewDoubleTapHelper != null) previewDoubleTapHelper.cancelPending();
-        boolean handing = handingToPlayer;
+        boolean handing = handingToPlayer || inInlineFullscreen();
         previewResumeOnReturn = previewVideo != null && previewVideo.isPlaying();
         // 离开详情页（含进入全屏播放）前保存预览进度，供全屏播放页续播
         savePreviewProgress();

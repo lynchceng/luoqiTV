@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.View;
 import android.view.ViewGroup;
@@ -34,6 +35,7 @@ import java.util.Locale;
 
 import master.flame.danmaku.ui.widget.DanmakuView;
 import xyz.doikki.videoplayer.player.AbstractPlayer;
+import xyz.doikki.videoplayer.player.VideoView;
 
 /**
  * 点播单 Activity 内全屏控制层：复用 activity_mobile_play.xml 与手机端已有弹层组件，
@@ -57,6 +59,8 @@ public final class MobilePlayOverlay {
         void syncPlayerCfg();
         void showDanmuOptions();
         void onExitFullscreen();
+        /** 切换内核/卡死自愈：重建全新共享播放器并返回新实例。 */
+        MyVideoView rebuildPlayer();
     }
 
     private static final long CONTROLS_HIDE_DELAY = 3500L;
@@ -115,6 +119,13 @@ public final class MobilePlayOverlay {
     private MyVideoView pendingRestartView;
     private String pendingRestartUrl;
     private HashMap<String, String> pendingRestartHeaders;
+    /** 卡死看门狗：长时间停在 PREPARING/BUFFERING 且无时长（连进度都拿不到）时自动重建播放器。 */
+    private static final long STALL_TIMEOUT_MS = 8000L;
+    private static final long REBUILD_COOLDOWN_MS = 12000L;
+    private static final int MAX_AUTO_REBUILD = 3;
+    private long stallSinceMs = 0L;
+    private long lastRestartAtMs = 0L;
+    private int autoRebuildCount = 0;
     private final Runnable delayedRestart = new Runnable() {
         @Override
         public void run() {
@@ -129,6 +140,8 @@ public final class MobilePlayOverlay {
                 if (headers != null && !headers.isEmpty()) v.setUrl(url, headers);
                 else v.setUrl(url);
                 v.start();
+                lastRestartAtMs = SystemClock.uptimeMillis();
+                stallSinceMs = 0L;
             } catch (Throwable ignored) {
                 MobileUi.toast(activity, "刷新失败");
             }
@@ -140,6 +153,7 @@ public final class MobilePlayOverlay {
         public void run() {
             updateProgress();
             updateClock();
+            checkPlaybackStall();
             handler.postDelayed(this, TICK_INTERVAL);
         }
     };
@@ -227,7 +241,21 @@ public final class MobilePlayOverlay {
                     MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0)));
         } catch (Throwable ignored) {
         }
-        gestures = new MobilePlayerGestures(activity, api.videoView(), tvGestureTip, true,
+        bindFullscreenGestures();
+        applyCutoutSafeArea(null);
+        updateProgress();
+        updateDanmuIcon();
+    }
+
+    /** 把统一手势控制器绑定到当前共享播放器（内核重建后需重新绑定到新实例）。 */
+    private void bindFullscreenGestures() {
+        if (gestures != null) {
+            gestures.detach();
+            gestures = null;
+        }
+        MyVideoView v = api.videoView();
+        if (v == null) return;
+        gestures = new MobilePlayerGestures(activity, v, tvGestureTip, true,
                 new MobilePlayerGestures.Listener() {
                     @Override
                     public void onSingleTap() {
@@ -258,9 +286,20 @@ public final class MobilePlayOverlay {
                     }
                 });
         gestures.attach();
+    }
+
+    /** 系统锁屏解锁 / 窗口回焦后恢复控制栏、安全边距与全屏手势。 */
+    public void restoreAfterResume() {
+        hideEpisodeDrawer();
+        if (sideMenu != null) sideMenu.hide();
+        controlsLocked = false;
+        setControlsVisible(true);
         applyCutoutSafeArea(null);
+        if (gestures != null) gestures.attach();
         updateProgress();
         updateDanmuIcon();
+        updatePlayerLabel();
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     public void destroy() {
@@ -869,25 +908,90 @@ public final class MobilePlayOverlay {
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
-    /** 供宿主切换播放内核后复用：释放旧 Surface 并延迟重启当前地址。 */
+    /** 刷新 / 切换内核统一走整实例重建，避免旧解码器异步释放与新实例竞争。 */
     public void restartPlayback() {
-        MyVideoView v = api.videoView();
+        restartPlaybackWithRebuild();
+    }
+
+    /**
+     * 切换播放内核 / 卡死自愈：不再原地 release 复用旧 VideoView（IjkPlayer.release 为异步释放，
+     * 会与新解码器/Surface 竞争导致永久卡住），改为重建全新播放器实例并重新挂载到全屏容器。
+     */
+    public void restartPlaybackWithRebuild() {
         String url = api.currentPlayUrl();
-        if (v == null || TextUtils.isEmpty(url)) {
+        if (TextUtils.isEmpty(url)) url = MobilePlayerShare.getCurrentUrl();
+        HashMap<String, String> headers = api.currentHeaders();
+        if (headers == null || headers.isEmpty()) headers = MobilePlayerShare.getCurrentHeaders();
+        if (TextUtils.isEmpty(url)) {
             MobileUi.toast(activity, "暂无可刷新的播放地址");
             return;
         }
         handler.removeCallbacks(delayedRestart);
-        pendingRestartView = v;
-        pendingRestartUrl = url;
-        pendingRestartHeaders = api.currentHeaders();
+        pendingRestartView = null;
+        pendingRestartUrl = null;
+        pendingRestartHeaders = null;
+        if (gestures != null) {
+            gestures.detach();
+            gestures = null;
+        }
+        MyVideoView fresh = api.rebuildPlayer();
+        if (fresh == null) {
+            MobileUi.toast(activity, "播放器重建失败");
+            return;
+        }
+        host.replacePlayer(fresh, api.danmuView());
+        bindFullscreenGestures();
         try {
-            v.release();
+            fresh.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(
+                    MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0)));
+            fresh.setSpeed(MobilePlayerSettingsSheet.getSpeed());
         } catch (Throwable ignored) {
         }
+        applyCutoutSafeArea(null);
+        pendingRestartView = fresh;
+        pendingRestartUrl = url;
+        pendingRestartHeaders = headers;
+        MobilePlayerShare.setCurrentMedia(url, headers);
         showTipTimed("正在重新加载…", 2500L);
-        handler.postDelayed(delayedRestart, 80L);
+        lastRestartAtMs = SystemClock.uptimeMillis();
+        stallSinceMs = 0L;
+        handler.postDelayed(delayedRestart, 90L);
+        updateDanmuIcon();
+        updateProgress();
+        updatePlayIcon();
         scheduleHideControls(CONTROLS_HIDE_DELAY);
+    }
+
+    /** 看门狗：长时间无时长（PREPARING/BUFFERING 卡死）时自动重建播放器自愈。 */
+    private void checkPlaybackStall() {
+        MyVideoView v = api.videoView();
+        if (v == null || pendingRestartView != null) {
+            stallSinceMs = 0L;
+            return;
+        }
+        long now = SystemClock.uptimeMillis();
+        int state = v.getCurrentPlayState();
+        boolean waiting = (state == VideoView.STATE_PREPARING || state == VideoView.STATE_BUFFERING)
+                && v.getDuration() <= 0L && !v.isPlaying();
+        if (!waiting) {
+            stallSinceMs = 0L;
+            if (v.isPlaying() && v.getDuration() > 0L) autoRebuildCount = 0;
+            return;
+        }
+        if (stallSinceMs == 0L) {
+            stallSinceMs = now;
+            return;
+        }
+        if (now - stallSinceMs < STALL_TIMEOUT_MS) return;
+        if (now - lastRestartAtMs < REBUILD_COOLDOWN_MS) return;
+        if (autoRebuildCount >= MAX_AUTO_REBUILD) {
+            stallSinceMs = now;
+            return;
+        }
+        autoRebuildCount++;
+        stallSinceMs = 0L;
+        lastRestartAtMs = now;
+        restartPlaybackWithRebuild();
     }
 
     private void openExternalPlayer() {

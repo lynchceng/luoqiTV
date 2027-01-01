@@ -1,6 +1,7 @@
 package com.luoqi.mobile.util;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.graphics.Rect;
 import android.os.Build;
@@ -29,6 +30,8 @@ public final class MobileFullscreenHost {
         void onExitStart();
         /** 播放器已归还预览容器后调用，宿主可在此恢复预览态手势。 */
         void onRestored();
+        /** 系统锁屏解锁 / 窗口焦点恢复后调用，宿主控制层需恢复全屏 UI 与安全区。 */
+        void onRestoreState();
     }
 
     private static final long ENTER_DURATION_MS = 340L;
@@ -54,6 +57,7 @@ public final class MobileFullscreenHost {
     private View playerView;
     private View danmuView;
     private View previewAnchor;
+    private ViewGroup attachedContainer;
     private final WeakHashMap<View, int[]> originalPaddings = new WeakHashMap<View, int[]>();
     private int[] safeInsets = new int[4];
 
@@ -121,12 +125,12 @@ public final class MobileFullscreenHost {
      * 否则横屏时按钮会被刘海遮挡。传入 WindowInsets Listener 给出的实时边距。
      */
     public void applySafePadding(WindowInsets insets, View... views) {
-        applyPaddingInsets(cutoutInsetsFrom(insets), views);
+        applyPaddingInsets(currentCutoutInsets(insets), views);
     }
 
     /** 未拿到 WindowInsets 时，从 DecorView 读取当前挖孔安全区并应用到控制栏。 */
     public void applySafePadding(View... views) {
-        applyPaddingInsets(cutoutInsetsFrom(currentRootInsets()), views);
+        applyPaddingInsets(currentCutoutInsets(currentRootInsets()), views);
     }
 
     private WindowInsets currentRootInsets() {
@@ -153,16 +157,18 @@ public final class MobileFullscreenHost {
         return safeInsets.clone();
     }
 
-    private static int[] cutoutInsetsFrom(WindowInsets insets) {
+    private int[] currentCutoutInsets(WindowInsets insets) {
         int[] out = new int[4];
         if (insets == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return out;
         try {
             DisplayCutout cutout = insets.getDisplayCutout();
             if (cutout != null) {
-                // 横屏挖孔通常只在一侧：左右取相同安全值，避免顶部返回/左侧按钮被推离边缘
-                // 而右侧与底部按钮贴边，造成明显的左右不协调（点播与直播一致）。
+                // 横屏挖孔通常只在一侧：左右对称保留安全值，避免左右不协调；
+                // 但限制额外内缩上限为 20dp，避免两侧按钮被推得太靠里、留下大片空白。
                 int horizontal = Math.max(Math.max(0, cutout.getSafeInsetLeft()),
                         Math.max(0, cutout.getSafeInsetRight()));
+                Context ctx = activityRef.get();
+                if (ctx != null) horizontal = Math.min(horizontal, MobileUi.dp(ctx, 20));
                 out[0] = horizontal;
                 out[1] = Math.max(0, cutout.getSafeInsetTop());
                 out[2] = horizontal;
@@ -192,6 +198,7 @@ public final class MobileFullscreenHost {
     /** 展开动画结束后，把共享播放器与弹幕并入全屏布局的 player_container，保持原有层级。 */
     public void attachPlayerTo(ViewGroup container) {
         if (container == null) return;
+        attachedContainer = container;
         container.setBackgroundColor(android.graphics.Color.TRANSPARENT);
         if (playerView != null && playerView.getParent() != container) {
             if (playerView.getParent() instanceof ViewGroup) {
@@ -208,6 +215,97 @@ public final class MobileFullscreenHost {
             container.addView(danmuView, index, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
+    }
+
+    /**
+     * 内核切换/卡死自愈时替换为全新的共享播放器与弹幕视图：
+     * 只移除旧的 MyVideoView / DanmakuView，保留字幕、提示与功能栏等其它层级。
+     */
+    public void replacePlayer(View newPlayer, View newDanmu) {
+        if (newPlayer == null) return;
+        playerView = newPlayer;
+        danmuView = newDanmu;
+        ViewGroup container = attachedContainer;
+        if (container == null) return;
+        for (int i = container.getChildCount() - 1; i >= 0; i--) {
+            View child = container.getChildAt(i);
+            if (child instanceof com.github.tvbox.osc.player.MyVideoView
+                    || child instanceof master.flame.danmaku.ui.widget.DanmakuView) {
+                container.removeView(child);
+            }
+        }
+        FrameLayout.LayoutParams fill = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        container.addView(newPlayer, 0, fill);
+        if (newDanmu != null) container.addView(newDanmu, 1, fill);
+    }
+
+    /**
+     * 系统锁屏解锁或窗口重新获得焦点后的全屏恢复：
+     * 重新应用全屏窗口 flags、刘海模式、沉浸式系统栏与播放器布局，并清除预览态手势残留，
+     * 再通知控制层恢复按钮显隐与安全边距，避免画面比例/样式/功能按钮消失。
+     */
+    public void restoreAfterResume(Activity activity) {
+        if (!fullscreen || activity == null || activity.isFinishing()) return;
+        Activity bound = activityRef.get();
+        if (bound == null || bound != activity) return;
+        if (overlayRoot.getParent() == null) {
+            try {
+                ViewGroup content = activity.findViewById(android.R.id.content);
+                if (content != null) content.addView(overlayRoot);
+            } catch (Throwable ignored) {
+            }
+        }
+        overlayRoot.setVisibility(View.VISIBLE);
+        activity.getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        MobileUi.applyFullscreenCutout(activity);
+        hideSystemUi(activity);
+        if (playerView != null) {
+            playerView.setClickable(false);
+            playerView.setOnTouchListener(null);
+            playerView.setRotation(0f);
+            playerView.setScaleX(1f);
+            playerView.setScaleY(1f);
+            if (playerView.getParent() == stageRoot || playerView.getParent() == attachedContainer) {
+                playerView.setLayoutParams(new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+        }
+        if (danmuView != null) {
+            danmuView.setRotation(0f);
+            danmuView.setScaleX(1f);
+            danmuView.setScaleY(1f);
+            if (danmuView.getParent() == stageRoot || danmuView.getParent() == attachedContainer) {
+                danmuView.setLayoutParams(new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+        }
+        final Activity target = activity;
+        // 部分机型在解锁动画/旋转动画结束后才恢复系统栏，延迟再兜底隐藏一次
+        overlayRoot.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!fullscreen || target.isFinishing()) return;
+                target.getWindow().addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+                MobileUi.applyFullscreenCutout(target);
+                hideSystemUi(target);
+            }
+        }, 180L);
+        overlayRoot.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!fullscreen || target.isFinishing()) return;
+                hideSystemUi(target);
+            }
+        }, 500L);
+        if (callback != null) callback.onRestoreState();
+    }
+
+    /** 由 BaseMobileActivity.onWindowFocusChanged 转发：解锁回焦后恢复沉浸全屏。 */
+    public static void onActivityWindowFocusChanged(Activity activity, boolean hasFocus) {
+        if (!hasFocus || activity == null) return;
+        MobileFullscreenHost host = peek(activity);
+        if (host != null) host.restoreAfterResume(activity);
     }
 
     public void setCallback(Callback callback) {
@@ -330,6 +428,7 @@ public final class MobileFullscreenHost {
                 }
             }
         }
+        attachedContainer = null;
         overlayRoot.removeAllViews();
         overlayRoot.addView(stageRoot);
         overlayRoot.setVisibility(View.GONE);
@@ -356,6 +455,7 @@ public final class MobileFullscreenHost {
             } catch (Throwable ignored) {
             }
         }
+        attachedContainer = null;
         overlayRoot.removeAllViews();
         if (activity != null) restoreSystemUi(activity);
         fullscreen = false;
@@ -365,6 +465,7 @@ public final class MobileFullscreenHost {
     }
 
     private void moveIntoStage(View player, View danmu, Rect start) {
+        attachedContainer = null;
         stageRoot.removeAllViews();
         FrameLayout.LayoutParams lp = boundsParams(start);
         if (player.getParent() instanceof ViewGroup) ((ViewGroup) player.getParent()).removeView(player);
