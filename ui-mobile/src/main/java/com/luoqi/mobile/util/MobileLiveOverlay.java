@@ -641,7 +641,7 @@ public final class MobileLiveOverlay {
     /** 全屏直播源切换走右侧抽屉（由宿主 Fragment 在单 Activity 全屏时调用）。 */
     public void showSourcePicker(List<String> names, int checked, MobileUi.OnChoice callback) {
         hideDrawers();
-        sideMenu.show("切换直播源", names, checked, callback);
+        sideMenu.show("切换频道播放源", names, checked, callback);
     }
 
     /** 返回键优先关闭右侧抽屉。 */

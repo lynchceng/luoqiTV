@@ -288,7 +288,9 @@ public final class MobilePlayerShare {
 
     public static void setCurrentMedia(String url, HashMap<String, String> headers) {
         currentUrl = url == null ? "" : url;
-        currentHeaders = headers;
+        // 保存副本：IjkPlayer.setDataSource 会原地移除 headers 中的部分键（User-Agent 等），
+        // 保留完整副本供重建播放器 / 内核切换时复用
+        currentHeaders = headers == null ? null : new HashMap<String, String>(headers);
     }
 
     public static String getDanmuSource() {
@@ -304,6 +306,16 @@ public final class MobilePlayerShare {
         if (player == null || key == null || key.length() == 0 || !key.equals(contentKey)) return false;
         int state = player.getCurrentPlayState();
         return state != VideoView.STATE_IDLE && state != VideoView.STATE_ERROR;
+    }
+
+    /** 系统锁屏/熄屏时暂停共享播放器：全屏点播与直播全屏都通过同一个播放器播放，锁屏后必须停止。 */
+    public static void pauseForScreenOff() {
+        MyVideoView p = player;
+        if (p == null) return;
+        try {
+            if (p.isPlaying()) p.pause();
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 彻底释放共享播放器（离开影片 / 离开直播页时调用）。 */

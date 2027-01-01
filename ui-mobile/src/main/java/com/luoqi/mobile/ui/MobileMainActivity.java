@@ -36,6 +36,7 @@ public class MobileMainActivity extends BaseMobileActivity {
     private static final String EXTRA_TAB = "mobile_tab";
     private static final String STATE_TAB = "state_tab";
     private static final int TAB_COUNT = 5;
+    private static final long DOUBLE_BACK_INTERVAL = 2000L;
 
     private static final String[] TAGS = {"mobile_home", "mobile_live", "mobile_history", "mobile_collect", "mobile_settings"};
     private static final int[] NAV_IDS = {R.id.nav_home, R.id.nav_live, R.id.nav_history, R.id.nav_collect, R.id.nav_settings};
@@ -45,6 +46,7 @@ public class MobileMainActivity extends BaseMobileActivity {
     private final Fragment[] fragments = new Fragment[TAB_COUNT];
     private int currentTab = -1;
     private boolean activityResumed = false;
+    private long lastBackPressAt = 0L;
 
     public static Intent createIntent(Context context, int tab) {
         Intent intent = new Intent(context, MobileMainActivity.class);
@@ -175,6 +177,7 @@ public class MobileMainActivity extends BaseMobileActivity {
         }
         transaction.commitAllowingStateLoss();
         currentTab = tab;
+        lastBackPressAt = 0L;
         updateNav();
     }
 
@@ -233,10 +236,14 @@ public class MobileMainActivity extends BaseMobileActivity {
                 return;
             }
         }
-        if (currentTab > 0) {
-            selectTab(TAB_HOME);
+        // 首页 / 直播 / 历史 / 收藏 / 设置：第一次返回提示，2 秒内再按一次退出 APP
+        long now = android.os.SystemClock.uptimeMillis();
+        if (now - lastBackPressAt <= DOUBLE_BACK_INTERVAL) {
+            lastBackPressAt = 0L;
+            super.onBackPressed();
             return;
         }
-        super.onBackPressed();
+        lastBackPressAt = now;
+        MobileUi.toast(this, "再按一次返回键退出");
     }
 }

@@ -1,9 +1,14 @@
 package com.luoqi.mobile.ui;
 
+import android.app.KeyguardManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.util.DisplayMetrics;
 
 import androidx.annotation.Nullable;
@@ -11,6 +16,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.github.tvbox.osc.util.AppManager;
 import com.luoqi.mobile.util.MobileFullscreenHost;
+import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobileTheme;
 
 /**
@@ -19,6 +25,23 @@ import com.luoqi.mobile.util.MobileTheme;
  * 避免首次进入时 Activity 主题与控件资源取到不同的深浅色，出现深浅混串。
  */
 public class BaseMobileActivity extends AppCompatActivity {
+    private BroadcastReceiver screenOffReceiver;
+
+    /** 当前是否处于锁屏/熄屏状态：用于全屏播放时锁屏必须暂停播放。 */
+    protected boolean isScreenLockedOrOff() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) return true;
+        } catch (Throwable ignored) {
+        }
+        try {
+            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            if (km != null && km.isKeyguardLocked()) return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     @Override
     protected void attachBaseContext(Context newBase) {
         // 必须在 super.attachBaseContext 之前设置默认夜间模式，
@@ -99,10 +122,34 @@ public class BaseMobileActivity extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         AppManager.getInstance().addActivity(this);
+        registerScreenOffReceiver();
+    }
+
+    private void registerScreenOffReceiver() {
+        try {
+            if (screenOffReceiver != null) return;
+            screenOffReceiver = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (intent != null && Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                        MobilePlayerShare.pauseForScreenOff();
+                    }
+                }
+            };
+            registerReceiver(screenOffReceiver, new IntentFilter(Intent.ACTION_SCREEN_OFF));
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
     protected void onDestroy() {
+        try {
+            if (screenOffReceiver != null) {
+                unregisterReceiver(screenOffReceiver);
+                screenOffReceiver = null;
+            }
+        } catch (Throwable ignored) {
+        }
         AppManager.getInstance().finishActivity(this);
         super.onDestroy();
     }

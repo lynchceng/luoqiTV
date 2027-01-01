@@ -65,9 +65,14 @@ public final class MobilePlayerSettingsSheet {
     private static final float[] SPEED_VALUES = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f};
     private static final String[] SPEED_LABELS = {"0.5", "0.75", "1.0", "1.25", "1.5", "1.75", "2.0", "3.0"};
     private static final String KEY_SPEED = "mobile_play_speed";
-    private static final String[] EXTRA_LABELS = {"弹幕", "字幕", "音轨", "解析", "投屏"};
+    /**
+     * 全屏「更多功能」精简：只保留抽屉/图标无法直达的两项。
+     * 字幕、音轨、投屏在播放器界面已有专属按钮（底部字幕、顶部音轨、左侧投屏），不再重复；
+     * 弹幕设置（长按弹幕图标亦可打开）与「解析」（需要网页嗅探的线路）保留在此。
+     */
+    private static final String[] EXTRA_LABELS = {"弹幕", "解析"};
     private static final int[] EXTRA_ACTIONS = {
-            ACTION_DANMU, ACTION_SUBTITLE, ACTION_TRACK, ACTION_PARSE, ACTION_CAST
+            ACTION_DANMU, ACTION_PARSE
     };
 
     private static final int DARK_SHEET = 0xFF1E222B;

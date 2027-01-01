@@ -139,6 +139,11 @@ public final class MobileUi {
             lp.bottomMargin = dp(activity, 100);
             tv.setLayoutParams(lp);
             tv.setAlpha(0f);
+            // 全屏覆盖层（overlayRoot）带 1024f elevation，悬浮在 Activity 内容之上；
+            // Toast 视图必须带更高 elevation 才能在全屏播放中可见，否则全屏内所有提示都会“无反应”
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                tv.setElevation(2048f);
+            }
             root.addView(tv);
             sToastViewRef = new java.lang.ref.WeakReference<>(tv);
             tv.animate().alpha(1f).setDuration(150).start();

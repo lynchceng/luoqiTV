@@ -259,7 +259,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
 
         // 功能入口图标跟随主题
         int actionTint = ContextCompat.getColor(this, R.color.mobile_primary);
-        int[] actionIcons = {R.id.iv_action_source, R.id.iv_action_quick, R.id.iv_action_player,
+        int[] actionIcons = {R.id.iv_action_quick, R.id.iv_action_player,
                 R.id.iv_action_cast, R.id.iv_action_settings};
         for (int id : actionIcons) {
             ImageView icon = findViewById(id);
@@ -367,13 +367,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         });
         tvReverse.setVisibility(View.GONE);
 
-        // 功能入口：换源 / 快搜 / 播放器 / 投屏 / 设置
-        findViewById(R.id.action_source).setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                changeSource();
-            }
-        });
+        // 功能入口：快搜 / 播放器 / 投屏 / 设置
         findViewById(R.id.action_quick_search).setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -1654,15 +1648,19 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                 switch (which) {
                     case 0:
                         danmuController.adjustOffset(-500);
+                        MobileUi.toast(MobileDetailActivity.this, "弹幕已提前 0.5 秒");
                         break;
                     case 1:
                         danmuController.resetOffset();
+                        MobileUi.toast(MobileDetailActivity.this, "弹幕时间已归零");
                         break;
                     case 2:
                         danmuController.adjustOffset(500);
+                        MobileUi.toast(MobileDetailActivity.this, "弹幕已延后 0.5 秒");
                         break;
                     case 3:
                         danmuController.rematch();
+                        MobileUi.toast(MobileDetailActivity.this, "正在重新匹配弹幕…");
                         break;
                     case 4:
                         final String ep = currentEpisodeTitle();
@@ -1770,17 +1768,6 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         updatePreviewDanmu();
         if (danmuController != null) danmuController.startIfReady();
         return true;
-    }
-
-    private void changeSource() {
-        String wd = currentTitle();
-        if (TextUtils.isEmpty(wd)) {
-            MobileUi.toast(this, "暂无片名，无法换源");
-            return;
-        }
-        // 换源前先落盘当前进度与统一锚点，供新站点详情页恢复同一集和进度
-        savePreviewProgress();
-        startActivity(MobileSearchActivity.createIntent(this, wd));
     }
 
     private String currentTitle() {
@@ -1955,7 +1942,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             if (fresh != null && !TextUtils.isEmpty(previewUrl)) {
                 try {
                     if (previewHeaders != null && !previewHeaders.isEmpty()) {
-                        fresh.setUrl(previewUrl, previewHeaders);
+                        fresh.setUrl(previewUrl, new HashMap<String, String>(previewHeaders));
                     } else {
                         fresh.setUrl(previewUrl);
                     }
@@ -1990,7 +1977,6 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (playOverlay != null) playOverlay.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
@@ -2382,15 +2368,17 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         super.onPause();
         activityResumed = false;
         if (previewDoubleTapHelper != null) previewDoubleTapHelper.cancelPending();
+        boolean screenOff = isScreenLockedOrOff();
         boolean handing = handingToPlayer || inInlineFullscreen();
-        previewResumeOnReturn = previewVideo != null && previewVideo.isPlaying();
+        previewResumeOnReturn = previewVideo != null && previewVideo.isPlaying() && !screenOff;
         // 离开详情页（含进入全屏播放）前保存预览进度，供全屏播放页续播
         savePreviewProgress();
         savePreviewHistory();
         if (previewVideo != null && previewStateListener != null) {
             previewVideo.removeOnStateChangeListener(previewStateListener);
         }
-        if (!handing && previewVideo != null && previewVideo.isPlaying()) {
+        // 系统锁屏/熄屏时即使处于全屏也必须暂停，避免锁屏后继续播放
+        if (previewVideo != null && previewVideo.isPlaying() && (screenOff || !handing)) {
             try {
                 previewVideo.pause();
             } catch (Throwable ignored) {

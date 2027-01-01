@@ -604,7 +604,9 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
         if (previewVideo != null && previewStateListener != null) {
             previewVideo.removeOnStateChangeListener(previewStateListener);
         }
-        if (!handingToFullscreen && !(fullscreenHost != null && fullscreenHost.isFullscreen())) {
+        boolean screenOff = isScreenLockedOrOff();
+        // 系统锁屏/熄屏时直播全屏也必须暂停播放
+        if (screenOff || (!handingToFullscreen && !(fullscreenHost != null && fullscreenHost.isFullscreen()))) {
             pausePreview();
         }
     }
@@ -881,6 +883,24 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
         }
     }
 
+    private boolean isScreenLockedOrOff() {
+        android.content.Context ctx = getContext();
+        if (ctx == null) return false;
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(
+                    android.content.Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) return true;
+        } catch (Throwable ignored) {
+        }
+        try {
+            android.app.KeyguardManager km = (android.app.KeyguardManager) ctx.getSystemService(
+                    android.content.Context.KEYGUARD_SERVICE);
+            if (km != null && km.isKeyguardLocked()) return true;
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
     private void pausePreview() {
         if (previewVideo == null) return;
         try {
@@ -925,9 +945,9 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
         if (channel == null) return;
         String name = channel.getChannelName() == null ? "" : channel.getChannelName();
         if (tvLiveChannelName != null) tvLiveChannelName.setText(name);
-        // 右侧显示当前直播源名称（点击可切换）
+        // 右侧显示当前频道源名称（多源时随源切换变化，单源时显示线路名）
         if (tvLiveSource != null) {
-            String sourceName = currentSourceName();
+            String sourceName = currentChannelSourceLabel(channel);
             tvLiveSource.setText(TextUtils.isEmpty(sourceName) ? "直播源" : sourceName);
         }
         // 中间显示当前节目名称（EPG 当前时段匹配）
@@ -946,6 +966,18 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
                 ImgUtil.load(MobileUi.safeUrl(logo), ivLiveLogo, radius, 0, 0, name, ImageView.ScaleType.FIT_CENTER);
             }
         }
+    }
+
+    /** 当前频道源显示名：频道多源时显示所选源名，否则回退为线路名。 */
+    private String currentChannelSourceLabel(LiveChannelItem channel) {
+        if (channel != null && channel.getSourceNum() > 1) {
+            ArrayList<String> names = channel.getChannelSourceNames();
+            int idx = Math.max(0, Math.min(channel.getSourceIndex(), channel.getSourceNum() - 1));
+            String name = names != null && idx < names.size() ? names.get(idx) : "";
+            if (!TextUtils.isEmpty(name)) return name;
+            return "源" + (idx + 1);
+        }
+        return currentSourceName();
     }
 
     /** 当前直播源显示名（来自 LIVE_GROUP_LIST 的 name，缺省为「线路N」）。 */
@@ -1005,40 +1037,43 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
         return "";
     }
 
-    /** 顶部直播源点击：弹出直播源列表供切换（与设置页直播源共用同一批数据）。 */
+    /** 顶部「换源」点击：切换当前频道下的不同直播源（直播流地址），不切换直播线路。 */
     @Override
     public void showSourcePicker() {
         if (getContext() == null) return;
         final Context ctx = requireContext();
-        final JsonArray sources = readLiveSources();
-        if (sources == null || sources.size() == 0) {
-            MobileUi.toast(ctx, "未配置多个直播源");
+        final LiveChannelItem channel = currentChannel();
+        if (channel == null || channel.getSourceNum() <= 1) {
+            MobileUi.toast(ctx, "当前频道暂无其他播放源");
             return;
         }
+        int num = channel.getSourceNum();
+        ArrayList<String> sourceNames = channel.getChannelSourceNames();
         final List<String> names = new ArrayList<>();
-        for (int i = 0; i < sources.size(); i++) {
-            String name = "线路" + (i + 1);
-            try {
-                JsonObject obj = sources.get(i).getAsJsonObject();
-                if (obj.has("name") && !obj.get("name").isJsonNull()) {
-                    String n = obj.get("name").getAsString();
-                    if (!TextUtils.isEmpty(n)) name = n.trim();
-                }
-            } catch (Throwable ignored) {
-            }
+        for (int i = 0; i < num; i++) {
+            String name = sourceNames != null && i < sourceNames.size() ? sourceNames.get(i) : "";
+            if (TextUtils.isEmpty(name)) name = "源" + (i + 1);
             names.add(name);
         }
+        int checked = Math.max(0, Math.min(channel.getSourceIndex(), num - 1));
         final MobileUi.OnChoice onChoice = new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
-                switchLiveSource(which, sources);
+                LiveChannelItem current = currentChannel();
+                if (current == null || which < 0 || which >= current.getSourceNum()) return;
+                if (which == current.getSourceIndex()) return;
+                current.setSourceIndex(which);
+                playingChannelKey = "";
+                MobileUi.toast(ctx, "已切换到 " + names.get(which));
+                // 全屏中 playPreview 走全屏分支：播放器留在全屏容器内原地换流，不退出全屏
+                playPreview();
             }
         };
         // 单 Activity 内全屏时使用右侧抽屉，避免底部弹层遮挡横屏画面
         if (fullscreenHost != null && fullscreenHost.isFullscreen() && liveOverlay != null) {
-            liveOverlay.showSourcePicker(names, ApiConfig.getLiveGroupIndex(), onChoice);
+            liveOverlay.showSourcePicker(names, checked, onChoice);
         } else {
-            MobileUi.singleChoice(ctx, "切换直播源", names, ApiConfig.getLiveGroupIndex(), onChoice);
+            MobileUi.singleChoice(ctx, "切换频道播放源", names, checked, onChoice);
         }
     }
 
@@ -1120,10 +1155,10 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
         });
         content.addView(historyRow);
 
-        // 直播源切换（多源配置）
+        // 直播线路切换（多线路配置）：与频道换源区分，此处切换的是直播接口/线路
         final JsonArray liveSources = readLiveSources();
         if (liveSources != null && liveSources.size() > 0) {
-            content.addView(sectionTitle(ctx, "直播源"));
+            content.addView(sectionTitle(ctx, "直播线路"));
             int current = ApiConfig.getLiveGroupIndex();
             for (int i = 0; i < liveSources.size(); i++) {
                 String name = "线路" + (i + 1);

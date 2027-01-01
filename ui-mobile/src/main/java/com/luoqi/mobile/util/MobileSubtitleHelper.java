@@ -60,6 +60,12 @@ public final class MobileSubtitleHelper {
         tryCandidates(title, MobileDanmuQuery.candidates(title), 0, callback);
     }
 
+    /** 用户自定义关键字搜索（对齐 TV 端 SearchSubtitleDialog 的手动搜索）：按输入原样请求 assrt。 */
+    public static void searchByKeyword(final String keyword, final Callback<List<Subtitle>> callback) {
+        if (callback == null || TextUtils.isEmpty(keyword)) return;
+        tryCandidates(keyword, java.util.Collections.singletonList(keyword.trim()), 0, callback);
+    }
+
     /** 与弹幕一致：按清洗片名 → 去季名 → 原始名依次尝试，任一候选有结果即停止。 */
     private static void tryCandidates(final String original, final List<String> candidates,
                                       final int index, final Callback<List<Subtitle>> callback) {

@@ -2,7 +2,6 @@ package com.luoqi.mobile.util;
 
 import android.app.Activity;
 import android.content.DialogInterface;
-import android.content.Intent;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -71,7 +70,6 @@ public final class MobilePlayOverlay {
 
     private static final long CONTROLS_HIDE_DELAY = 3500L;
     private static final long TICK_INTERVAL = 250L;
-    private static final int REQUEST_PICK_SUBTITLE = 2001;
 
     private final Activity activity;
     private final MobileFullscreenHost host;
@@ -156,7 +154,9 @@ public final class MobilePlayOverlay {
                     // 旧播放器释放时可能又写回了旧进度，这里在启动前统一清零
                     api.clearCurrentProgress();
                 }
-                if (headers != null && !headers.isEmpty()) v.setUrl(url, headers);
+                // IjkPlayer.setDataSource 会修改传入的 headers（移除 User-Agent 等），
+                // 必须传副本，否则同一份 headers 在多次重建后丢失 UA 导致直播源/视频源无法播放
+                if (headers != null && !headers.isEmpty()) v.setUrl(url, new HashMap<String, String>(headers));
                 else v.setUrl(url);
                 v.start();
                 lastRestartAtMs = SystemClock.uptimeMillis();
@@ -364,20 +364,6 @@ public final class MobilePlayOverlay {
             root.setOnApplyWindowInsetsListener(null);
         }
         root.setOnClickListener(null);
-    }
-
-    /** 供宿主 Activity 转发本地字幕文件选择结果。 */
-    public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode != REQUEST_PICK_SUBTITLE) return;
-        // 从系统文件选择页返回（含取消）后恢复全屏控制栏交互
-        setControlsVisible(true);
-        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
-        String path = MobileSubtitleHelper.copyUriToCache(activity, data.getData());
-        if (TextUtils.isEmpty(path)) {
-            MobileUi.toast(activity, "字幕导入失败");
-            return;
-        }
-        loadLocalSubtitle(path);
     }
 
     private void applyCutoutSafeArea(WindowInsets insets) {
@@ -1039,8 +1025,13 @@ public final class MobilePlayOverlay {
     private void restartPlaybackWithRebuild(String tip, boolean fromStart) {
         String url = api.currentPlayUrl();
         if (TextUtils.isEmpty(url)) url = MobilePlayerShare.getCurrentUrl();
-        HashMap<String, String> headers = api.currentHeaders();
-        if (headers == null || headers.isEmpty()) headers = MobilePlayerShare.getCurrentHeaders();
+        // 优先取 MobilePlayerShare 里保存的完整请求头副本（未被 IJK 消费改动过）
+        HashMap<String, String> headers = MobilePlayerShare.getCurrentHeaders();
+        if (headers == null || headers.isEmpty()) headers = api.currentHeaders();
+        // 复制一份请求头：IjkPlayer.setDataSource 会原地移除 User-Agent/Format，
+        // 直接复用同一 HashMap 会让下一次重建拿到不完整 headers 而卡在 PREPARING
+        HashMap<String, String> safeHeaders = (headers == null || headers.isEmpty())
+                ? null : new HashMap<String, String>(headers);
         if (TextUtils.isEmpty(url)) {
             MobileUi.toast(activity, "暂无可刷新的播放地址");
             return;
@@ -1070,12 +1061,15 @@ public final class MobilePlayOverlay {
         applyCutoutSafeArea(null);
         pendingRestartView = fresh;
         pendingRestartUrl = url;
-        pendingRestartHeaders = headers;
-        MobilePlayerShare.setCurrentMedia(url, headers);
+        pendingRestartHeaders = safeHeaders;
+        MobilePlayerShare.setCurrentMedia(url, safeHeaders);
         showTipTimed(TextUtils.isEmpty(tip) ? "正在重新加载…" : tip, 6000L);
         lastRestartAtMs = SystemClock.uptimeMillis();
         stallSinceMs = 0L;
-        handler.postDelayed(delayedRestart, 90L);
+        // IjkPlayer.release() 在后台线程异步释放旧解码器，90ms 内立刻重建易与旧实例
+        // 竞争解码器/Surface 导致永久卡在 PREPARING；放宽到 260ms 给旧实例释放留足时间
+        handler.removeCallbacks(delayedRestart);
+        handler.postDelayed(delayedRestart, 260L);
         updateDanmuIcon();
         updateProgress();
         updatePlayIcon();
@@ -1435,8 +1429,13 @@ public final class MobilePlayOverlay {
     }
 
     private void pickLocalSubtitle() {
-        // 优先在紧凑的右侧抽屉内列出常用目录的字幕文件，避免调起 OEM 大面积系统文件选择页
+        // 仅在紧凑的右侧抽屉内列出常用目录已扫描到的字幕文件，
+        // 不再调起横屏下显示过大的系统文件选择页
         List<java.io.File> files = MobileSubtitleHelper.findLocalSubtitles(activity);
+        if (files == null || files.isEmpty()) {
+            MobileUi.toast(activity, "未找到本地字幕文件，可将 srt/ass 字幕下载到 Download、Documents 或 Movies 目录");
+            return;
+        }
         final List<String> paths = new ArrayList<String>();
         List<String> labels = new ArrayList<String>();
         for (java.io.File file : files) {
@@ -1444,29 +1443,15 @@ public final class MobilePlayOverlay {
             String parent = file.getParentFile() == null ? "" : file.getParentFile().getName();
             labels.add(file.getName() + (TextUtils.isEmpty(parent) ? "" : "  ·  " + parent));
         }
-        labels.add("从系统文件中选择…");
         sideMenu.show("导入本地字幕", labels, 0, new MobileUi.OnChoice() {
             @Override
             public void onChoice(int which) {
                 if (which >= 0 && which < paths.size()) {
                     loadLocalSubtitle(paths.get(which));
-                } else {
-                    launchSystemSubtitlePicker();
                 }
             }
         });
         scheduleHideControls(CONTROLS_HIDE_DELAY);
-    }
-
-    private void launchSystemSubtitlePicker() {
-        try {
-            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-            intent.setType("*/*");
-            intent.addCategory(Intent.CATEGORY_OPENABLE);
-            activity.startActivityForResult(intent, REQUEST_PICK_SUBTITLE);
-        } catch (Throwable ignored) {
-            MobileUi.toast(activity, "无法打开系统文件选择器");
-        }
     }
 
     private void loadLocalSubtitle(final String path) {
@@ -1506,27 +1491,15 @@ public final class MobilePlayOverlay {
 
     private void searchSubtitle() {
         final VodInfo vod = api.vodInfo();
-        if (vod == null || TextUtils.isEmpty(vod.name)) {
-            MobileUi.toast(activity, "暂无片名，无法搜索字幕");
-            return;
+        String name = vod == null ? "" : vod.name;
+        if (TextUtils.isEmpty(name)) {
+            MobileUi.toast(activity, "暂无片名，可手动输入关键字搜索");
         }
-        showTipTimed("正在搜索字幕…", 15000L);
-        MobileSubtitleHelper.search(vod.name, new MobileSubtitleHelper.Callback<List<Subtitle>>() {
+        // 参考 TV 端 SearchSubtitleDialog：支持手动输入/修改关键字并展示结果列表
+        MobileSubtitleSearchDialog.show(activity, name, new MobileSubtitleSearchDialog.OnPickListener() {
             @Override
-            public void onResult(final List<Subtitle> result) {
-                hideTip();
-                if (result == null || result.isEmpty()) {
-                    MobileUi.toast(activity, "未找到匹配字幕");
-                    return;
-                }
-                List<String> names = new ArrayList<String>();
-                for (Subtitle s : result) names.add(s.getName());
-                sideMenu.show("选择字幕", names, 0, new MobileUi.OnChoice() {
-                    @Override
-                    public void onChoice(int which) {
-                        if (which >= 0 && which < result.size()) loadSubtitleItem(result.get(which));
-                    }
-                });
+            public void onPick(Subtitle subtitle) {
+                loadSubtitleItem(subtitle);
             }
         });
     }
