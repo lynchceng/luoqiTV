@@ -3,6 +3,7 @@ package com.luoqi.mobile.util;
 import android.app.Activity;
 import android.content.Context;
 import android.net.Uri;
+import android.os.Environment;
 import android.os.Looper;
 import android.text.TextUtils;
 
@@ -27,6 +28,9 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.URLDecoder;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -266,6 +270,46 @@ public final class MobileSubtitleHelper {
         }
     }
 
+    /**
+     * 扫描常用外置目录中的本地字幕文件（最近修改优先，最多 40 个）。
+     * 用于全屏内紧凑右侧抽屉直接选择，避免调起 OEM 的大面积系统文件选择页。
+     */
+    public static List<File> findLocalSubtitles(Context ctx) {
+        List<File> result = new ArrayList<File>();
+        List<File> roots = new ArrayList<File>();
+        try {
+            roots.add(new File(FileUtils.getExternalCachePath(), "subtitle"));
+            roots.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS));
+            roots.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS));
+            roots.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MOVIES));
+            if (ctx != null) roots.add(ctx.getExternalFilesDir(null));
+        } catch (Throwable ignored) {
+        }
+        for (File root : roots) {
+            if (root == null || !root.exists() || !root.isDirectory()) continue;
+            File[] children = root.listFiles();
+            if (children == null) continue;
+            Arrays.sort(children, new Comparator<File>() {
+                @Override
+                public int compare(File a, File b) {
+                    return Long.compare(b.lastModified(), a.lastModified());
+                }
+            });
+            for (File file : children) {
+                if (file == null || !file.isFile() || !supported(file.getName())) continue;
+                result.add(file);
+                if (result.size() >= 40) return result;
+            }
+        }
+        Collections.sort(result, new Comparator<File>() {
+            @Override
+            public int compare(File a, File b) {
+                return Long.compare(b.lastModified(), a.lastModified());
+            }
+        });
+        return result;
+    }
+
     private static boolean contains(String name, String keyword) {
         if (TextUtils.isEmpty(name) || TextUtils.isEmpty(keyword)) return false;
         return name.toLowerCase(Locale.ROOT).contains(keyword.toLowerCase(Locale.ROOT));
@@ -274,7 +318,8 @@ public final class MobileSubtitleHelper {
     private static boolean supported(String name) {
         if (TextUtils.isEmpty(name)) return false;
         String lower = name.toLowerCase(Locale.ROOT);
-        return lower.endsWith(".srt") || lower.endsWith(".ass") || lower.endsWith(".stl") || lower.endsWith(".ttml");
+        return lower.endsWith(".srt") || lower.endsWith(".ass") || lower.endsWith(".ssa")
+                || lower.endsWith(".vtt") || lower.endsWith(".stl") || lower.endsWith(".ttml");
     }
 
     private static void post(final Callback<String> callback, final String value) {

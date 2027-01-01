@@ -38,8 +38,11 @@ public final class MobilePlayerGestures {
     private static final long LONG_PRESS_SPEED_DELAY = 350L;
     private static final float FAST_SPEED = 3.0f;
     private static final int SWIPE_SLOP_DP = 12;
-    /** 横向滑过整个画面宽度对应的进度跨度（毫秒）。 */
-    private static final long SWIPE_FULL_WIDTH_MS = 90000L;
+    /** 横向滑过整个画面宽度对应的进度跨度占当前影片时长的比例（按实际时长自适应，滑动更丝滑）。 */
+    private static final float SWIPE_FULL_WIDTH_RATIO = 0.4f;
+    private static final long SWIPE_FULL_WIDTH_MIN_MS = 45000L;
+    private static final long SWIPE_FULL_WIDTH_MAX_MS = 900000L;
+    private static final long LIVE_SEEK_INTERVAL_MS = 180L;
 
     private final Activity activity;
     private final MyVideoView videoView;
@@ -58,6 +61,8 @@ public final class MobilePlayerGestures {
     private float speedBeforeLongPress = 1.0f;
     private long seekBasePos;
     private long seekTarget;
+    private long lastLiveSeekTime;
+    private long lastLiveSeekTarget = -1L;
     private boolean seekMoved;
     private boolean brightnessGesture;
     private float startBrightness;
@@ -173,6 +178,8 @@ public final class MobilePlayerGestures {
                             suppressTap = true;
                             seekBasePos = videoView.getCurrentPosition();
                             seekTarget = seekBasePos;
+                            lastLiveSeekTarget = -1L;
+                            lastLiveSeekTime = 0L;
                             seekMoved = false;
                         } else if (Math.abs(dy) > slop && Math.abs(dy) > Math.abs(dx)) {
                             cancelLongPress();
@@ -193,11 +200,24 @@ public final class MobilePlayerGestures {
                         long dur = durationMs();
                         if (dur > 0) {
                             float ratio = dx / (float) widthOrDefault();
+                            long span = Math.max(Math.min(dur, SWIPE_FULL_WIDTH_MIN_MS),
+                                    Math.min(SWIPE_FULL_WIDTH_MAX_MS, (long) (dur * SWIPE_FULL_WIDTH_RATIO)));
                             long target = Math.max(0, Math.min(
-                                    seekBasePos + (long) (ratio * SWIPE_FULL_WIDTH_MS), dur));
+                                    seekBasePos + (long) (ratio * span), dur));
                             if (target != seekTarget) {
                                 seekTarget = target;
                                 seekMoved = true;
+                                // 拖动过程中按节奏实时预览画面，松手再精确 seek 一次，手感更顺滑
+                                long now = System.currentTimeMillis();
+                                if (now - lastLiveSeekTime >= LIVE_SEEK_INTERVAL_MS
+                                        && (lastLiveSeekTarget < 0 || Math.abs(target - lastLiveSeekTarget) >= 1500L)) {
+                                    try {
+                                        videoView.seekTo(target);
+                                        lastLiveSeekTime = now;
+                                        lastLiveSeekTarget = target;
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
                             }
                             showSeekTip(target, dur);
                         }

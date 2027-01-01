@@ -1899,7 +1899,13 @@ public class MobileSettingsFragment extends Fragment {
                         }
                         RoomDataManger.deleteCacheAll();
                         FileUtils.cleanPlayerCache();
-                        MobileUi.toast(getContext(), "播放缓存已清理");
+                        // clearSpiderCache 会清空内存中的 jar/py/js 解析器，若不重新加载线路，
+                        // 搜索源会因解析器未初始化而全部返回空结果（需手动重新加载才恢复）。
+                        SourceViewModel.clearRuntimeCache();
+                        MobileConfig.reset();
+                        MobileUi.toast(getContext(), "播放缓存已清理，正在重新加载线路");
+                        backToHomeAndRefresh(RefreshEvent.TYPE_API_URL_CHANGE,
+                                hawk(HawkConfig.API_URL, ""));
                     }
                 });
             }

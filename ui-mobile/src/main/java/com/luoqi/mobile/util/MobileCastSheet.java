@@ -74,8 +74,10 @@ public final class MobileCastSheet {
             MobileUi.toast(activity, "无法打开投屏面板");
             return null;
         }
-        final AlertDialog dialog = MobileUi.bottomSheet(activity, root);
+        final AlertDialog dialog = MobileUi.centerDialog(activity, root);
         if (dialog == null) return null;
+        View handle = root.findViewById(R.id.cast_sheet_handle);
+        if (handle != null) handle.setVisibility(View.GONE);
 
         final Handler handler = new Handler(Looper.getMainLooper());
         final DLNACastManager manager = DLNACastManager.get();

@@ -1068,6 +1068,45 @@ public final class MobileUi {
     }
 
     /**
+     * 紧凑居中弹窗（参考 CatTV 投屏面板）：宽度按短边受限并水平/垂直居中，
+     * 避免横屏时底部弹层铺满整屏宽度或受挖孔/系统栏影响而偏右。
+     */
+    public static AlertDialog centerDialog(Context context, View content) {
+        if (context == null || content == null) return null;
+        try {
+            Context dialogContext = new ContextThemeWrapper(context, R.style.MobileTheme_Dialog);
+            AlertDialog dialog = new AlertDialog.Builder(dialogContext)
+                    .setView(content, 0, 0, 0, 0)
+                    .create();
+            dialog.setCanceledOnTouchOutside(true);
+            dialog.show();
+            try {
+                Window window = dialog.getWindow();
+                if (window != null) {
+                    window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                    window.setGravity(Gravity.CENTER);
+                    int shortSide = Math.min(context.getResources().getDisplayMetrics().widthPixels,
+                            context.getResources().getDisplayMetrics().heightPixels);
+                    int width = Math.min(dp(context, 400), (int) (shortSide * 0.86f));
+                    window.setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+                    window.setDimAmount(0.55f);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        WindowManager.LayoutParams lp = window.getAttributes();
+                        lp.layoutInDisplayCutoutMode =
+                                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                        window.setAttributes(lp);
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+            return dialog;
+        } catch (Throwable t) {
+            toast(context, "无法弹出窗口，请重试");
+            return null;
+        }
+    }
+
+    /**
      * 右侧半透明面板（播放器内菜单用）：贴合屏幕右侧、高度铺满、宽度约占屏宽 40%，
      * 不遮挡左侧播放画面；点击面板外区域可关闭。
      */

@@ -39,13 +39,18 @@ public final class MobileSeriesLayout {
         glm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
             public int getSpanSize(int position) {
+                // 整组统一 2 列或 4 列，不按单条名称混排，避免一行 2 个/4 个交错显得凌乱
                 int width = rv.getWidth() > 0 ? rv.getWidth()
                         : ctx.getResources().getDisplayMetrics().widthPixels;
                 int usable = width - rv.getPaddingLeft() - rv.getPaddingRight()
                         - marginPx * 2 * TOTAL_SPANS;
                 float oneSpanTextWidth = usable / (float) TOTAL_SPANS - padPx * 2;
-                String name = adapter.getName(position);
-                return paint.measureText(name == null ? "" : name) > oneSpanTextWidth ? 2 : 1;
+                int count = adapter.getItemCount();
+                for (int i = 0; i < count; i++) {
+                    String name = adapter.getName(i);
+                    if (paint.measureText(name == null ? "" : name) > oneSpanTextWidth) return 2;
+                }
+                return 1;
             }
         });
         rv.setLayoutManager(glm);

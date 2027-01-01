@@ -3,11 +3,12 @@
     android:id="@+id/cast_sheet_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/mobile_bg_sheet_top"
+    android:background="@drawable/mobile_bg_dialog_round"
     android:orientation="vertical"
     android:paddingBottom="12dp">
 
     <View
+        android:id="@+id/cast_sheet_handle"
         android:layout_width="36dp"
         android:layout_height="4dp"
         android:layout_gravity="center_horizontal"

@@ -129,19 +129,6 @@ public final class MobileFullscreenHost {
         applyPaddingInsets(cutoutInsetsFrom(currentRootInsets()), views);
     }
 
-    /**
-     * 仅应用上下安全边距：横屏挖孔通常位于屏幕左右边缘中部，
-     * 底部进度/功能栏不与挖孔重叠，若叠加左右边距会导致整条底栏明显偏离左侧。
-     */
-    public void applySafePaddingVertical(WindowInsets insets, View... views) {
-        int[] all = cutoutInsetsFrom(insets);
-        applyPaddingInsets(new int[]{0, all[1], 0, all[3]}, views);
-    }
-
-    public void applySafePaddingVertical(View... views) {
-        applySafePaddingVertical(currentRootInsets(), views);
-    }
-
     private WindowInsets currentRootInsets() {
         WindowInsets insets = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -172,9 +159,13 @@ public final class MobileFullscreenHost {
         try {
             DisplayCutout cutout = insets.getDisplayCutout();
             if (cutout != null) {
-                out[0] = Math.max(0, cutout.getSafeInsetLeft());
+                // 横屏挖孔通常只在一侧：左右取相同安全值，避免顶部返回/左侧按钮被推离边缘
+                // 而右侧与底部按钮贴边，造成明显的左右不协调（点播与直播一致）。
+                int horizontal = Math.max(Math.max(0, cutout.getSafeInsetLeft()),
+                        Math.max(0, cutout.getSafeInsetRight()));
+                out[0] = horizontal;
                 out[1] = Math.max(0, cutout.getSafeInsetTop());
-                out[2] = Math.max(0, cutout.getSafeInsetRight());
+                out[2] = horizontal;
                 out[3] = Math.max(0, cutout.getSafeInsetBottom());
             }
         } catch (Throwable ignored) {

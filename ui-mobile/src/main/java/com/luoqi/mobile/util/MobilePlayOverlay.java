@@ -289,32 +289,24 @@ public final class MobilePlayOverlay {
 
     /** 供宿主 Activity 转发本地字幕文件选择结果。 */
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode != REQUEST_PICK_SUBTITLE || resultCode != Activity.RESULT_OK
-                || data == null || data.getData() == null) return;
+        if (requestCode != REQUEST_PICK_SUBTITLE) return;
+        // 从系统文件选择页返回（含取消）后恢复全屏控制栏交互
+        setControlsVisible(true);
+        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
         String path = MobileSubtitleHelper.copyUriToCache(activity, data.getData());
         if (TextUtils.isEmpty(path)) {
             MobileUi.toast(activity, "字幕导入失败");
             return;
         }
-        MobileSubtitleHelper.load(path, subtitleCacheKey(), subtitleView(),
-                new MobileSubtitleHelper.Callback<String>() {
-                    @Override
-                    public void onResult(String value) {
-                        MobileUi.toast(activity,
-                                TextUtils.isEmpty(value) ? "字幕加载失败" : "字幕已加载");
-                    }
-                });
+        loadLocalSubtitle(path);
     }
 
     private void applyCutoutSafeArea(WindowInsets insets) {
-        // 横屏左右挖孔位于屏幕中部：顶部栏与两侧按钮避开左右/顶部安全区，
-        // 底部进度栏只避让上下安全区，避免整条底栏被推离左侧。
+        // 安全边距左右对称应用，顶部/底栏/两侧按钮处在同一条安全边界内
         if (insets == null) {
-            host.applySafePadding(playerTop, playerSideLeft, playerSideRight);
-            host.applySafePaddingVertical(playerBottomBar);
+            host.applySafePadding(playerTop, playerSideLeft, playerSideRight, playerBottomBar);
         } else {
-            host.applySafePadding(insets, playerTop, playerSideLeft, playerSideRight);
-            host.applySafePaddingVertical(insets, playerBottomBar);
+            host.applySafePadding(insets, playerTop, playerSideLeft, playerSideRight, playerBottomBar);
         }
     }
 
@@ -1123,6 +1115,30 @@ public final class MobilePlayOverlay {
     }
 
     private void pickLocalSubtitle() {
+        // 优先在紧凑的右侧抽屉内列出常用目录的字幕文件，避免调起 OEM 大面积系统文件选择页
+        List<java.io.File> files = MobileSubtitleHelper.findLocalSubtitles(activity);
+        final List<String> paths = new ArrayList<String>();
+        List<String> labels = new ArrayList<String>();
+        for (java.io.File file : files) {
+            paths.add(file.getAbsolutePath());
+            String parent = file.getParentFile() == null ? "" : file.getParentFile().getName();
+            labels.add(file.getName() + (TextUtils.isEmpty(parent) ? "" : "  ·  " + parent));
+        }
+        labels.add("从系统文件中选择…");
+        sideMenu.show("导入本地字幕", labels, 0, new MobileUi.OnChoice() {
+            @Override
+            public void onChoice(int which) {
+                if (which >= 0 && which < paths.size()) {
+                    loadLocalSubtitle(paths.get(which));
+                } else {
+                    launchSystemSubtitlePicker();
+                }
+            }
+        });
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
+    }
+
+    private void launchSystemSubtitlePicker() {
         try {
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
             intent.setType("*/*");
@@ -1131,6 +1147,19 @@ public final class MobilePlayOverlay {
         } catch (Throwable ignored) {
             MobileUi.toast(activity, "无法打开系统文件选择器");
         }
+    }
+
+    private void loadLocalSubtitle(final String path) {
+        MobileSubtitleHelper.load(path, subtitleCacheKey(), subtitleView(),
+                new MobileSubtitleHelper.Callback<String>() {
+                    @Override
+                    public void onResult(String value) {
+                        MobileUi.toast(activity,
+                                TextUtils.isEmpty(value) ? "字幕加载失败" : "字幕已加载");
+                        setControlsVisible(true);
+                    }
+                });
+        scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
     private void closeSubtitle() {

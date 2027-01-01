@@ -446,6 +446,11 @@ public class MobileLiveFragment extends Fragment implements MobileLiveOverlay.Ho
     }
 
     @Override
+    public String logoPattern() {
+        return logoPattern;
+    }
+
+    @Override
     public String currentChannelName() {
         LiveChannelItem item = currentChannel();
         return item == null ? "" : item.getChannelName();
