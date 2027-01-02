@@ -55,7 +55,6 @@ import org.greenrobot.eventbus.ThreadMode;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -119,9 +118,6 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private final List<Movie.Video> results = new ArrayList<>();
     private final Map<String, List<Movie.Video>> sourceResults = new HashMap<>();
     private final Set<String> finishedSources = new HashSet<>();
-    /** 各源结果到达序号：左侧源列表按 CatTV 的「先返回先展示」排序。 */
-    private final Map<String, Integer> sourceArriveSeq = new HashMap<>();
-    private int arriveSeq = 0;
     private final Set<String> pendingSearchKeys = Collections.synchronizedSet(new HashSet<String>());
     private final List<SourceBean> waitingSearchTasks = Collections.synchronizedList(new ArrayList<SourceBean>());
     private final Set<String> startedSearchKeys = Collections.synchronizedSet(new HashSet<String>());
@@ -145,8 +141,6 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private boolean fuzzySearch;
     /** 各源原始结果（未过滤），用于过滤后全局无结果时降级展示，避免译名/别名搜索搜不到内容。 */
     private final Map<String, List<Movie.Video>> rawSourceResults = new HashMap<>();
-    /** 兜底补搜期间临时展示原始结果的源，补搜完成后替换为过滤结果。 */
-    private final Set<String> provisionalSourceKeys = new HashSet<>();
     /** 模糊模式下的分词兜底词，原词在某源无相关结果时用该词再补搜一次。 */
     private String fallbackWord = "";
     /** 已用兜底词补搜过的源，避免同一源重复补搜。 */
@@ -207,6 +201,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
         rvResults = findViewById(R.id.rv_results);
         rvSources = findViewById(R.id.rv_sources);
         tvStatus = findViewById(R.id.tv_status);
+        tvStatus.setClickable(false);
+        tvStatus.setFocusable(false);
         tvResultCount = findViewById(R.id.tv_result_count);
         historyView = findViewById(R.id.history_view);
         resultView = findViewById(R.id.result_view);
@@ -711,11 +707,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
         results.clear();
         finishedSources.clear();
-        sourceArriveSeq.clear();
-        arriveSeq = 0;
         sourceResults.clear();
         rawSourceResults.clear();
-        provisionalSourceKeys.clear();
         fallbackSearchedKeys.clear();
         selectedSourceKey = null;
         resultAdapter.setData(new ArrayList<Movie.Video>());
@@ -803,29 +796,16 @@ public class MobileSearchActivity extends BaseMobileActivity {
             if (submitSearchTaskByKey(key, absXml.searchToken, fallbackWord)) {
                 // 不等补搜和后续站点：先把该源已返回的原始结果放出来，左侧站点与右侧影片立即可点
                 if (!raw.isEmpty()) {
-                    provisionalSourceKeys.add(key);
-                    sourceArriveSeq.put(key, ++arriveSeq);
-                    sourceResults.put(key,
+                    publishSourceResult(key,
                             MobileSearchHelper.sortSearchResults(raw, currentSearchWord, fuzzySearch));
-                    rebuildAggregatedResults();
-                    rebuildSourceFilter();
-                    updateResultCount();
-                    refreshDisplayedResults();
                 }
                 return;
             }
         }
         if (!markSearchFinished(key)) return;
-        sourceArriveSeq.put(key, ++arriveSeq);
         releaseSearchSlotAndStartNext(key, absXml.searchToken);
 
-        provisionalSourceKeys.remove(key);
-        List<Movie.Video> sourceList = new ArrayList<>(relevant);
-        sourceResults.put(key, sourceList);
-        rebuildAggregatedResults();
-        pendingCount = pendingSearchKeys.size();
-        rebuildSourceFilter();
-        updateResultCount();
+        publishSourceResult(key, new ArrayList<Movie.Video>(relevant));
         if (pendingCount <= 0) {
             finishSearch();
         } else {
@@ -833,12 +813,22 @@ public class MobileSearchActivity extends BaseMobileActivity {
         }
     }
 
-    /** 由各源当前结果重建聚合列表，避免增量替换时重复/遗漏条目。 */
+    /** 单个源有结果即更新左侧站点与右侧影片，不等其他站点完成；两侧固定按同一份源顺序排列。 */
+    private void publishSourceResult(String key, List<Movie.Video> list) {
+        sourceResults.put(key, list);
+        rebuildAggregatedResults();
+        pendingCount = pendingSearchKeys.size();
+        rebuildSourceFilter();
+        updateResultCount();
+        refreshDisplayedResults();
+    }
+
+    /** 按配置源顺序重建聚合列表，与左侧筛选栏顺序严格一致。 */
     private void rebuildAggregatedResults() {
         results.clear();
         for (SourceBean bean : sources) {
             List<Movie.Video> list = sourceResults.get(bean.getKey());
-            if (list != null) results.addAll(list);
+            if (list != null && !list.isEmpty()) results.addAll(list);
         }
     }
 
@@ -1044,17 +1034,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
             if (sourcePanel != null) sourcePanel.setVisibility(View.GONE);
             return;
         }
-        // 与 CatTV SearchHits.sources 一致：有结果的源按响应到达先后排序（快源在前）
-        Collections.sort(visibleSources, new Comparator<SourceBean>() {
-            @Override
-            public int compare(SourceBean left, SourceBean right) {
-                Integer l = sourceArriveSeq.get(left.getKey());
-                Integer r = sourceArriveSeq.get(right.getKey());
-                int lc = l == null ? Integer.MAX_VALUE : l;
-                int rc = r == null ? Integer.MAX_VALUE : r;
-                return lc != rc ? lc - rc : left.getKey().compareTo(right.getKey());
-            }
-        });
+        // 左侧站点与右侧结果统一按配置的源顺序排列；顺序稳定，搜索过程中点击不会错位
         if (sourcePanel != null) sourcePanel.setVisibility(View.VISIBLE);
         boolean showAll = visibleSources.size() > 1;
         List<String> filterNames = new ArrayList<>();
@@ -1088,10 +1068,10 @@ public class MobileSearchActivity extends BaseMobileActivity {
         refreshDisplayedResults();
     }
 
-    /** 当前应展示的结果列表：「全部显示」跨源按相关度统一排序，单源则展示该源已排序结果。 */
+    /** 当前应展示的结果列表：「全部显示」按左侧站点顺序分组展示，单源则展示该源已排序结果。 */
     private List<Movie.Video> currentDisplayResults() {
         if (selectedSourceKey == null) {
-            return MobileSearchHelper.sortSearchResults(results, currentSearchWord, fuzzySearch);
+            return results;
         }
         List<Movie.Video> list = sourceResults.get(selectedSourceKey);
         return list == null ? new ArrayList<Movie.Video>() : list;
@@ -1164,8 +1144,12 @@ public class MobileSearchActivity extends BaseMobileActivity {
 
     private void showStatus(String text) {
         tvStatus.setText(text);
-        tvStatus.setVisibility(View.VISIBLE);
-        // 仅在没有结果时显示居中状态；有结果时由 refreshDisplayedResults 隐藏状态并保持网格可点击
+        // 有结果时绝不显示覆盖层，保证左侧站点与右侧影片在搜索过程中立即可点击
+        if (results.isEmpty()) {
+            tvStatus.setVisibility(View.VISIBLE);
+        } else {
+            tvStatus.setVisibility(View.GONE);
+        }
     }
 
     private void shutdownSearchTimeout() {

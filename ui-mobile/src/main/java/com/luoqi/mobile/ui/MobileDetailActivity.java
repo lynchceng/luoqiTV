@@ -203,7 +203,17 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         @Override
         public void run() {
             updatePreviewNetSpeed();
+            updatePreviewLoadingFeedback();
             handler.postDelayed(this, 1000L);
+        }
+    };
+    /** 播放地址请求的总看门狗：覆盖 Spider/API 所有线路，超时立即给出失败提示并允许切走。 */
+    private final Runnable playAddressWatchdog = new Runnable() {
+        @Override
+        public void run() {
+            if (previewAutoStart && !previewStarted && previewLoadingSinceMs > 0L) {
+                onPlayUrlFailed("该线路加载超时，请切换线路重试");
+            }
         }
     };
 
@@ -525,6 +535,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         sourceViewModel.playResult.observe(this, new Observer<JSONObject>() {
             @Override
             public void onChanged(JSONObject info) {
+                if (info != null) handler.removeCallbacks(playAddressWatchdog);
                 handlePreviewPlayResult(info);
             }
         });
@@ -554,7 +565,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         ImgUtil.load(pic, ivPic, MobileUi.dp(this, 12), 0, 0, name, ImageView.ScaleType.CENTER_CROP);
         ImgUtil.load(pic, ivPreviewPoster, 0, 0, 0, name, ImageView.ScaleType.FIT_CENTER);
         updateCollectText();
-        loadScore(sourceKey, vodId);
+        loadScore(sourceKey, vodId, name);
 
         if (vodInfo.seriesMap == null || vodInfo.seriesMap.isEmpty()) {
             hideSeriesArea();
@@ -604,8 +615,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
      * 异步补充评分展示：core 的 Movie.Video 未透传 vod_score / vod_douban_score，
      * 仅在 ui-mobile 侧从源详情 JSON 轻量读取；无评分或读取失败时安静隐藏，不影响详情主流程。
      */
-    private void loadScore(final String key, final String id) {
-        if (scoreBox == null || TextUtils.isEmpty(key) || TextUtils.isEmpty(id)) return;
+    private void loadScore(final String key, final String id, final String title) {
+        if (scoreBox == null) return;
         final String cacheKey = key + "||" + id;
         String cached = scoreCache.get(cacheKey);
         if (cached != null) {
@@ -617,6 +628,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             @Override
             public void run() {
                 String score = fetchScoreFromSource(key, id);
+                if (TextUtils.isEmpty(score)) score = fetchScoreFromDouban(title);
                 if (!TextUtils.isEmpty(score)) scoreCache.put(cacheKey, score);
                 final String result = score;
                 handler.post(new Runnable() {
@@ -630,11 +642,12 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         });
     }
 
+    /** 从当前源详情 JSON/XML 中读取 vod_score / vod_douban_score（OkGo 回调是异步的，必须等锁）。 */
     private String fetchScoreFromSource(String key, String id) {
         try {
             SourceBean bean = ApiConfig.get().getSource(key);
             if (bean == null) return "";
-            String json = "";
+            String content = "";
             int type = bean.getType();
             if (type == 3) {
                 final Spider sp = ApiConfig.get().getCSP(bean);
@@ -651,7 +664,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                             }
                         }
                     });
-                    json = future.get(8L, TimeUnit.SECONDS);
+                    content = future.get(8L, TimeUnit.SECONDS);
                 } finally {
                     one.shutdownNow();
                 }
@@ -662,6 +675,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                 String extend = bean.getExt();
                 if (!TextUtils.isEmpty(extend) && !extend.startsWith("http")) req.params("extend", extend);
                 final String[] holder = new String[]{""};
+                final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
                 req.execute(new AbsCallback<String>() {
                     @Override
                     public String convertResponse(okhttp3.Response response) throws Throwable {
@@ -670,32 +684,106 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
 
                     @Override
                     public void onSuccess(Response<String> response) {
-                        if (response != null) holder[0] = response.body();
+                        if (response != null && response.body() != null) holder[0] = response.body();
+                        latch.countDown();
                     }
 
                     @Override
                     public void onError(Response<String> response) {
-                        holder[0] = "";
+                        latch.countDown();
                     }
                 });
-                json = holder[0];
+                latch.await(8L, TimeUnit.SECONDS);
+                content = holder[0];
             }
-            if (TextUtils.isEmpty(json)) return "";
-            JSONObject root = new JSONObject(json);
-            JSONObject item = null;
-            JSONArray list = root.optJSONArray("list");
-            if (list != null && list.length() > 0) item = list.optJSONObject(0);
-            if (item == null && root.has("vod_id")) item = root;
-            if (item == null) return "";
-            String raw = item.optString("vod_score", "");
-            if (TextUtils.isEmpty(raw) || "0".equals(raw)) raw = item.optString("vod_douban_score", "");
-            if (TextUtils.isEmpty(raw)) return "";
-            float value = Float.parseFloat(raw.trim());
+            return parseScoreContent(content);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    /** 兼容 JSON（list[0] / 根对象）与 XML（<vod_score>）两类详情数据。 */
+    private String parseScoreContent(String content) {
+        if (TextUtils.isEmpty(content)) return "";
+        String raw = "";
+        try {
+            String trimmed = content.trim();
+            if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
+                JSONObject root = trimmed.startsWith("[")
+                        ? new JSONArray(trimmed).optJSONObject(0) : new JSONObject(trimmed);
+                JSONObject item = null;
+                if (root != null) {
+                    JSONArray list = root.optJSONArray("list");
+                    if (list != null && list.length() > 0) item = list.optJSONObject(0);
+                    if (item == null && root.has("vod_id")) item = root;
+                }
+                if (item != null) {
+                    raw = item.optString("vod_douban_score", "");
+                    if (TextUtils.isEmpty(raw) || "0".equals(raw)) raw = item.optString("vod_score", "");
+                }
+            } else {
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("<(vod_douban_score|vod_score)\\s*>[^<]*<\\/(?:\\1)>")
+                        .matcher(content);
+                if (m.find()) raw = m.group();
+            }
+        } catch (Throwable ignored) {
+            return "";
+        }
+        return normalizeScore(raw);
+    }
+
+    private String normalizeScore(String raw) {
+        if (TextUtils.isEmpty(raw)) return "";
+        String val = raw.trim();
+        if (val.contains(">")) {
+            int start = val.indexOf('>') + 1;
+            int end = val.indexOf('<', start);
+            if (end > start) val = val.substring(start, end);
+        }
+        try {
+            float value = Float.parseFloat(val.trim());
             if (value <= 0f || value > 10f) return "";
             return String.format(Locale.US, "%.1f", value);
         } catch (Throwable ignored) {
             return "";
         }
+    }
+
+    /** 源详情未提供评分时，用项目已有的豆瓣搜索接口按精确片名补充评分，避免误配同名/相关影片。 */
+    private String fetchScoreFromDouban(String title) {
+        if (TextUtils.isEmpty(title)) return "";
+        try {
+            String url = "https://movie.douban.com/j/new_search_subjects?sort=U&range=0,10&tags=&playable=1&start=0&q="
+                    + java.net.URLEncoder.encode(title.trim(), "UTF-8");
+            okhttp3.OkHttpClient client = com.github.tvbox.osc.util.OkGoHelper.getDefaultClient();
+            okhttp3.OkHttpClient timed = (client == null ? new okhttp3.OkHttpClient() : client).newBuilder()
+                    .connectTimeout(4L, TimeUnit.SECONDS)
+                    .readTimeout(5L, TimeUnit.SECONDS)
+                    .build();
+            okhttp3.Request request = new okhttp3.Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
+                    .header("Referer", "https://movie.douban.com/")
+                    .build();
+            okhttp3.Response response = timed.newCall(request).execute();
+            if (response == null || response.body() == null) return "";
+            String body = response.body().string();
+            response.close();
+            JSONArray data = new JSONObject(body).optJSONArray("data");
+            if (data == null) return "";
+            String target = title.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
+            for (int i = 0; i < data.length(); i++) {
+                JSONObject obj = data.optJSONObject(i);
+                if (obj == null) continue;
+                String name = obj.optString("title", "");
+                if (!name.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT).equals(target)) continue;
+                String rate = normalizeScore(obj.optString("rate", ""));
+                if (!TextUtils.isEmpty(rate)) return rate;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 
     /** 右侧评分卡片：26sp 数字 + 五星（按 10 分制换算，金色实心/灰色空心）。 */
@@ -998,6 +1086,11 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                 && now - previewLastRestartAtMs >= 6000L) {
             previewStallRetries++;
             retryPreviewPlayback();
+            return;
+        }
+        // 总超时：地址请求或解码长时间无画面时明确提示失败，不再无限停在「正在获取播放地址…」
+        if (waited >= 15) {
+            onPlayUrlFailed("该线路加载超时，请切换线路重试");
         }
     }
 
@@ -1023,6 +1116,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
 
     /** 预览失败或地址不可用时给出明确反馈，不再静默停在封面。 */
     private void onPlayUrlFailed(String message) {
+        handler.removeCallbacks(playAddressWatchdog);
         if (inInlineFullscreen()) {
             if (playOverlay != null) playOverlay.onPlaybackError();
             return;
@@ -1157,6 +1251,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             // 全屏内切换剧集/线路：播放器继续留在全屏容器内，不能 release/搬回预览容器，
             // 否则全屏覆盖层会透出详情页预览的封面、标题与“开始缓存”提示（出现双标题）
             previewAutoStart = autoStart;
+            // 全屏期间的加载反馈与超时由 MobilePlayOverlay 托管，这里不启动非全屏看门狗
+            previewLoadingSinceMs = 0L;
             previewPrepared = false;
             previewStarted = false;
             previewNeedsParse = false;
@@ -1224,6 +1320,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
      */
     private void requestPlayUrlAsync(final int seq, final String sourceKey, final String flag,
                                      final String progressKey, final String itemUrl) {
+        handler.removeCallbacks(playAddressWatchdog);
+        handler.postDelayed(playAddressWatchdog, 20000L);
         SourceBean bean = ApiConfig.get().getSource(sourceKey);
         if (bean == null || bean.getType() != 3) {
             sourceViewModel.getPlay(sourceKey, flag, progressKey, itemUrl, "");
@@ -1234,20 +1332,21 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             public void run() {
                 String json = "";
                 try {
-                    final Spider sp = ApiConfig.get().getCSP(bean);
-                    if (sp != null) {
-                        ExecutorService one = Executors.newSingleThreadExecutor();
-                        try {
-                            Future<String> future = one.submit(new java.util.concurrent.Callable<String>() {
-                                @Override
-                                public String call() {
-                                    return sp.playerContent(flag, itemUrl, ApiConfig.get().getVipParseFlags());
-                                }
-                            });
-                            json = future.get(15L, TimeUnit.SECONDS);
-                        } finally {
-                            one.shutdownNow();
-                        }
+                    ExecutorService one = Executors.newSingleThreadExecutor();
+                    try {
+                        // getCSP 可能涉及同步加载/网络拉取脚本，必须一并放进超时保护内，
+                        // 否则会阻塞后续切线路且 15s 超时形同虚设
+                        Future<String> future = one.submit(new java.util.concurrent.Callable<String>() {
+                            @Override
+                            public String call() {
+                                Spider sp = ApiConfig.get().getCSP(bean);
+                                if (sp == null) return "";
+                                return sp.playerContent(flag, itemUrl, ApiConfig.get().getVipParseFlags());
+                            }
+                        });
+                        json = future.get(15L, TimeUnit.SECONDS);
+                    } finally {
+                        one.shutdownNow();
                     }
                 } catch (Throwable ignored) {
                 }
@@ -1256,6 +1355,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                     @Override
                     public void run() {
                         if (seq != playRequestSeq || isFinishing() || isDestroyed()) return;
+                        handler.removeCallbacks(playAddressWatchdog);
                         if (TextUtils.isEmpty(resultJson)) {
                             onPlayUrlFailed("播放地址获取失败，请切换线路重试");
                             return;

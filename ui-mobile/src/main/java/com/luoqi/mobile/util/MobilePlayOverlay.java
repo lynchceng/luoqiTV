@@ -140,6 +140,8 @@ public final class MobilePlayOverlay {
     /** 切线路/换集期间：旧播放器立即释放，新地址返回后直接启动，不再等待旧请求或 260ms 冷却。 */
     private boolean switching = false;
     private long switchingSinceMs = 0L;
+    private long loadingSinceMs = 0L;
+    private long loadTimeoutReportedAtMs = 0L;
     private MyVideoView switchedFreshView = null;
     /** 加载/缓冲期间居中展示实时网速，播放顺畅后自动隐藏。 */
     private TextView tvNetSpeed;
@@ -1128,6 +1130,8 @@ public final class MobilePlayOverlay {
         showTipTimed(TextUtils.isEmpty(tip) ? "正在重新加载…" : tip, 60000L);
         lastRestartAtMs = SystemClock.uptimeMillis();
         stallSinceMs = 0L;
+        loadingSinceMs = 0L;
+        loadTimeoutReportedAtMs = 0L;
         // IjkPlayer.release() 在后台线程异步释放旧解码器，90ms 内立刻重建易与旧实例
         // 竞争解码器/Surface 导致永久卡在 PREPARING；放宽到 260ms 给旧实例释放留足时间
         handler.removeCallbacks(delayedRestart);
@@ -1205,15 +1209,29 @@ public final class MobilePlayOverlay {
                 && state != VideoView.STATE_ERROR;
         boolean loading = switching || pendingRestartView != null
                 || state == VideoView.STATE_PREPARING || state == VideoView.STATE_BUFFERING
-                || state == VideoView.STATE_ERROR
                 || (v != null && v.getDuration() <= 0L && state != VideoView.STATE_PAUSED
-                    && state != VideoView.STATE_PLAYBACK_COMPLETED && state != VideoView.STATE_IDLE);
+                    && state != VideoView.STATE_PLAYBACK_COMPLETED && state != VideoView.STATE_IDLE
+                    && state != VideoView.STATE_ERROR);
+        long now = SystemClock.uptimeMillis();
         if (smooth || !loading) {
             switchingSinceMs = 0L;
+            loadingSinceMs = 0L;
+            loadTimeoutReportedAtMs = 0L;
             if (tvNetSpeed != null) tvNetSpeed.setVisibility(View.GONE);
             if (smooth) hideTip();
             return;
         }
+        if (loadingSinceMs == 0L) loadingSinceMs = now;
+        // 总超时：长时间拿不到画面时明确提示失败，避免一直停在「正在加载…」且无任何反馈
+        if (now - loadingSinceMs >= 18000L) {
+            switching = false;
+            switchingSinceMs = 0L;
+            loadTimeoutReportedAtMs = now;
+            if (tvNetSpeed != null) tvNetSpeed.setVisibility(View.GONE);
+            showTipTimed("该线路加载超时，请切换线路或点击刷新", 15000L);
+            return;
+        }
+        if (loadTimeoutReportedAtMs > 0L) return;
         if (tvNetSpeed != null && tvNetSpeed.getVisibility() != View.VISIBLE) {
             tvNetSpeed.setVisibility(View.VISIBLE);
             lastNetBytes = 0L;
@@ -1221,8 +1239,8 @@ public final class MobilePlayOverlay {
             updateNetSpeed();
         }
         if (switching || pendingRestartView != null) {
-            if (switchingSinceMs == 0L) switchingSinceMs = SystemClock.uptimeMillis();
-            long waited = (SystemClock.uptimeMillis() - switchingSinceMs) / 1000L;
+            if (switchingSinceMs == 0L) switchingSinceMs = now;
+            long waited = (now - switchingSinceMs) / 1000L;
             if (tvTip != null) {
                 tvTip.setText(waited >= 3 ? "正在加载… " + waited + "s" : "正在加载…");
                 tvTip.setVisibility(View.VISIBLE);
@@ -1268,6 +1286,8 @@ public final class MobilePlayOverlay {
         autoRebuildCount = 0;
         switching = true;
         switchingSinceMs = SystemClock.uptimeMillis();
+        loadingSinceMs = 0L;
+        loadTimeoutReportedAtMs = 0L;
         if (gestures != null) {
             gestures.detach();
             gestures = null;
@@ -1330,6 +1350,8 @@ public final class MobilePlayOverlay {
         switching = false;
         switchedFreshView = null;
         stallSinceMs = 0L;
+        loadingSinceMs = 0L;
+        loadTimeoutReportedAtMs = 0L;
         autoRebuildCount = 0;
         hideTip();
         if (tvNetSpeed != null) tvNetSpeed.setVisibility(View.GONE);
