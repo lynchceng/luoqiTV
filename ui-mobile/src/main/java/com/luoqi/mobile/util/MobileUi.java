@@ -1225,6 +1225,22 @@ public final class MobileUi {
         }
     }
 
+    /**
+     * 统一左上角两行标题的第二行：「· 集数 [分辨率]」。
+     * 第一行只放影片名称，第二行以「· 集数」起始，点播预览与全屏保持同一规则。
+     */
+    public static String episodeTitleLine(String episode, String resolution) {
+        String ep = episode == null ? "" : episode.trim();
+        String res = resolution == null ? "" : resolution.trim();
+        StringBuilder sb = new StringBuilder();
+        if (!TextUtils.isEmpty(ep)) sb.append("· ").append(ep);
+        if (!TextUtils.isEmpty(res)) {
+            if (sb.length() > 0) sb.append("  ");
+            sb.append(res);
+        }
+        return sb.toString();
+    }
+
     /** 重启应用。 */
     public static void restartApp(Context context) {
         if (context == null) return;

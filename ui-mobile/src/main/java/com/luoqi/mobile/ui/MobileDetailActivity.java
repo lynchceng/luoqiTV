@@ -824,6 +824,20 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         return buildEpisodeTitle(name, ep);
     }
 
+    /** 当前播放集数名称（用于左上角第二行「· 集数」，无则空串）。 */
+    private String currentEpisodeName() {
+        try {
+            if (vodInfo == null || vodInfo.seriesMap == null) return "";
+            List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
+            if (series != null && vodInfo.playIndex >= 0 && vodInfo.playIndex < series.size()) {
+                VodInfo.VodSeries vs = series.get(vodInfo.playIndex);
+                return vs == null || vs.name == null ? "" : vs.name.trim();
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
     private String buildEpisodeTitle(String name, String ep) {
         if (TextUtils.isEmpty(ep)) return name == null ? "" : name;
         if (ep.startsWith("第") || ep.startsWith("EP") || ep.startsWith("ep")) {
@@ -866,8 +880,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                 if (previewVideo != null && previewVideo.isPlaying()) previewVideo.pause();
             } catch (Throwable ignored) {
             }
-            tvPreviewTitle.setText(buildEpisodeTitle(vodInfo.name, vs.name));
-            tvPreviewResolution.setText("");
+            tvPreviewTitle.setText(currentTitle());
+            tvPreviewResolution.setText(MobileUi.episodeTitleLine(vs.name, ""));
             tvPreviewCur.setText("00:00");
             tvPreviewTotal.setText("00:00");
             sbPreviewProgress.setProgress(0);
@@ -879,6 +893,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                 if (danmuController != null) danmuController.reset();
             }
             inheritPreviewProgressIfNeeded();
+            // 立即作废前面尚未返回的播放地址请求，旧线路结果不得抢占新线路
+            sourceViewModel.cancelPlayRequest();
             if (playOverlay != null) playOverlay.onSwitchingEpisode();
             sourceViewModel.getPlay(sourceKey, vodInfo.playFlag, previewProgressKey, vs.url, "");
             return;
@@ -906,6 +922,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             if (danmuController != null) danmuController.reset();
         }
         inheritPreviewProgressIfNeeded();
+        sourceViewModel.cancelPlayRequest();
         sourceViewModel.getPlay(sourceKey, vodInfo.playFlag, previewProgressKey, vs.url, "");
     }
 
@@ -1012,7 +1029,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         if ((parse || jx) && !DefaultConfig.isVideoFormat(direct)) {
             // 需要网页嗅探解析：预览不处理，全屏中可点击设置-解析触发解析
             previewNeedsParse = true;
-            tvPreviewResolution.setText("[点击全屏播放]");
+            tvPreviewResolution.setText(MobileUi.episodeTitleLine(currentEpisodeName(), "[点击全屏播放]"));
             updatePreviewDanmu();
             if (inInlineFullscreen() && playOverlay != null) {
                 playOverlay.onEpisodeNeedsParse();
@@ -1191,7 +1208,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             }
             int[] size = previewVideo.getVideoSize();
             if (size != null && size.length >= 2 && size[0] > 0 && size[1] > 0) {
-                tvPreviewResolution.setText("[" + size[0] + "X" + size[1] + "]");
+                tvPreviewResolution.setText(MobileUi.episodeTitleLine(currentEpisodeName(),
+                        "[" + size[0] + "X" + size[1] + "]"));
             }
             // 播放过程中定期落盘统一锚点，保证随时切源/快搜都能拿到准确进度
             long now = SystemClock.uptimeMillis();
@@ -1720,9 +1738,9 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         }
         updatePreviewProgress();
         if (previewStarted) startPreviewTicker();
-        // 全屏页可能切换过剧集：同步预览标题，并加载/继续显示弹幕
-        String adoptedTitle = currentEpisodeTitle();
-        if (tvPreviewTitle != null && !TextUtils.isEmpty(adoptedTitle)) tvPreviewTitle.setText(adoptedTitle);
+        // 全屏页可能切换过剧集：同步预览两行标题（名称 / · 集数），并加载/继续显示弹幕
+        if (tvPreviewTitle != null) tvPreviewTitle.setText(currentTitle());
+        if (tvPreviewResolution != null) tvPreviewResolution.setText(MobileUi.episodeTitleLine(currentEpisodeName(), ""));
         updatePreviewDanmu();
         if (danmuController != null) danmuController.startIfReady();
         return true;

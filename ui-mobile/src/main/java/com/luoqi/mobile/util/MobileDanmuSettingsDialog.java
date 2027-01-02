@@ -5,8 +5,6 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
-
 import com.github.tvbox.osc.util.DanmuHelper;
 
 import java.util.ArrayList;
@@ -38,7 +36,7 @@ public final class MobileDanmuSettingsDialog {
             return;
         }
 
-        final AlertDialog[] dialogRef = new AlertDialog[1];
+        final MobileRightPanel.Handle[] dialogRef = new MobileRightPanel.Handle[1];
         LinearLayout content = MobileRightPanel.create(activity, "弹幕设置", new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -56,13 +54,13 @@ public final class MobileDanmuSettingsDialog {
     private static final class Panel {
         private final Activity activity;
         private final MobileDanmuController controller;
-        private final AlertDialog[] dialogRef;
+        private final MobileRightPanel.Handle[] dialogRef;
         private final LinearLayout content;
         private final String vodName;
         private final String episode;
         private final MobilePlayerSideMenu sideMenu;
 
-        Panel(Activity activity, MobileDanmuController controller, AlertDialog[] dialogRef,
+        Panel(Activity activity, MobileDanmuController controller, MobileRightPanel.Handle[] dialogRef,
               LinearLayout content, String vodName, String episode, MobilePlayerSideMenu sideMenu) {
             this.activity = activity;
             this.controller = controller;

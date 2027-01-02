@@ -131,12 +131,27 @@ public final class MobilePlayOverlay {
     /** 重播（从头播放）时在启动前清理进度缓存。 */
     private boolean pendingRestartFromStart = false;
     /** 卡死看门狗：长时间停在 PREPARING/BUFFERING 且无时长（连进度都拿不到）时自动重建播放器。 */
-    private static final long STALL_TIMEOUT_MS = 8000L;
-    private static final long REBUILD_COOLDOWN_MS = 12000L;
-    private static final int MAX_AUTO_REBUILD = 3;
+    private static final long STALL_TIMEOUT_MS = 5000L;
+    private static final long REBUILD_COOLDOWN_MS = 5000L;
+    private static final int MAX_AUTO_REBUILD = 2;
     private long stallSinceMs = 0L;
     private long lastRestartAtMs = 0L;
     private int autoRebuildCount = 0;
+    /** 切线路/换集期间：旧播放器立即释放，新地址返回后直接启动，不再等待旧请求或 260ms 冷却。 */
+    private boolean switching = false;
+    private long switchingSinceMs = 0L;
+    private MyVideoView switchedFreshView = null;
+    /** 加载/缓冲期间居中展示实时网速，播放顺畅后自动隐藏。 */
+    private TextView tvNetSpeed;
+    private long lastNetBytes = 0L;
+    private long lastNetTime = 0L;
+    private final Runnable netSpeedRunnable = new Runnable() {
+        @Override
+        public void run() {
+            updateNetSpeed();
+            handler.postDelayed(this, 1000L);
+        }
+    };
     private final Runnable delayedRestart = new Runnable() {
         @Override
         public void run() {
@@ -159,9 +174,11 @@ public final class MobilePlayOverlay {
                 if (headers != null && !headers.isEmpty()) v.setUrl(url, new HashMap<String, String>(headers));
                 else v.setUrl(url);
                 v.start();
+                switching = false;
                 lastRestartAtMs = SystemClock.uptimeMillis();
                 stallSinceMs = 0L;
             } catch (Throwable ignored) {
+                switching = false;
                 MobileUi.toast(activity, "刷新失败");
             }
         }
@@ -174,6 +191,7 @@ public final class MobilePlayOverlay {
             updateClock();
             applyPendingSeek();
             checkPlaybackStall();
+            updateLoadingFeedback();
             ensureHideScheduled();
             handler.postDelayed(this, TICK_INTERVAL);
         }
@@ -250,6 +268,7 @@ public final class MobilePlayOverlay {
             });
         }
         handler.post(tick);
+        handler.postDelayed(netSpeedRunnable, 1000L);
         scheduleHideControls(CONTROLS_HIDE_DELAY);
     }
 
@@ -353,6 +372,9 @@ public final class MobilePlayOverlay {
         pendingRestartUrl = null;
         pendingRestartHeaders = null;
         handler.removeCallbacks(tick);
+        handler.removeCallbacks(netSpeedRunnable);
+        switching = false;
+        switchedFreshView = null;
         cancelHideControls();
         handler.removeCallbacks(sleepTicker);
         handler.removeCallbacks(hideTipRunnable);
@@ -398,6 +420,7 @@ public final class MobilePlayOverlay {
         tvPlayerTimer = find(R.id.tv_player_timer);
         tvGestureTip = find(R.id.tv_gesture_tip);
         tvTip = find(R.id.tv_player_tip);
+        tvNetSpeed = find(R.id.tv_net_speed);
         tvBtnPlayer = find(R.id.btn_player);
         sbProgress = find(R.id.sb_progress);
         // 与 updateProgress() 统一使用 0..1000 归一化刻度，SeekBar 默认 max=100 会导致进度错位
@@ -754,10 +777,7 @@ public final class MobilePlayOverlay {
             res = "[" + size[0] + "X" + size[1] + "]";
         }
         String ep = episodeLabel(api.vodInfo());
-        String next;
-        if (!TextUtils.isEmpty(ep) && !TextUtils.isEmpty(res)) next = ep + "  " + res;
-        else if (!TextUtils.isEmpty(ep)) next = ep;
-        else next = res;
+        String next = MobileUi.episodeTitleLine(ep, res);
         if (!next.equals(tvResolution.getText().toString())) tvResolution.setText(next);
     }
 
@@ -1017,9 +1037,52 @@ public final class MobilePlayOverlay {
         restartPlaybackWithRebuild("正在重新加载…", false);
     }
 
-    /** 全屏内切换剧集/线路后调用：使用最新地址重建播放器并继续全屏播放。 */
+    /** 全屏内切换剧集/线路后调用：切线路时已重建好空闲播放器，新地址一到立即启动、不再等待冷却。 */
     public void playSwitchedEpisode() {
+        String url = api.currentPlayUrl();
+        if (TextUtils.isEmpty(url)) url = MobilePlayerShare.getCurrentUrl();
+        MyVideoView fresh = switchedFreshView;
+        switchedFreshView = null;
+        if (fresh != null && api.videoView() == fresh && !TextUtils.isEmpty(url)) {
+            handler.removeCallbacks(delayedRestart);
+            pendingRestartView = null;
+            pendingRestartUrl = null;
+            pendingRestartHeaders = null;
+            HashMap<String, String> headers = currentSafeHeaders();
+            if (startFreshUrl(fresh, url, headers, false)) {
+                MobilePlayerShare.setCurrentMedia(url, headers);
+                showTipTimed("正在加载…", 60000L);
+                updateDanmuIcon();
+                updateProgress();
+                updatePlayIcon();
+                return;
+            }
+        }
         restartPlaybackWithRebuild("正在加载…", false);
+    }
+
+    private HashMap<String, String> currentSafeHeaders() {
+        HashMap<String, String> headers = MobilePlayerShare.getCurrentHeaders();
+        if (headers == null || headers.isEmpty()) headers = api.currentHeaders();
+        // IjkPlayer.setDataSource 会原地移除 User-Agent/Format，必须传副本
+        return (headers == null || headers.isEmpty()) ? null : new HashMap<String, String>(headers);
+    }
+
+    private boolean startFreshUrl(MyVideoView v, String url, HashMap<String, String> headers, boolean fromStart) {
+        try {
+            if (fromStart) api.clearCurrentProgress();
+            if (headers != null && !headers.isEmpty()) v.setUrl(url, new HashMap<String, String>(headers));
+            else v.setUrl(url);
+            v.start();
+            switching = false;
+            lastRestartAtMs = SystemClock.uptimeMillis();
+            stallSinceMs = 0L;
+            return true;
+        } catch (Throwable ignored) {
+            switching = false;
+            MobileUi.toast(activity, "播放失败，请切换线路重试");
+            return false;
+        }
     }
 
     private void restartPlaybackWithRebuild(String tip, boolean fromStart) {
@@ -1041,6 +1104,7 @@ public final class MobilePlayOverlay {
         pendingRestartUrl = null;
         pendingRestartHeaders = null;
         pendingRestartFromStart = fromStart;
+        switchedFreshView = null;
         if (gestures != null) {
             gestures.detach();
             gestures = null;
@@ -1063,7 +1127,7 @@ public final class MobilePlayOverlay {
         pendingRestartUrl = url;
         pendingRestartHeaders = safeHeaders;
         MobilePlayerShare.setCurrentMedia(url, safeHeaders);
-        showTipTimed(TextUtils.isEmpty(tip) ? "正在重新加载…" : tip, 6000L);
+        showTipTimed(TextUtils.isEmpty(tip) ? "正在重新加载…" : tip, 60000L);
         lastRestartAtMs = SystemClock.uptimeMillis();
         stallSinceMs = 0L;
         // IjkPlayer.release() 在后台线程异步释放旧解码器，90ms 内立刻重建易与旧实例
@@ -1131,22 +1195,103 @@ public final class MobilePlayOverlay {
         restartPlaybackWithRebuild();
     }
 
+    /**
+     * 播放未顺畅时（切线路等待地址、重新缓冲、加载失败）显示实时网速与等待时长；
+     * 一旦 isPlaying 且拿到时长，立即隐藏网速与加载提示。
+     */
+    private void updateLoadingFeedback() {
+        MyVideoView v = api.videoView();
+        int state = v == null ? VideoView.STATE_IDLE : v.getCurrentPlayState();
+        boolean smooth = !switching && pendingRestartView == null
+                && v != null && v.isPlaying() && v.getDuration() > 0L
+                && state != VideoView.STATE_ERROR;
+        boolean loading = switching || pendingRestartView != null
+                || state == VideoView.STATE_PREPARING || state == VideoView.STATE_BUFFERING
+                || state == VideoView.STATE_ERROR
+                || (v != null && v.getDuration() <= 0L && state != VideoView.STATE_PAUSED
+                    && state != VideoView.STATE_PLAYBACK_COMPLETED && state != VideoView.STATE_IDLE);
+        if (smooth || !loading) {
+            switchingSinceMs = 0L;
+            if (tvNetSpeed != null) tvNetSpeed.setVisibility(View.GONE);
+            if (smooth) hideTip();
+            return;
+        }
+        if (tvNetSpeed != null && tvNetSpeed.getVisibility() != View.VISIBLE) {
+            tvNetSpeed.setVisibility(View.VISIBLE);
+            lastNetBytes = 0L;
+            lastNetTime = 0L;
+            updateNetSpeed();
+        }
+        if (switching || pendingRestartView != null) {
+            if (switchingSinceMs == 0L) switchingSinceMs = SystemClock.uptimeMillis();
+            long waited = (SystemClock.uptimeMillis() - switchingSinceMs) / 1000L;
+            if (tvTip != null) {
+                tvTip.setText(waited >= 3 ? "正在加载… " + waited + "s" : "正在加载…");
+                tvTip.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
+    /** 每秒按系统累计接收流量差值换算实时网速（与直播全屏一致）。 */
+    private void updateNetSpeed() {
+        if (tvNetSpeed == null || tvNetSpeed.getVisibility() != View.VISIBLE) return;
+        try {
+            long bytes = android.net.TrafficStats.getTotalRxBytes();
+            long now = System.currentTimeMillis();
+            if (lastNetTime > 0L && now > lastNetTime && bytes >= lastNetBytes) {
+                double kbPerSec = (bytes - lastNetBytes) * 1000.0 / (now - lastNetTime) / 1024.0;
+                tvNetSpeed.setText("当前网速 " + (kbPerSec >= 1024.0
+                        ? String.format(java.util.Locale.getDefault(), "%.1fM/s", kbPerSec / 1024.0)
+                        : String.format(java.util.Locale.getDefault(), "%.0fK/s", kbPerSec)));
+            } else {
+                tvNetSpeed.setText("当前网速 --K/s");
+            }
+            lastNetBytes = bytes;
+            lastNetTime = now;
+        } catch (Throwable ignored) {
+        }
+    }
+
     /* ==================== 全屏内换集 / 播完续播 ==================== */
 
-    /** 全屏内切换剧集/线路：显示加载提示并刷新标题，等待新地址返回后重建播放。 */
+    /**
+     * 全屏内切换剧集/线路：立即取消旧请求遗留的重启计划并释放旧解码器，
+     * 当场重建一个空闲播放器；新地址到达后直接 setUrl/start，不再等待前面的线路或固定冷却。
+     */
     public void onSwitchingEpisode() {
         handler.removeCallbacks(delayedRestart);
         pendingRestartView = null;
         pendingRestartUrl = null;
         pendingRestartHeaders = null;
         pendingRestartFromStart = false;
+        switchedFreshView = null;
         pendingSeekMs = -1L;
         stallSinceMs = 0L;
         autoRebuildCount = 0;
+        switching = true;
+        switchingSinceMs = SystemClock.uptimeMillis();
+        if (gestures != null) {
+            gestures.detach();
+            gestures = null;
+        }
+        MyVideoView fresh = api.rebuildPlayer();
+        if (fresh != null) {
+            host.replacePlayer(fresh, api.danmuView());
+            switchedFreshView = fresh;
+            bindFullscreenGestures();
+            try {
+                fresh.setScreenScaleType(MobilePlayerSettingsSheet.playerScale(
+                        MobilePrefs.getInt(HawkConfig.PLAY_SCALE, 0)));
+                fresh.setSpeed(MobilePlayerSettingsSheet.getSpeed());
+            } catch (Throwable ignored) {
+            }
+            applyCutoutSafeArea(null);
+        }
         controlsLocked = false;
         setControlsVisible(true);
         refreshTitle();
-        showTipTimed("正在加载…", 8000L);
+        showTipTimed("正在加载…", 60000L);
+        updateLoadingFeedback();
         updatePlayIcon();
     }
 
@@ -1174,17 +1319,22 @@ public final class MobilePlayOverlay {
     }
 
     public void onPlaybackError() {
-        hideTip();
+        switching = false;
+        switchedFreshView = null;
         updatePlayIcon();
         controlsLocked = false;
         setControlsVisible(true);
-        showTipTimed("播放失败，请点击刷新或切换线路", 5000L);
+        showTipTimed("播放失败，请切换线路或点击刷新", 15000L);
+        updateLoadingFeedback();
     }
 
     public void onPlaybackStarted() {
+        switching = false;
+        switchedFreshView = null;
         stallSinceMs = 0L;
         autoRebuildCount = 0;
         hideTip();
+        if (tvNetSpeed != null) tvNetSpeed.setVisibility(View.GONE);
         ensureHideScheduled();
     }
 

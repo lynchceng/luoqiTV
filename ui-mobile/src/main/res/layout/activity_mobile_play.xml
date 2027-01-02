@@ -34,6 +34,22 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
+        <!-- 加载/缓冲期间显示实时网速，播放顺畅后自动隐藏 -->
+        <TextView
+            android:id="@+id/tv_net_speed"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:layout_marginTop="52dp"
+            android:background="@drawable/mobile_bg_overlay_pill"
+            android:paddingLeft="12dp"
+            android:paddingTop="5dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="5dp"
+            android:textColor="#CCFFFFFF"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
         <!-- 手势提示：长按 3 倍速 / 左右滑动快进快退时居中显示状态与进度 -->
         <TextView
             android:id="@+id/tv_gesture_tip"

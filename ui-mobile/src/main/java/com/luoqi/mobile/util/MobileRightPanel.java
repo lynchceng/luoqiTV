@@ -1,14 +1,10 @@
 package com.luoqi.mobile.util;
 
 import android.app.Activity;
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
-import android.os.Build;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -22,8 +18,11 @@ import com.luoqi.mobile.R;
  * 手机端「右侧抽屉」同款面板骨架（仅 ui-mobile）：
  * 与全屏播放器的 panel_menu / MobilePlayerSideMenu 保持同一视觉语言——
  * 右端半透明深色面板、顶部「标题 + 关闭」、内容行 36dp 圆角条目、左缘 18dp 圆角。
- * 弹幕设置 / 本地字幕浏览 / 在线字幕搜索等复杂抽屉统一复用此骨架，
- * 不再使用居中弹窗或底部弹层，保证全屏下所有弹层风格一致、不遮挡画面。
+ *
+ * 关键：全屏下直接把面板挂进 MobileFullscreenHost 的 overlayRoot（与 panel_menu 同一层），
+ * 不再另起 AlertDialog 窗口。单 Activity 沉浸全屏下额外弹独立 Window 会改变窗口焦点、
+ * 刘海/系统栏与方向配置，导致宿主全屏收起重载（表现为「点一下刷新了 App」）；
+ * 挂进 overlayRoot 后既不产生新窗口，也天然与现有抽屉风格、层级完全一致。
  */
 public final class MobileRightPanel {
     public static final int COLOR_TEXT = 0xFFE8E8EC;
@@ -32,7 +31,29 @@ public final class MobileRightPanel {
     public static final int COLOR_ROW = 0xFF2B303A;
     public static final int COLOR_DIR = 0xFFE8B45A;
 
+    private static Handle currentOverlay;
+
     private MobileRightPanel() {
+    }
+
+    /** 面板句柄：兼容全屏内嵌与独立窗口两种承载方式。 */
+    public static final class Handle {
+        private AlertDialog dialog;
+        private View scrim;
+        private View panel;
+        private ViewGroup overlay;
+
+        public boolean isShowing() {
+            if (dialog != null) return dialog.isShowing();
+            return panel != null && panel.getParent() != null;
+        }
+    }
+
+    /** 仅用于区分面板 root 与内容容器，便于 rootOf 精确定位抽屉根视图。 */
+    private static final class PanelRoot extends LinearLayout {
+        PanelRoot(Activity activity) {
+            super(activity);
+        }
     }
 
     /**
@@ -40,7 +61,7 @@ public final class MobileRightPanel {
      * 随后把 root 交给 {@link #show} 展示。onClose 在点击右上角关闭时回调。
      */
     public static LinearLayout create(Activity activity, String title, View.OnClickListener onClose) {
-        LinearLayout root = new LinearLayout(activity);
+        PanelRoot root = new PanelRoot(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundResource(R.drawable.mobile_bg_panel_right);
 
@@ -64,9 +85,8 @@ public final class MobileRightPanel {
         close.setContentDescription("关闭");
         close.setPadding(MobileUi.dp(activity, 8), MobileUi.dp(activity, 8),
                 MobileUi.dp(activity, 8), MobileUi.dp(activity, 8));
-        LinearLayout.LayoutParams closeLp = new LinearLayout.LayoutParams(
-                MobileUi.dp(activity, 34), MobileUi.dp(activity, 34));
-        close.setLayoutParams(closeLp);
+        close.setLayoutParams(new LinearLayout.LayoutParams(
+                MobileUi.dp(activity, 34), MobileUi.dp(activity, 34)));
         close.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -91,62 +111,82 @@ public final class MobileRightPanel {
         return content;
     }
 
-    /** 由内容容器向上找到面板 root（第一个带抽屉底色的祖先视图）。 */
+    /** 由内容容器向上找到面板 root。 */
     public static View rootOf(View content) {
         View p = content;
-        while (p != null && p.getBackground() == null) {
+        while (p != null && !(p instanceof PanelRoot)) {
             android.view.ViewParent parent = p.getParent();
             p = parent instanceof View ? (View) parent : null;
         }
         return p != null ? p : content;
     }
 
-    /** 以右侧抽屉尺寸（330dp / 长边 42%）展示面板，窗口背景透明、由 root 自带抽屉底色。 */
-    public static AlertDialog show(final Activity activity, final View content) {
-        if (activity == null || activity.isFinishing() || content == null) return null;
-        try {
-            android.content.Context themed = new android.view.ContextThemeWrapper(activity, R.style.MobileTheme_Dialog);
-            AlertDialog dialog = new AlertDialog.Builder(themed)
-                    .setView(content, 0, 0, 0, 0)
-                    .create();
-            dialog.setCanceledOnTouchOutside(true);
-            dialog.show();
-            try {
-                Window window = dialog.getWindow();
-                if (window != null) {
-                    window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                    window.setGravity(Gravity.END);
-                    int longSide = Math.max(activity.getResources().getDisplayMetrics().widthPixels,
-                            activity.getResources().getDisplayMetrics().heightPixels);
-                    int width = Math.min(MobileUi.dp(activity, 330), (int) (longSide * 0.42f));
-                    window.setLayout(width, WindowManager.LayoutParams.MATCH_PARENT);
-                    window.setDimAmount(0.45f);
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        WindowManager.LayoutParams lp = window.getAttributes();
-                        lp.layoutInDisplayCutoutMode =
-                                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                        window.setAttributes(lp);
-                    }
+    /** 展示右侧抽屉：全屏时内嵌 overlayRoot，非全屏时沿用已验证的 MobileUi.rightPanel。 */
+    public static Handle show(Activity activity, View panel) {
+        if (activity == null || activity.isFinishing() || panel == null) return null;
+        Handle handle = new Handle();
+        MobileFullscreenHost host = MobileFullscreenHost.peek(activity);
+        if (host != null && host.isFullscreen()) {
+            dismiss(currentOverlay);
+            final ViewGroup overlay = host.getOverlayRoot();
+            final View scrim = new View(activity);
+            scrim.setBackgroundColor(0x1A000000);
+            scrim.setClickable(true);
+            scrim.setFocusable(true);
+            scrim.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dismiss(handle);
                 }
-            } catch (Throwable ignored) {
-            }
+            });
             try {
-                content.setLayoutParams(new ViewGroup.LayoutParams(
+                overlay.addView(scrim, new FrameLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            } catch (Throwable ignored) {
+                int longSide = Math.max(activity.getResources().getDisplayMetrics().widthPixels,
+                        activity.getResources().getDisplayMetrics().heightPixels);
+                int width = Math.min(MobileUi.dp(activity, 330), (int) (longSide * 0.42f));
+                overlay.addView(panel, new FrameLayout.LayoutParams(width,
+                        ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
+            } catch (Throwable t) {
+                try {
+                    overlay.removeView(scrim);
+                } catch (Throwable ignored) {
+                }
+                return null;
             }
-            return dialog;
-        } catch (Throwable t) {
-            MobileUi.toast(activity, "无法弹出面板，请重试");
-            return null;
+            handle.scrim = scrim;
+            handle.panel = panel;
+            handle.overlay = overlay;
+            currentOverlay = handle;
+            return handle;
         }
+        handle.dialog = MobileUi.rightPanel(activity, panel);
+        return handle;
     }
 
-    public static void dismiss(AlertDialog dialog) {
-        try {
-            if (dialog != null) dialog.dismiss();
-        } catch (Throwable ignored) {
+    public static void dismiss(Handle handle) {
+        if (handle == null) return;
+        if (handle.dialog != null) {
+            try {
+                handle.dialog.dismiss();
+            } catch (Throwable ignored) {
+            }
+            handle.dialog = null;
         }
+        if (handle.overlay != null) {
+            try {
+                if (handle.scrim != null) handle.overlay.removeView(handle.scrim);
+            } catch (Throwable ignored) {
+            }
+            try {
+                if (handle.panel != null) handle.overlay.removeView(handle.panel);
+            } catch (Throwable ignored) {
+            }
+        }
+        handle.overlay = null;
+        handle.panel = null;
+        handle.scrim = null;
+        if (currentOverlay == handle) currentOverlay = null;
     }
 
     /** 与抽屉条目同款的整行文本（36dp 圆角底，选中态用高亮底色）。 */

@@ -12,8 +12,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
-
 import com.github.tvbox.osc.bean.Subtitle;
 
 import java.util.List;
@@ -34,7 +32,7 @@ public final class MobileSubtitleSearchDialog {
     public static void show(final Activity activity, String defaultKeyword, final OnPickListener listener) {
         if (activity == null || activity.isFinishing() || listener == null) return;
 
-        final AlertDialog[] dialogRef = new AlertDialog[1];
+        final MobileRightPanel.Handle[] dialogRef = new MobileRightPanel.Handle[1];
         final LinearLayout content = MobileRightPanel.create(activity, "搜索在线字幕", new View.OnClickListener() {
             @Override
             public void onClick(View v) {

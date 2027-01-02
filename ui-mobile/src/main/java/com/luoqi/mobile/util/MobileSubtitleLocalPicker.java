@@ -11,7 +11,6 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AlertDialog;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
@@ -38,7 +37,7 @@ public final class MobileSubtitleLocalPicker {
     /** 授权后重新打开：Activity 在 onRequestPermissionsResult 中转发。 */
     private static OnPickListener pendingListener;
     /** 当前已打开的浏览面板：重新打开前先关闭，避免面板堆叠。 */
-    private static AlertDialog currentDialog;
+    private static MobileRightPanel.Handle currentDialog;
 
     private MobileSubtitleLocalPicker() {
     }
@@ -86,7 +85,7 @@ public final class MobileSubtitleLocalPicker {
 
     private static void closePanel() {
         try {
-            if (currentDialog != null) currentDialog.dismiss();
+            MobileRightPanel.dismiss(currentDialog);
         } catch (Throwable ignored) {
         }
         currentDialog = null;
@@ -103,7 +102,7 @@ public final class MobileSubtitleLocalPicker {
 
     /** 打开浏览面板：路径行 + 常用目录快捷行 + 目录/字幕文件列表（面板内导航）。 */
     private static void openPanel(final Activity activity, final File startDir, final OnPickListener listener) {
-        final AlertDialog[] dialogRef = new AlertDialog[1];
+        final MobileRightPanel.Handle[] dialogRef = new MobileRightPanel.Handle[1];
         final LinearLayout[] listRef = new LinearLayout[1];
         LinearLayout content = MobileRightPanel.create(activity, "选择本地字幕", new View.OnClickListener() {
             @Override
