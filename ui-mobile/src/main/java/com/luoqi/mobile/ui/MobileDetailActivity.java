@@ -1638,7 +1638,9 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             danmuController = MobilePlayerShare.getDanmuController(this);
         }
         // 与「设置-弹幕」对齐的面板：行数/速度/透明度/字号/随机颜色/偏移/重新匹配/手动搜索
-        MobileDanmuSettingsDialog.show(this, danmuController, currentTitle(), currentEpisodeTitle());
+        // 全屏时把右侧抽屉交给手动搜索弹幕源复用，避免再弹底部大窗
+        MobileDanmuSettingsDialog.show(this, danmuController, currentTitle(), currentEpisodeTitle(),
+                playOverlay != null ? playOverlay.sideMenu() : null);
     }
 
     @Override
