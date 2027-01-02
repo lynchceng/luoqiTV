@@ -661,13 +661,24 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                         .params("ids", id);
                 String extend = bean.getExt();
                 if (!TextUtils.isEmpty(extend) && !extend.startsWith("http")) req.params("extend", extend);
-                Response<String> resp = req.execute(new AbsCallback<String>() {
+                final String[] holder = new String[]{""};
+                req.execute(new AbsCallback<String>() {
                     @Override
                     public String convertResponse(okhttp3.Response response) throws Throwable {
                         return response.body() == null ? "" : response.body().string();
                     }
+
+                    @Override
+                    public void onSuccess(Response<String> response) {
+                        if (response != null) holder[0] = response.body();
+                    }
+
+                    @Override
+                    public void onError(Response<String> response) {
+                        holder[0] = "";
+                    }
                 });
-                if (resp != null && resp.isSuccess()) json = resp.body();
+                json = holder[0];
             }
             if (TextUtils.isEmpty(json)) return "";
             JSONObject root = new JSONObject(json);
