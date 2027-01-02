@@ -194,6 +194,16 @@ public class MobileDanmuController {
         return danmuCount;
     }
 
+    /** 当前搜索的片名（供手动匹配弹幕源复用）。 */
+    public String getSearchName() {
+        return searchName == null ? "" : searchName;
+    }
+
+    /** 当前搜索的集数（供手动匹配弹幕源复用）。 */
+    public String getSearchEpisode() {
+        return searchEpisode == null ? "" : searchEpisode;
+    }
+
     /** 当前弹幕时间轴偏移（毫秒）。 */
     public int getOffsetMs() {
         return offsetMs;
@@ -215,15 +225,33 @@ public class MobileDanmuController {
         adjustOffset(-offsetMs);
     }
 
+    /** 重新匹配失败时回退使用的旧弹幕源：避免"重新匹配后弹幕直接消失"。 */
+    private String fallbackDanmu = "";
+
     /** 清空当前弹幕源并按片名/集数重新匹配（对应 CatTV 的「重新匹配」）。 */
     public void rematch() {
         if (destroyed) return;
         String n = searchName;
         String e = searchEpisode;
         String k = searchKey;
+        // 记录旧源：当前源可能来自接口下发（danmaku 字段）或手动指定，
+        // 这类源按片名重新搜索很可能搜不到，失败时必须回退，否则弹幕会消失
+        fallbackDanmu = !TextUtils.isEmpty(danmuText) ? danmuText : MobilePlayerShare.getDanmuSource();
         reset();
         searchAttempts = 0;
         requestDanmuSource(n, e, k);
+    }
+
+    /** 重匹配搜索失败（候选词耗尽/重试次数用尽）时回退旧弹幕源。 */
+    private void maybeUseFallback() {
+        if (destroyed || !TextUtils.isEmpty(danmuText)) return;
+        if (!DanmuHelper.isOpen() || temporarilyClosed) return;
+        String fallback = fallbackDanmu;
+        if (TextUtils.isEmpty(fallback)) fallback = MobilePlayerShare.getDanmuSource();
+        if (!TextUtils.isEmpty(fallback)) {
+            fallbackDanmu = "";
+            check(fallback);
+        }
     }
 
     /** 手动选择弹幕源后直接加载（对应 CatTV 的「搜索弹幕」结果选择）。 */
@@ -266,6 +294,7 @@ public class MobileDanmuController {
             return;
         }
         danmuText = next;
+        if (!TextUtils.isEmpty(next)) fallbackDanmu = "";
         releaseView();
         if (TextUtils.isEmpty(danmuText) || !DanmuHelper.isOpen()) {
             applyVisibility();
@@ -358,6 +387,8 @@ public class MobileDanmuController {
         cancelCandidateTimeout();
         if (index >= candidates.size()) {
             searching = false;
+            // 重匹配失败：回退旧弹幕源，避免重新匹配后弹幕消失
+            maybeUseFallback();
             return;
         }
         final String candidate = candidates.get(index);
@@ -398,7 +429,11 @@ public class MobileDanmuController {
     private void maybeRetrySearch() {
         if (destroyed || TextUtils.isEmpty(searchName)) return;
         if (!DanmuHelper.isOpen() || temporarilyClosed) return;
-        if (searchAttempts >= MAX_SEARCH_ATTEMPTS) return;
+        if (searchAttempts >= MAX_SEARCH_ATTEMPTS) {
+            // 重试次数用尽：回退旧弹幕源，避免重新匹配/搜索失败后弹幕一直消失
+            maybeUseFallback();
+            return;
+        }
         long now = SystemClock.uptimeMillis();
         if (searching && now - searchStartedAt < SEARCH_TIMEOUT_MS) return;
         if (searchAttempts > 0 && now - searchStartedAt < SEARCH_RETRY_MIN_INTERVAL_MS) return;

@@ -49,6 +49,7 @@ import com.luoqi.mobile.adapter.QuickSearchAdapter;
 import com.luoqi.mobile.adapter.SeriesAdapter;
 import com.luoqi.mobile.util.MobileConfig;
 import com.luoqi.mobile.util.MobileDanmuController;
+import com.luoqi.mobile.util.MobileDanmuSettingsDialog;
 import com.luoqi.mobile.util.MobileDoubleTapHelper;
 import com.luoqi.mobile.util.MobileParseHelper;
 import com.luoqi.mobile.util.MobilePlayProgressSync;
@@ -61,6 +62,7 @@ import com.luoqi.mobile.util.MobilePlayerShare;
 import com.luoqi.mobile.util.MobilePrefs;
 import com.luoqi.mobile.util.MobileSearchHelper;
 import com.luoqi.mobile.util.MobileSeriesLayout;
+import com.luoqi.mobile.util.MobileSubtitleLocalPicker;
 import com.luoqi.mobile.util.MobileUi;
 import com.lzy.okgo.OkGo;
 import com.orhanobut.hawk.Hawk;
@@ -1632,57 +1634,11 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
 
     @Override
     public void showDanmuOptions() {
-        if (danmuController == null) return;
-        final String title = "弹幕设置（已加载 " + danmuController.getDanmuCount() + " 条，偏移 "
-                + (danmuController.getOffsetMs() / 1000f) + "s）";
-        List<String> items = new ArrayList<>();
-        items.add("弹幕提前 0.5 秒");
-        items.add("弹幕时间归零");
-        items.add("弹幕延后 0.5 秒");
-        items.add("重新匹配弹幕");
-        items.add("手动搜索弹幕源");
-        MobileUi.OnChoice danmuChoice = new MobileUi.OnChoice() {
-            @Override
-            public void onChoice(int which) {
-                if (danmuController == null) return;
-                switch (which) {
-                    case 0:
-                        danmuController.adjustOffset(-500);
-                        MobileUi.toast(MobileDetailActivity.this, "弹幕已提前 0.5 秒");
-                        break;
-                    case 1:
-                        danmuController.resetOffset();
-                        MobileUi.toast(MobileDetailActivity.this, "弹幕时间已归零");
-                        break;
-                    case 2:
-                        danmuController.adjustOffset(500);
-                        MobileUi.toast(MobileDetailActivity.this, "弹幕已延后 0.5 秒");
-                        break;
-                    case 3:
-                        danmuController.rematch();
-                        MobileUi.toast(MobileDetailActivity.this, "正在重新匹配弹幕…");
-                        break;
-                    case 4:
-                        final String ep = currentEpisodeTitle();
-                        MobileDanmuMatcher.show(MobileDetailActivity.this, currentTitle(), ep,
-                                new MobileDanmuMatcher.Callback() {
-                                    @Override
-                                    public void onFound(String danmu) {
-                                        if (danmuController != null) danmuController.useManualSource(danmu);
-                                    }
-                                }, playOverlay != null ? playOverlay.sideMenu() : null);
-                        break;
-                    default:
-                        break;
-                }
-            }
-        };
-        // 全屏播放时走右侧抽屉，预览态保持底部弹层
-        if (playOverlay != null && playOverlay.sideMenu() != null) {
-            playOverlay.sideMenu().show(title, items, 0, danmuChoice);
-        } else {
-            MobileUi.singleChoice(this, title, items, 0, danmuChoice);
+        if (danmuController == null || danmuController.isDestroyed()) {
+            danmuController = MobilePlayerShare.getDanmuController(this);
         }
+        // 与「设置-弹幕」对齐的面板：行数/速度/透明度/字号/随机颜色/偏移/重新匹配/手动搜索
+        MobileDanmuSettingsDialog.show(this, danmuController, currentTitle(), currentEpisodeTitle());
     }
 
     @Override
@@ -1926,31 +1882,11 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         });
     }
 
-    /** 全屏下切换播放内核：不能走 requestPreviewUrl/showPreviewPoster，
-     * 否则共享播放器会被挂回详情页预览容器，导致全屏内 Exo/IJK 切换无效甚至画面消失。
-     * 直接重建共享播放器并延迟重启，保持单 Activity 全屏连续。 */
+    /** 全屏下切换播放内核：与非全屏一致重新请求当前剧集地址后再播放。
+     * 部分站点的播放地址是一次性/时效性的，直接复用当前地址会导致新内核加载失败卡住；
+     * 地址返回后由 handlePreviewPlayResult 走全屏分支原地重建播放器，不退出全屏。 */
     private void reloadPlayerForOptionChange() {
-        if (TextUtils.isEmpty(previewUrl)) {
-            previewUrl = MobilePlayerShare.getCurrentUrl();
-            previewHeaders = MobilePlayerShare.getCurrentHeaders();
-        }
-        MobilePlayerShare.setCurrentMedia(previewUrl, previewHeaders);
-        if (playOverlay != null) {
-            playOverlay.restartPlaybackWithRebuild();
-        } else {
-            MyVideoView fresh = rebuildSharedPlayer();
-            if (fresh != null && !TextUtils.isEmpty(previewUrl)) {
-                try {
-                    if (previewHeaders != null && !previewHeaders.isEmpty()) {
-                        fresh.setUrl(previewUrl, new HashMap<String, String>(previewHeaders));
-                    } else {
-                        fresh.setUrl(previewUrl);
-                    }
-                    fresh.start();
-                } catch (Throwable ignored) {
-                }
-            }
-        }
+        requestPreviewUrl(true);
     }
 
     @Override
@@ -1977,6 +1913,13 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        // 「导入本地字幕」的应用内文件浏览器：授权后自动重新打开
+        MobileSubtitleLocalPicker.onPermissionResult(this, requestCode, permissions, grantResults);
     }
 
     @Override

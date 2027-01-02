@@ -1429,26 +1429,12 @@ public final class MobilePlayOverlay {
     }
 
     private void pickLocalSubtitle() {
-        // 仅在紧凑的右侧抽屉内列出常用目录已扫描到的字幕文件，
-        // 不再调起横屏下显示过大的系统文件选择页
-        List<java.io.File> files = MobileSubtitleHelper.findLocalSubtitles(activity);
-        if (files == null || files.isEmpty()) {
-            MobileUi.toast(activity, "未找到本地字幕文件，可将 srt/ass 字幕下载到 Download、Documents 或 Movies 目录");
-            return;
-        }
-        final List<String> paths = new ArrayList<String>();
-        List<String> labels = new ArrayList<String>();
-        for (java.io.File file : files) {
-            paths.add(file.getAbsolutePath());
-            String parent = file.getParentFile() == null ? "" : file.getParentFile().getName();
-            labels.add(file.getName() + (TextUtils.isEmpty(parent) ? "" : "  ·  " + parent));
-        }
-        sideMenu.show("导入本地字幕", labels, 0, new MobileUi.OnChoice() {
+        // 应用内紧凑文件浏览器：从内部存储开始手动选择字幕文件，
+        // 不再限制固定目录，也不调起横屏下显示过大的系统文件选择页
+        MobileSubtitleLocalPicker.show(activity, new MobileSubtitleLocalPicker.OnPickListener() {
             @Override
-            public void onChoice(int which) {
-                if (which >= 0 && which < paths.size()) {
-                    loadLocalSubtitle(paths.get(which));
-                }
+            public void onPick(String path) {
+                loadLocalSubtitle(path);
             }
         });
         scheduleHideControls(CONTROLS_HIDE_DELAY);
