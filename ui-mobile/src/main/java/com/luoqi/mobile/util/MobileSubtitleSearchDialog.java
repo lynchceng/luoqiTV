@@ -16,6 +16,8 @@ import androidx.appcompat.app.AlertDialog;
 
 import com.github.tvbox.osc.bean.Subtitle;
 
+import java.util.List;
+
 /**
  * 手机端「搜索在线字幕」面板：右侧抽屉样式（与全屏弹层风格一致，不遮挡画面），
  * 参考 TV 端 SearchSubtitleDialog：支持手动输入/修改关键字，结果列表点选后加载。
