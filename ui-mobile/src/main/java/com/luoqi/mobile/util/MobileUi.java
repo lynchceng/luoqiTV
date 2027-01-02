@@ -1226,19 +1226,14 @@ public final class MobileUi {
     }
 
     /**
-     * 统一左上角两行标题的第二行：「· 集数 [分辨率]」。
-     * 第一行只放影片名称，第二行以「· 集数」起始，点播预览与全屏保持同一规则。
+     * 统一左上角第一行标题：「名称 · 集数」（中间用 · 分隔，无集数时只显示名称）。
+     * 分辨率单独放第二行，点播预览与全屏保持同一规则。
      */
-    public static String episodeTitleLine(String episode, String resolution) {
+    public static String titleLine(String name, String episode) {
+        String n = name == null ? "" : name.trim();
         String ep = episode == null ? "" : episode.trim();
-        String res = resolution == null ? "" : resolution.trim();
-        StringBuilder sb = new StringBuilder();
-        if (!TextUtils.isEmpty(ep)) sb.append("· ").append(ep);
-        if (!TextUtils.isEmpty(res)) {
-            if (sb.length() > 0) sb.append("  ");
-            sb.append(res);
-        }
-        return sb.toString();
+        if (TextUtils.isEmpty(ep)) return n;
+        return n + " · " + ep;
     }
 
     /** 重启应用。 */

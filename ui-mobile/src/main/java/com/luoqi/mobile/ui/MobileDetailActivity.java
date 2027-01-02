@@ -6,7 +6,10 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
@@ -24,6 +27,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.github.catvod.crawler.Spider;
 import com.github.tvbox.osc.api.ApiConfig;
 import com.github.tvbox.osc.base.App;
 import com.github.tvbox.osc.bean.AbsXml;
@@ -65,6 +69,8 @@ import com.luoqi.mobile.util.MobileSeriesLayout;
 import com.luoqi.mobile.util.MobileSubtitleLocalPicker;
 import com.luoqi.mobile.util.MobileUi;
 import com.lzy.okgo.OkGo;
+import com.lzy.okgo.callback.AbsCallback;
+import com.lzy.okgo.model.Response;
 import com.orhanobut.hawk.Hawk;
 
 import org.greenrobot.eventbus.EventBus;
@@ -74,13 +80,19 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import master.flame.danmaku.ui.widget.DanmakuView;
 import xyz.doikki.videoplayer.player.ProgressManager;
@@ -104,6 +116,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     private boolean handingToPlayer = false;
     private ImageView ivPreviewPoster;
     private TextView tvPreviewLoading;
+    private TextView tvPreviewNetSpeed;
     private ImageView ivPreviewPlay;
     private TextView tvPreviewTitle;
     private TextView tvPreviewResolution;
@@ -128,7 +141,13 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     private TextView tvDirector;
     private TextView tvActor;
     private TextView tvNote;
+    private View scoreBox;
+    private TextView tvScore;
+    private TextView tvScoreStars;
     private TextView tvCollect;
+    /** 评分抓取缓存（源 key + 影片 id -> 评分字符串），不改动 core 数据模型。 */
+    private static final Map<String, String> scoreCache = new ConcurrentHashMap<>();
+    private static final ExecutorService scoreExecutor = Executors.newCachedThreadPool();
     private TextView tvSource;
     private TextView tvSeriesTitle;
     private TextView tvSeriesCount;
@@ -172,6 +191,21 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     private long inheritPreviewProgress = 0;
     private MobilePlayProgressSync.Anchor inheritPreviewAnchor;
     private long lastPreviewAnchorSaveAt = 0L;
+    /** 预览加载反馈与卡死自愈（仅非全屏预览使用，全屏由 MobilePlayOverlay 托管）。 */
+    private int playRequestSeq = 0;
+    private static final ExecutorService playFetchExecutor = Executors.newCachedThreadPool();
+    private long previewLoadingSinceMs = 0L;
+    private long previewLastRestartAtMs = 0L;
+    private int previewStallRetries = 0;
+    private long lastPreviewNetBytes = 0L;
+    private long lastPreviewNetTime = 0L;
+    private final Runnable previewNetSpeedTicker = new Runnable() {
+        @Override
+        public void run() {
+            updatePreviewNetSpeed();
+            handler.postDelayed(this, 1000L);
+        }
+    };
 
     // 快搜
     private AlertDialog quickDialog;
@@ -188,6 +222,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         @Override
         public void run() {
             updatePreviewProgress();
+            updatePreviewLoadingFeedback();
             handler.postDelayed(this, 500);
         }
     };
@@ -227,6 +262,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         previewVideo = MobilePlayerShare.getOrCreate(this);
         ivPreviewPoster = findViewById(R.id.iv_preview_poster);
         tvPreviewLoading = findViewById(R.id.tv_preview_loading);
+        tvPreviewNetSpeed = findViewById(R.id.tv_preview_net_speed);
         ivPreviewPlay = findViewById(R.id.iv_preview_play);
         tvPreviewTitle = findViewById(R.id.tv_preview_title);
         tvPreviewResolution = findViewById(R.id.tv_preview_resolution);
@@ -242,6 +278,9 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         tvDirector = findViewById(R.id.tv_director);
         tvActor = findViewById(R.id.tv_actor);
         tvNote = findViewById(R.id.tv_note);
+        scoreBox = findViewById(R.id.score_box);
+        tvScore = findViewById(R.id.tv_score);
+        tvScoreStars = findViewById(R.id.tv_score_stars);
         tvCollect = findViewById(R.id.tv_collect);
         tvSource = findViewById(R.id.tv_source);
         tvSeriesTitle = findViewById(R.id.tv_series_title);
@@ -494,7 +533,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     private void bindDetail() {
         String name = mVideo.name == null ? "" : mVideo.name;
         tvName.setText(name);
-        tvPreviewTitle.setText(name);
+        tvPreviewTitle.setText(MobileUi.titleLine(name, currentEpisodeName()));
 
         setLine(tvArea, TextUtils.isEmpty(mVideo.area) ? "" : ("地区：" + mVideo.area));
         setLine(tvYear, mVideo.year > 0 ? ("年份：" + mVideo.year) : "");
@@ -515,6 +554,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         ImgUtil.load(pic, ivPic, MobileUi.dp(this, 12), 0, 0, name, ImageView.ScaleType.CENTER_CROP);
         ImgUtil.load(pic, ivPreviewPoster, 0, 0, 0, name, ImageView.ScaleType.FIT_CENTER);
         updateCollectText();
+        loadScore(sourceKey, vodId);
 
         if (vodInfo.seriesMap == null || vodInfo.seriesMap.isEmpty()) {
             hideSeriesArea();
@@ -558,6 +598,119 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         showContent();
         // 进入详情页后顶部预览播放器自动开始播放
         requestPreviewUrl(true);
+    }
+
+    /**
+     * 异步补充评分展示：core 的 Movie.Video 未透传 vod_score / vod_douban_score，
+     * 仅在 ui-mobile 侧从源详情 JSON 轻量读取；无评分或读取失败时安静隐藏，不影响详情主流程。
+     */
+    private void loadScore(final String key, final String id) {
+        if (scoreBox == null || TextUtils.isEmpty(key) || TextUtils.isEmpty(id)) return;
+        final String cacheKey = key + "||" + id;
+        String cached = scoreCache.get(cacheKey);
+        if (cached != null) {
+            applyScore(cached);
+            return;
+        }
+        applyScore("");
+        scoreExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                String score = fetchScoreFromSource(key, id);
+                if (!TextUtils.isEmpty(score)) scoreCache.put(cacheKey, score);
+                final String result = score;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isFinishing() || isDestroyed()) return;
+                        applyScore(result);
+                    }
+                });
+            }
+        });
+    }
+
+    private String fetchScoreFromSource(String key, String id) {
+        try {
+            SourceBean bean = ApiConfig.get().getSource(key);
+            if (bean == null) return "";
+            String json = "";
+            int type = bean.getType();
+            if (type == 3) {
+                final Spider sp = ApiConfig.get().getCSP(bean);
+                if (sp == null) return "";
+                ExecutorService one = Executors.newSingleThreadExecutor();
+                try {
+                    Future<String> future = one.submit(new java.util.concurrent.Callable<String>() {
+                        @Override
+                        public String call() {
+                            try {
+                                return sp.detailContent(Collections.singletonList(id));
+                            } catch (Throwable ignored) {
+                                return "";
+                            }
+                        }
+                    });
+                    json = future.get(8L, TimeUnit.SECONDS);
+                } finally {
+                    one.shutdownNow();
+                }
+            } else if (type == 0 || type == 1 || type == 4) {
+                com.lzy.okgo.request.GetRequest<String> req = OkGo.<String>get(bean.getApi())
+                        .params("ac", type == 0 ? "videolist" : "detail")
+                        .params("ids", id);
+                String extend = bean.getExt();
+                if (!TextUtils.isEmpty(extend) && !extend.startsWith("http")) req.params("extend", extend);
+                Response<String> resp = req.execute(new AbsCallback<String>() {
+                    @Override
+                    public String convertResponse(okhttp3.Response response) throws Throwable {
+                        return response.body() == null ? "" : response.body().string();
+                    }
+                });
+                if (resp != null && resp.isSuccess()) json = resp.body();
+            }
+            if (TextUtils.isEmpty(json)) return "";
+            JSONObject root = new JSONObject(json);
+            JSONObject item = null;
+            JSONArray list = root.optJSONArray("list");
+            if (list != null && list.length() > 0) item = list.optJSONObject(0);
+            if (item == null && root.has("vod_id")) item = root;
+            if (item == null) return "";
+            String raw = item.optString("vod_score", "");
+            if (TextUtils.isEmpty(raw) || "0".equals(raw)) raw = item.optString("vod_douban_score", "");
+            if (TextUtils.isEmpty(raw)) return "";
+            float value = Float.parseFloat(raw.trim());
+            if (value <= 0f || value > 10f) return "";
+            return String.format(Locale.US, "%.1f", value);
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    /** 右侧评分卡片：26sp 数字 + 五星（按 10 分制换算，金色实心/灰色空心）。 */
+    private void applyScore(String score) {
+        if (scoreBox == null || tvScore == null || tvScoreStars == null) return;
+        if (TextUtils.isEmpty(score)) {
+            scoreBox.setVisibility(View.GONE);
+            return;
+        }
+        float value;
+        try {
+            value = Float.parseFloat(score);
+        } catch (Throwable ignored) {
+            scoreBox.setVisibility(View.GONE);
+            return;
+        }
+        int filled = Math.max(0, Math.min(5, (int) Math.round(value / 2f)));
+        String stars = "★★★★★☆☆☆☆☆";
+        SpannableString sp = new SpannableString(stars);
+        int gold = ContextCompat.getColor(this, R.color.mobile_detail_gold);
+        int muted = ContextCompat.getColor(this, R.color.mobile_detail_text_sub);
+        sp.setSpan(new ForegroundColorSpan(gold), 0, filled, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        sp.setSpan(new ForegroundColorSpan(muted), filled, stars.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        tvScore.setText(score);
+        tvScoreStars.setText(sp);
+        scoreBox.setVisibility(View.VISIBLE);
     }
 
     /** 统一锚点恢复：不区分内容类型，按播放项名称打分 + 位置比例兜底定位并注入最近进度。 */
@@ -735,7 +888,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                         }
                         break;
                     case VideoView.STATE_PLAYING:
-                        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
+                        stopPreviewLoadingFeedback();
                         previewStarted = true;
                         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
                         // 非全屏预览开始播放即写入观看历史，避免只在全屏播放时才记录
@@ -744,19 +897,18 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                         if (danmuController != null) danmuController.startIfReady();
                         break;
                     case VideoView.STATE_PAUSED:
-                        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
+                        stopPreviewLoadingFeedback();
                         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_play);
                         break;
                     case VideoView.STATE_PLAYBACK_COMPLETED:
-                        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
+                        stopPreviewLoadingFeedback();
                         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_play);
                         previewStarted = false;
                         break;
                     case VideoView.STATE_ERROR:
-                        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
                         ivPreviewPlay.setImageResource(R.drawable.ic_mobile_play);
                         previewStarted = false;
-                        showPreviewPoster();
+                        onPlayUrlFailed("该线路播放失败，请切换线路重试");
                         break;
                     default:
                         break;
@@ -771,19 +923,140 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
 
     /** 预览加载提示：仅在用户确实要播放且画面尚未真正出来时显示，避免黑屏或提示常驻。 */
     private void updatePreviewLoading(boolean playing) {
-        if (tvPreviewLoading == null) return;
         if (inInlineFullscreen()) {
-            // 全屏播放中预览容器位于覆盖层之下，任何预览 loading 都不能显示（否则切集时透出“开始缓存”）
-            tvPreviewLoading.setVisibility(View.GONE);
+            stopPreviewLoadingFeedback();
             return;
         }
-        boolean wantPlay = previewAutoStart || previewStarted;
-        boolean show = wantPlay && !playing && previewVideo != null
-                && previewVideo.getVisibility() == View.VISIBLE;
-        if (show) {
-            tvPreviewLoading.setText("开始缓存，请稍候…");
+        if (playing) {
+            stopPreviewLoadingFeedback();
+        } else if (previewLoadingSinceMs > 0L && (previewAutoStart || previewStarted)) {
+            updatePreviewLoadingFeedback();
         }
-        tvPreviewLoading.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void startPreviewLoadingFeedback() {
+        if (inInlineFullscreen() || tvPreviewNetSpeed == null) return;
+        if (tvPreviewNetSpeed.getVisibility() != View.VISIBLE) {
+            tvPreviewNetSpeed.setVisibility(View.VISIBLE);
+            lastPreviewNetBytes = 0L;
+            lastPreviewNetTime = 0L;
+            updatePreviewNetSpeed();
+        }
+        handler.removeCallbacks(previewNetSpeedTicker);
+        handler.postDelayed(previewNetSpeedTicker, 1000L);
+        updatePreviewLoadingFeedback();
+    }
+
+    private void stopPreviewLoadingFeedback() {
+        handler.removeCallbacks(previewNetSpeedTicker);
+        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
+        if (tvPreviewNetSpeed != null) tvPreviewNetSpeed.setVisibility(View.GONE);
+        previewLoadingSinceMs = 0L;
+    }
+
+    /** 非全屏预览的加载反馈与卡死自愈：加载秒数 + 实时网速，长时间无时长自动重建播放器。 */
+    private void updatePreviewLoadingFeedback() {
+        if (inInlineFullscreen()) return;
+        if (!previewAutoStart && !previewStarted) {
+            stopPreviewLoadingFeedback();
+            return;
+        }
+        MyVideoView v = previewVideo;
+        int state = v == null ? VideoView.STATE_IDLE : v.getCurrentPlayState();
+        boolean smooth = v != null && v.isPlaying() && v.getDuration() > 0L
+                && state != VideoView.STATE_ERROR;
+        if (smooth) {
+            stopPreviewLoadingFeedback();
+            previewStallRetries = 0;
+            return;
+        }
+        if (previewLoadingSinceMs <= 0L) return;
+        long now = SystemClock.uptimeMillis();
+        long waited = (now - previewLoadingSinceMs) / 1000L;
+        if (tvPreviewLoading != null) {
+            tvPreviewLoading.setText((previewPrepared ? "开始缓存，请稍候… " : "正在获取播放地址… ")
+                    + waited + "s");
+            tvPreviewLoading.setVisibility(View.VISIBLE);
+        }
+        if (tvPreviewNetSpeed != null && tvPreviewNetSpeed.getVisibility() != View.VISIBLE) {
+            startPreviewLoadingFeedback();
+        }
+        if (previewPrepared && v != null && !v.isPlaying() && v.getDuration() <= 0L
+                && (state == VideoView.STATE_PREPARING || state == VideoView.STATE_BUFFERING)
+                && waited >= 6 && previewStallRetries < 2
+                && now - previewLastRestartAtMs >= 6000L) {
+            previewStallRetries++;
+            retryPreviewPlayback();
+        }
+    }
+
+    /** 按系统累计接收流量差值显示实时网速（与全屏一致）。 */
+    private void updatePreviewNetSpeed() {
+        if (tvPreviewNetSpeed == null || tvPreviewNetSpeed.getVisibility() != View.VISIBLE) return;
+        try {
+            long bytes = android.net.TrafficStats.getTotalRxBytes();
+            long now = System.currentTimeMillis();
+            if (lastPreviewNetTime > 0L && now > lastPreviewNetTime && bytes >= lastPreviewNetBytes) {
+                double kbPerSec = (bytes - lastPreviewNetBytes) * 1000.0 / (now - lastPreviewNetTime) / 1024.0;
+                tvPreviewNetSpeed.setText("当前网速 " + (kbPerSec >= 1024.0
+                        ? String.format(Locale.getDefault(), "%.1fM/s", kbPerSec / 1024.0)
+                        : String.format(Locale.getDefault(), "%.0fK/s", kbPerSec)));
+            } else {
+                tvPreviewNetSpeed.setText("当前网速 --K/s");
+            }
+            lastPreviewNetBytes = bytes;
+            lastPreviewNetTime = now;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 预览失败或地址不可用时给出明确反馈，不再静默停在封面。 */
+    private void onPlayUrlFailed(String message) {
+        if (inInlineFullscreen()) {
+            if (playOverlay != null) playOverlay.onPlaybackError();
+            return;
+        }
+        previewLoadingSinceMs = 0L;
+        handler.removeCallbacks(previewNetSpeedTicker);
+        if (tvPreviewNetSpeed != null) tvPreviewNetSpeed.setVisibility(View.GONE);
+        if (tvPreviewLoading != null) {
+            tvPreviewLoading.setText(message);
+            tvPreviewLoading.setVisibility(View.VISIBLE);
+        }
+        ivPreviewPlay.setImageResource(R.drawable.ic_mobile_play);
+    }
+
+    /** 预览长时间 PREPARING/BUFFERING 自愈：整实例重建播放器并重新 setUrl，缓解 IJK 异步释放竞争。 */
+    private void retryPreviewPlayback() {
+        if (TextUtils.isEmpty(previewUrl) || inInlineFullscreen()) return;
+        previewLastRestartAtMs = SystemClock.uptimeMillis();
+        previewLoadingSinceMs = SystemClock.uptimeMillis();
+        if (tvPreviewLoading != null) tvPreviewLoading.setText("加载较慢，正在重试…");
+        try {
+            if (previewVideo != null && previewStateListener != null) {
+                previewVideo.removeOnStateChangeListener(previewStateListener);
+            }
+            MyVideoView fresh = MobilePlayerShare.recreate(this);
+            if (fresh == null) return;
+            previewVideo = fresh;
+            initPreviewPlayer();
+            applyPreviewPlayerCfg();
+            previewVideo.setProgressKey(previewProgressKey);
+            showPreviewVideo();
+            if (previewHeaders != null && !previewHeaders.isEmpty()) {
+                previewVideo.setUrl(previewUrl, new HashMap<String, String>(previewHeaders));
+            } else {
+                previewVideo.setUrl(previewUrl);
+            }
+            if (previewAutoStart) {
+                previewStarted = true;
+                ivPreviewPlay.setImageResource(R.drawable.ic_mobile_pause);
+                previewVideo.start();
+                startPreviewTicker();
+            }
+        } catch (Throwable ignored) {
+            onPlayUrlFailed("播放失败，请切换线路重试");
+        }
     }
 
     private void showPreviewPoster() {
@@ -791,7 +1064,10 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         if (inInlineFullscreen()) return;
         if (ivPreviewPoster != null) ivPreviewPoster.setVisibility(View.VISIBLE);
         if (previewVideo != null) previewVideo.setVisibility(View.GONE);
-        if (tvPreviewLoading != null) tvPreviewLoading.setVisibility(View.GONE);
+        // 等待播放地址期间同样显示加载与网速，不能因切到封面就静默无反馈
+        if (previewLoadingSinceMs <= 0L && tvPreviewLoading != null) {
+            tvPreviewLoading.setVisibility(View.GONE);
+        }
         MobilePlayerShare.setDanmuVisible(false);
     }
 
@@ -824,7 +1100,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         return buildEpisodeTitle(name, ep);
     }
 
-    /** 当前播放集数名称（用于左上角第二行「· 集数」，无则空串）。 */
+    /** 当前播放集数名称（用于第一行「名称 · 集数」与弹幕匹配，无则空串）。 */
     private String currentEpisodeName() {
         try {
             if (vodInfo == null || vodInfo.seriesMap == null) return "";
@@ -862,6 +1138,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         List<VodInfo.VodSeries> series = vodInfo.seriesMap.get(vodInfo.playFlag);
         if (series == null || vodInfo.playIndex < 0 || vodInfo.playIndex >= series.size()) return;
         VodInfo.VodSeries vs = series.get(vodInfo.playIndex);
+        final int seq = ++playRequestSeq;
         String oldPreviewKey = previewProgressKey;
         // 切换剧集 / 重新解析前先保存当前预览进度（此时 previewProgressKey 仍是旧剧集的 key）
         savePreviewProgress();
@@ -880,8 +1157,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
                 if (previewVideo != null && previewVideo.isPlaying()) previewVideo.pause();
             } catch (Throwable ignored) {
             }
-            tvPreviewTitle.setText(currentTitle());
-            tvPreviewResolution.setText(MobileUi.episodeTitleLine(vs.name, ""));
+            tvPreviewTitle.setText(MobileUi.titleLine(currentTitle(), vs.name));
+            tvPreviewResolution.setText("");
             tvPreviewCur.setText("00:00");
             tvPreviewTotal.setText("00:00");
             sbPreviewProgress.setProgress(0);
@@ -896,7 +1173,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             // 立即作废前面尚未返回的播放地址请求，旧线路结果不得抢占新线路
             sourceViewModel.cancelPlayRequest();
             if (playOverlay != null) playOverlay.onSwitchingEpisode();
-            sourceViewModel.getPlay(sourceKey, vodInfo.playFlag, previewProgressKey, vs.url, "");
+            requestPlayUrlAsync(seq, sourceKey, vodInfo.playFlag, previewProgressKey, vs.url);
             return;
         }
         previewAutoStart = autoStart;
@@ -908,7 +1185,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         previewHeaders = null;
         previewDuration = 0;
         releasePreview();
-        tvPreviewTitle.setText(buildEpisodeTitle(vodInfo.name, vs.name));
+        tvPreviewTitle.setText(MobileUi.titleLine(currentTitle(), vs.name));
         tvPreviewResolution.setText("");
         tvPreviewCur.setText("00:00");
         tvPreviewTotal.setText("00:00");
@@ -922,8 +1199,106 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             if (danmuController != null) danmuController.reset();
         }
         inheritPreviewProgressIfNeeded();
+        previewLoadingSinceMs = autoStart ? SystemClock.uptimeMillis() : 0L;
+        previewStallRetries = 0;
+        previewLastRestartAtMs = SystemClock.uptimeMillis();
+        if (autoStart) startPreviewLoadingFeedback();
         sourceViewModel.cancelPlayRequest();
-        sourceViewModel.getPlay(sourceKey, vodInfo.playFlag, previewProgressKey, vs.url, "");
+        requestPlayUrlAsync(seq, sourceKey, vodInfo.playFlag, previewProgressKey, vs.url);
+    }
+
+    /**
+     * 播放地址请求：Spider 源（type=3）不再走 core 的单线程 spThreadPool（坏线路超时会阻塞后续所有切线路），
+     * 改为 ui-mobile 侧独立并发请求 + 15s 超时 + 请求序号防旧结果抢占；API 源沿用 core。
+     */
+    private void requestPlayUrlAsync(final int seq, final String sourceKey, final String flag,
+                                     final String progressKey, final String itemUrl) {
+        SourceBean bean = ApiConfig.get().getSource(sourceKey);
+        if (bean == null || bean.getType() != 3) {
+            sourceViewModel.getPlay(sourceKey, flag, progressKey, itemUrl, "");
+            return;
+        }
+        playFetchExecutor.execute(new Runnable() {
+            @Override
+            public void run() {
+                String json = "";
+                try {
+                    final Spider sp = ApiConfig.get().getCSP(bean);
+                    if (sp != null) {
+                        ExecutorService one = Executors.newSingleThreadExecutor();
+                        try {
+                            Future<String> future = one.submit(new java.util.concurrent.Callable<String>() {
+                                @Override
+                                public String call() {
+                                    return sp.playerContent(flag, itemUrl, ApiConfig.get().getVipParseFlags());
+                                }
+                            });
+                            json = future.get(15L, TimeUnit.SECONDS);
+                        } finally {
+                            one.shutdownNow();
+                        }
+                    }
+                } catch (Throwable ignored) {
+                }
+                final String resultJson = json;
+                handler.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (seq != playRequestSeq || isFinishing() || isDestroyed()) return;
+                        if (TextUtils.isEmpty(resultJson)) {
+                            onPlayUrlFailed("播放地址获取失败，请切换线路重试");
+                            return;
+                        }
+                        try {
+                            JSONObject obj = normalizePlayResult(new JSONObject(resultJson));
+                            obj.put("key", itemUrl);
+                            obj.put("proKey", progressKey);
+                            obj.put("subtKey", "");
+                            obj.put("flag", flag);
+                            handlePreviewPlayResult(obj);
+                        } catch (Throwable t) {
+                            onPlayUrlFailed("播放地址解析失败，请切换线路重试");
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /** 与 core SourceViewModel.normalizePlayerResult 一致的直链/代理协议归一化。 */
+    private JSONObject normalizePlayResult(JSONObject result) {
+        try {
+            String playUrl = result.optString("playUrl", "");
+            String url = result.optString("url", "");
+            if (TextUtils.isEmpty(url)) return result;
+            if (url.startsWith("[") && url.endsWith("]")) {
+                JSONArray array = new JSONArray(url);
+                for (int i = 0; i < array.length(); i++) {
+                    Object item = array.get(i);
+                    if (item instanceof String) {
+                        String str = (String) item;
+                        if (str.startsWith("proxy://")) str = DefaultConfig.checkReplaceProxy(str);
+                        else if (str.startsWith("video://")) str = str.substring(8);
+                        array.put(i, str);
+                    }
+                }
+                result.put("url", array.toString());
+                result.put("parse", 0);
+                return result;
+            }
+            if (url.startsWith("video://")) {
+                result.put("url", url.substring(8));
+                result.put("parse", 1);
+            } else if (url.startsWith("proxy://")) {
+                result.put("url", DefaultConfig.checkReplaceProxy(url));
+                result.put("parse", 0);
+            } else if (playUrl.length() == 0 && DefaultConfig.isVideoFormat(url)
+                    && !result.has("parse") && !result.has("jx")) {
+                result.put("parse", 0);
+            }
+        } catch (Throwable ignored) {
+        }
+        return result;
     }
 
     /** 当前预览剧集对应的进度 key（与全屏播放页规则一致）。 */
@@ -1006,11 +1381,16 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
     }
 
     private void handlePreviewPlayResult(JSONObject info) {
-        if (info == null || vodInfo == null) return;
+        if (info == null) {
+            onPlayUrlFailed("播放地址获取失败，请切换线路重试");
+            return;
+        }
+        if (vodInfo == null) return;
         // 播放器已移交给全屏播放页：忽略后台迟到的预览回调，避免抢占播放器
         if (handingToPlayer || MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())) return;
         String msg = info.optString("msg", "");
         if (!TextUtils.isEmpty(msg)) {
+            onPlayUrlFailed("该线路解析失败，请切换线路重试");
             return;
         }
         // 接口返回的弹幕文本（部分 Spider/接口会返回）：优先作为本集弹幕源
@@ -1022,23 +1402,32 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         boolean jx = "1".equals(info.optString("jx", "0"));
         String playUrl = info.optString("playUrl", "");
         String url = extractUrl(info.opt("url"));
-        if (TextUtils.isEmpty(url)) return;
+        if (TextUtils.isEmpty(url)) {
+            onPlayUrlFailed("该线路无可用播放地址，请切换线路重试");
+            return;
+        }
         String direct = playUrl + url;
         previewParseUrl = direct;
         previewHeaders = extractHeaders(info);
         if ((parse || jx) && !DefaultConfig.isVideoFormat(direct)) {
             // 需要网页嗅探解析：预览不处理，全屏中可点击设置-解析触发解析
             previewNeedsParse = true;
-            tvPreviewResolution.setText(MobileUi.episodeTitleLine(currentEpisodeName(), "[点击全屏播放]"));
+            tvPreviewResolution.setText("[点击全屏播放]");
             updatePreviewDanmu();
             if (inInlineFullscreen() && playOverlay != null) {
                 playOverlay.onEpisodeNeedsParse();
+            } else {
+                onPlayUrlFailed("该线路需解析，请切换线路或全屏后点「解析」");
             }
             return;
         }
         previewNeedsParse = false;
         previewUrl = direct;
         previewPrepared = true;
+        previewLoadingSinceMs = SystemClock.uptimeMillis();
+        previewStallRetries = 0;
+        previewLastRestartAtMs = SystemClock.uptimeMillis();
+        if (!inInlineFullscreen() && previewAutoStart) startPreviewLoadingFeedback();
         MobilePlayerShare.setContentKey(previewProgressKey);
         if (!MobilePlayerShare.OWNER_PLAY.equals(MobilePlayerShare.getOwner())) {
             MobilePlayerShare.setOwner(MobilePlayerShare.OWNER_DETAIL);
@@ -1208,8 +1597,7 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
             }
             int[] size = previewVideo.getVideoSize();
             if (size != null && size.length >= 2 && size[0] > 0 && size[1] > 0) {
-                tvPreviewResolution.setText(MobileUi.episodeTitleLine(currentEpisodeName(),
-                        "[" + size[0] + "X" + size[1] + "]"));
+                tvPreviewResolution.setText("[" + size[0] + "X" + size[1] + "]");
             }
             // 播放过程中定期落盘统一锚点，保证随时切源/快搜都能拿到准确进度
             long now = SystemClock.uptimeMillis();
@@ -1738,9 +2126,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         }
         updatePreviewProgress();
         if (previewStarted) startPreviewTicker();
-        // 全屏页可能切换过剧集：同步预览两行标题（名称 / · 集数），并加载/继续显示弹幕
-        if (tvPreviewTitle != null) tvPreviewTitle.setText(currentTitle());
-        if (tvPreviewResolution != null) tvPreviewResolution.setText(MobileUi.episodeTitleLine(currentEpisodeName(), ""));
+        // 全屏页可能切换过剧集：同步预览标题（名称 · 集数），并加载/继续显示弹幕
+        if (tvPreviewTitle != null) tvPreviewTitle.setText(MobileUi.titleLine(currentTitle(), currentEpisodeName()));
         updatePreviewDanmu();
         if (danmuController != null) danmuController.startIfReady();
         return true;
@@ -2377,6 +2764,8 @@ public class MobileDetailActivity extends BaseMobileActivity implements MobilePl
         savePreviewProgress();
         savePreviewHistory();
         handler.removeCallbacks(previewTicker);
+        handler.removeCallbacks(previewNetSpeedTicker);
+        playRequestSeq++;
         if (previewVideo != null && previewStateListener != null) {
             previewVideo.removeOnStateChangeListener(previewStateListener);
         }

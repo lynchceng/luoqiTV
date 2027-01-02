@@ -721,10 +721,10 @@ public final class MobilePlayOverlay {
         VodInfo vod = api.vodInfo();
         lastTitleKey = titleKeyOf(vod);
         if (tvTitle != null && vod != null) {
-            // 第一行显示影片名，第二行（tv_player_resolution）显示当前集数 + 分辨率
+            // 第一行「名称 · 集数」，第二行（tv_player_resolution）仅显示分辨率
             String name = vod.name == null ? "" : vod.name.trim();
-            if (TextUtils.isEmpty(name)) name = episodeLabel(vod);
-            if (!name.equals(tvTitle.getText().toString())) tvTitle.setText(name);
+            String title = MobileUi.titleLine(name, episodeLabel(vod));
+            if (!title.equals(tvTitle.getText().toString())) tvTitle.setText(title);
         }
         if (tvClock != null) {
             tvClock.setText(new java.text.SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -776,9 +776,7 @@ public final class MobilePlayOverlay {
         if (size != null && size.length >= 2 && size[0] > 0 && size[1] > 0) {
             res = "[" + size[0] + "X" + size[1] + "]";
         }
-        String ep = episodeLabel(api.vodInfo());
-        String next = MobileUi.episodeTitleLine(ep, res);
-        if (!next.equals(tvResolution.getText().toString())) tvResolution.setText(next);
+        if (!res.equals(tvResolution.getText().toString())) tvResolution.setText(res);
     }
 
     private void updateProgress() {

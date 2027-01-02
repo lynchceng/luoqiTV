@@ -145,6 +145,8 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private boolean fuzzySearch;
     /** 各源原始结果（未过滤），用于过滤后全局无结果时降级展示，避免译名/别名搜索搜不到内容。 */
     private final Map<String, List<Movie.Video>> rawSourceResults = new HashMap<>();
+    /** 兜底补搜期间临时展示原始结果的源，补搜完成后替换为过滤结果。 */
+    private final Set<String> provisionalSourceKeys = new HashSet<>();
     /** 模糊模式下的分词兜底词，原词在某源无相关结果时用该词再补搜一次。 */
     private String fallbackWord = "";
     /** 已用兜底词补搜过的源，避免同一源重复补搜。 */
@@ -713,6 +715,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
         arriveSeq = 0;
         sourceResults.clear();
         rawSourceResults.clear();
+        provisionalSourceKeys.clear();
         fallbackSearchedKeys.clear();
         selectedSourceKey = null;
         resultAdapter.setData(new ArrayList<Movie.Video>());
@@ -790,6 +793,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
                 raw.add(video);
             }
         }
+        rawSourceResults.put(key, raw);
         // 与 TV 端一致：单源结果先按相关度排序；再按模式过滤低质量结果（标题与搜索词不相关的条目）。
         List<Movie.Video> relevant = MobileSearchHelper.filterSearchResults(raw, currentSearchWord, fuzzySearch);
         // 模糊模式：原词在该源没有相关结果时，用分词主词兜底补搜一次（保持 pending，等待补搜结果）
@@ -797,6 +801,17 @@ public class MobileSearchActivity extends BaseMobileActivity {
                 && !fallbackSearchedKeys.contains(key)) {
             fallbackSearchedKeys.add(key);
             if (submitSearchTaskByKey(key, absXml.searchToken, fallbackWord)) {
+                // 不等补搜和后续站点：先把该源已返回的原始结果放出来，左侧站点与右侧影片立即可点
+                if (!raw.isEmpty()) {
+                    provisionalSourceKeys.add(key);
+                    sourceArriveSeq.put(key, ++arriveSeq);
+                    sourceResults.put(key,
+                            MobileSearchHelper.sortSearchResults(raw, currentSearchWord, fuzzySearch));
+                    rebuildAggregatedResults();
+                    rebuildSourceFilter();
+                    updateResultCount();
+                    refreshDisplayedResults();
+                }
                 return;
             }
         }
@@ -804,12 +819,10 @@ public class MobileSearchActivity extends BaseMobileActivity {
         sourceArriveSeq.put(key, ++arriveSeq);
         releaseSearchSlotAndStartNext(key, absXml.searchToken);
 
-        rawSourceResults.put(key, raw);
+        provisionalSourceKeys.remove(key);
         List<Movie.Video> sourceList = new ArrayList<>(relevant);
-        for (Movie.Video video : sourceList) {
-            results.add(video);
-        }
         sourceResults.put(key, sourceList);
+        rebuildAggregatedResults();
         pendingCount = pendingSearchKeys.size();
         rebuildSourceFilter();
         updateResultCount();
@@ -817,6 +830,15 @@ public class MobileSearchActivity extends BaseMobileActivity {
             finishSearch();
         } else {
             refreshDisplayedResults();
+        }
+    }
+
+    /** 由各源当前结果重建聚合列表，避免增量替换时重复/遗漏条目。 */
+    private void rebuildAggregatedResults() {
+        results.clear();
+        for (SourceBean bean : sources) {
+            List<Movie.Video> list = sourceResults.get(bean.getKey());
+            if (list != null) results.addAll(list);
         }
     }
 
@@ -1143,7 +1165,7 @@ public class MobileSearchActivity extends BaseMobileActivity {
     private void showStatus(String text) {
         tvStatus.setText(text);
         tvStatus.setVisibility(View.VISIBLE);
-        rvResults.setVisibility(View.GONE);
+        // 仅在没有结果时显示居中状态；有结果时由 refreshDisplayedResults 隐藏状态并保持网格可点击
     }
 
     private void shutdownSearchTimeout() {
